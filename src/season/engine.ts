@@ -1,9 +1,14 @@
-import { createSeasonPlayers } from '../data/npcs';
-import { createRelationshipMatrix, breakContract } from '../ai/relationships';
+import { createSeasonPlayers, createV2SeasonPlayers } from '../data/npcs';
+import { createRelationshipMatrix, breakContract, adjustRelationship, syncPlayerMemories } from '../ai/relationships';
 import { executeSocialAction } from '../ai/socialEngine';
 import { sampleSoftmax } from '../ai/utilityCore';
 import { chooseCard } from '../minigames/blackAndWhite/ai';
-import { getMainGameId, getMainGameTitle } from '../minigames/schedule';
+import { getMainGameId } from '../minigames/schedule';
+import { getMainMetadata, getDeathMetadata, listDeathMetadata } from '../minigames/catalog';
+import { createSeasonConfig, type SeasonConfig } from '../v2/types';
+import { getDifficultyConfig, difficultyPersonality, leaderPressure } from '../v2/difficulty';
+import { drawMainSchedule, drawDeathCandidates, getSeasonActionPoints, getSeasonDays } from '../v2/season';
+import { createTrackedRng } from '../v2/random';
 import {
   advanceRound, buildAiObservation, createMatch, lockCard, resolveRound, resolveTiebreak,
 } from '../minigames/blackAndWhite/engine';
@@ -12,7 +17,32 @@ import type { MinigameResult } from '../types/minigame';
 import type { MainMatchResult } from '../types/mainMatch';
 import type { SeasonState } from '../types/season';
 import type { SocialAction } from '../types/social';
-import { shuffle, type RandomSource } from '../utils/rng';
+import { createSeededRng, shuffle, type RandomSource } from '../utils/rng';
+import {modifierRewardMultiplier,modifierWinnerBonus} from '../m6/modifiers';
+import {mountCampaignModifier} from '../m6/seasonModifiers';
+
+export { getSeasonDays, getSeasonActionPoints } from '../v2/season';
+
+export function getSeasonMainGameId(state: SeasonState) {
+  const id = state.mainSchedule?.[state.day - 1] ?? getMainGameId(state.day);
+  getMainMetadata(id);
+  return id;
+}
+export function getSeasonMainGameTitle(state: SeasonState): string { return getMainMetadata(getSeasonMainGameId(state)).title; }
+
+function initialMainChips(state: SeasonState): number {
+  const metadata = getMainMetadata(getSeasonMainGameId(state));
+  return metadata.initialTempChips === 0 ? 0 : state.config ? getDifficultyConfig(state.config.difficulty).initialChips : metadata.initialTempChips;
+}
+
+function difficultyActors(state: SeasonState): Player[] {
+  if (!state.config) return state.players;
+  return state.players.map((player) => player.isHuman ? player : {...player,
+    personality: difficultyPersonality(player.personality, state.config!.difficulty, state.profileSnapshot)});
+}
+function restorePersonalities(state: SeasonState, players: Player[]): Player[] {
+  return players.map((player) => ({...player, personality: state.players.find((source) => source.id === player.id)!.personality}));
+}
 
 function assertPhase(state: SeasonState, phase: SeasonState['phase']): void {
   if (state.phase !== phase) throw new Error(`当前阶段不能执行此操作（需要 ${phase}）。`);
@@ -36,13 +66,24 @@ export function createSeason(sessionId = 'season'): SeasonState {
   };
 }
 
+export function createConfiguredSeason(sessionId: string, input: SeasonConfig): SeasonState {
+  const config = createSeasonConfig(input);
+  const stream = createTrackedRng(config.rngSeed);
+  const players = createV2SeasonPlayers(config.initialPlayerCount as 6 | 8, stream.next);
+  const mainSchedule = drawMainSchedule(config.days, stream.next);
+  return mountCampaignModifier({...createSeason(sessionId), config, rngSeed: config.rngSeed, rngStep: stream.getStep(), players, mainSchedule,
+    relationships: createRelationshipMatrix(players), actionPoints: config.mode === 'grand_5d' ? 4 : 3,
+    log: [`第 1 天。${players.length} 名债务参赛者已签署黑箱豁免协议，全员 0 匹斯。`],
+  });
+}
+
 export function social(state: SeasonState, action: SocialAction, rng: RandomSource = Math.random): SeasonState {
   assertPhase(state, 'PRE_MATCH_SOCIAL');
   if (action.actorId && action.actorId !== 'human') throw new Error('玩家只能发起自己的密谋行动。');
-  const outcome = executeSocialAction(state, action, rng);
+  const outcome = executeSocialAction({...state, players: difficultyActors(state)}, action, rng);
   // The private AI decision (especially DECEIVE) never enters the public log/state.
   return {
-    ...state, players: outcome.players, relationships: outcome.relationships,
+    ...state, players: state.config ? restorePersonalities(state, outcome.players) : outcome.players, relationships: outcome.relationships,
     contracts: outcome.contracts, actionPoints: outcome.actionPoints,
     socialSignals: outcome.socialSignals ?? state.socialSignals,
     log: [...state.log, outcome.publicLog],
@@ -75,9 +116,9 @@ export function buyImmunity(state: SeasonState, playerId = 'human'): SeasonState
 export function enterMainMatch(state: SeasonState, rng: RandomSource = Math.random): SeasonState {
   assertPhase(state, 'PRE_MATCH_SOCIAL');
   let next = state;
-  const npcs = state.players.filter((player) => player.isAlive && !player.isHuman);
+  const npcs = difficultyActors(state).filter((player) => player.isAlive && !player.isHuman);
   let privateConversations = 0;
-  for (const actor of npcs) {
+  for (const actor of state.m2 ? [] : npcs) {
     const targets = npcs.filter((target) => target.id !== actor.id && !next.contracts.some((contract) =>
       contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK'
       && contract.members.includes(actor.id) && contract.members.includes(target.id)));
@@ -88,18 +129,18 @@ export function enterMainMatch(state: SeasonState, rng: RandomSource = Math.rand
         - next.relationships[actor.id]![target.id]!.grudge * 0.4
         + target.pieces.length * 2 + actor.personality.loyalty * 15,
     })), actor.personality.logic, rng);
-    const outcome = executeSocialAction({ ...next, actionPoints: 1 }, {
+    const outcome = executeSocialAction({ ...next, players: difficultyActors(next), actionPoints: 1 }, {
       kind: 'ALLIANCE', actorId: actor.id, targetId, scope: 'NO_ATTACK',
     }, rng);
-    next = { ...next, players: outcome.players, relationships: outcome.relationships, contracts: outcome.contracts };
+    next = { ...next, players: state.config ? restorePersonalities(next, outcome.players) : outcome.players, relationships: outcome.relationships, contracts: outcome.contracts };
     privateConversations++;
   }
   return {
     ...next, phase: 'MAIN_MATCH', actionPoints: 0,
     mainMatchId: `${state.sessionId}-main-${state.day}`, mainBurnCounts: {},
-    players: next.players.map((player) => ({ ...player, tempChips: player.isAlive && getMainGameId(state.day) === 'blindAuction' ? 30 : 0 })),
+    players: next.players.map((player) => ({ ...player, tempChips: player.isAlive ? initialMainChips(state) : 0 })),
     log: [...next.log, ...(privateConversations ? ['休息室传来私语，其他参赛者结束了各自的秘密交涉。'] : []),
-      state.developerSkipMain ? '密谋期结束。开发者跳过已开启，进入主赛调试面板。' : `密谋期结束。进入正式主赛《${getMainGameTitle(state.day)}》。`],
+      state.developerSkipMain ? '密谋期结束。开发者跳过已开启，进入主赛调试面板。' : `密谋期结束。进入正式主赛《${getSeasonMainGameTitle(state)}》。`],
   };
 }
 
@@ -114,36 +155,40 @@ export function burnMainPiece(state: SeasonState, playerId: string, reason: stri
     throw new Error('这场主赛已失效，不能继续烧匹斯。');
   }
   if (state.developerSkipMain) throw new Error('开发者跳过模式不开放主赛特权。');
-  const gameId = getMainGameId(state.day);
-  const limits: Record<string, number> = gameId === 'blindAuction'
-    ? { AUCTION_CHIPS: 2, AUCTION_PEEK: 1 } : { MINORITY_GHOST: 1 };
-  const limit = Object.hasOwn(limits, reason) ? limits[reason] : undefined;
+  if (state.activeModifier?.disablePieceBurn) throw new Error('本轮规则词条禁止烧匹斯。');
+  const privileges = getMainMetadata(getSeasonMainGameId(state)).privileges;
+  const [kind,roundText]=reason.split(':');
+  const privilege = Object.hasOwn(privileges, kind!) ? privileges[kind!] : undefined;
+  const round=Number(roundText);
+  if(privilege?.perRound && (!Number.isInteger(round)||round<1||round>getMainMetadata(getSeasonMainGameId(state)).maxRounds||reason!==`${kind}:${round}`)) throw new Error('本轮特权编号无效。');
+  if(!privilege?.perRound && reason!==kind) throw new Error('本轮主赛不支持此匹斯特权。');
+  const limit = privilege?.limit;
   if (!limit) throw new Error('本轮主赛不支持此匹斯特权。');
   const player = alivePlayer(state, playerId);
   if (player.pieces.length === 0) throw new Error('匹斯不足，无法支付主赛特权。');
-  const used = state.mainBurnCounts[playerId]?.[reason] ?? 0;
+  const paid=state.mainBurnCounts[playerId]??{};
+  if(privilege.perRound && paid[reason]) throw new Error('本回合已支付此特权。');
+  const used = privilege.perRound ? Object.entries(paid).filter(([id])=>id.startsWith(`${kind}:`)).reduce((sum,[,n])=>sum+n,0) : paid[reason]??0;
   if (used >= limit) throw new Error('本场主赛的该特权次数已用完。');
-  const descriptions: Record<string, string> = {
-    AUCTION_CHIPS: '兑换 10 枚本场临时筹码', AUCTION_PEEK: '建立本轮出价区间透视', MINORITY_GHOST: '投放一张匿名幽灵票',
-  };
   return {
     ...state,
     players: state.players.map((entry) => entry.id === playerId ? { ...entry, pieces: entry.pieces.slice(1) } : entry),
-    mainBurnCounts: { ...state.mainBurnCounts, [playerId]: { ...state.mainBurnCounts[playerId], [reason]: used + 1 } },
+    mainBurnCounts: { ...state.mainBurnCounts, [playerId]: { ...state.mainBurnCounts[playerId], [reason]: privilege.perRound?1:used + 1 } },
     // Ghost ownership and its selected side must remain secret even in the season's public log.
     log: reason === 'MINORITY_GHOST' ? state.log
-      : [...state.log, `${player.name}烧毁 1 枚匹斯，${descriptions[reason]}。`],
+      : [...state.log, `${player.name}烧毁 1 枚匹斯，${privilege!.description}。`],
   };
 }
 
 function validateMainResult(state: SeasonState, result: MainMatchResult): void {
-  const gameId = getMainGameId(state.day);
+  const gameId = getSeasonMainGameId(state);
+  const metadata = getMainMetadata(gameId);
   const survivorIds = state.players.filter((player) => player.isAlive).map((player) => player.id);
   if (result.gameId !== gameId || result.matchId !== state.mainMatchId) throw new Error('主赛插件或会话不匹配。');
   if (!Array.isArray(result.rankingIds) || result.rankingIds.length !== survivorIds.length
     || new Set(result.rankingIds).size !== survivorIds.length
     || result.rankingIds.some((id) => !survivorIds.includes(id))) throw new Error('主赛排名必须恰好包含全部存活参赛者。');
-  if (!Array.isArray(result.winnerIds) || result.winnerIds.length < 1 || result.winnerIds.length > (gameId === 'blindAuction' ? 1 : 2)
+  if (!Array.isArray(result.winnerIds) || result.winnerIds.length < 1 || result.winnerIds.length > metadata.maxWinners
     || new Set(result.winnerIds).size !== result.winnerIds.length
     || result.winnerIds.some((id) => !result.rankingIds.slice(0, result.winnerIds.length).includes(id))) {
     throw new Error('主赛胜者名单与原始排名不一致。');
@@ -160,13 +205,26 @@ function validateMainResult(state: SeasonState, result: MainMatchResult): void {
   const recorded = new Map<string, string>();
   for (const breach of result.breaches) {
     const contract = state.contracts.find((entry) => entry.id === breach.contractId);
-    if (!contract || contract.isBroken || contract.dayCreated !== state.day || contract.scope !== (gameId === 'blindAuction' ? 'NO_ATTACK' : 'COOP_VOTE')
+    if (!contract || contract.isBroken || contract.dayCreated !== state.day || contract.scope !== metadata.breachScope
       || !contract.members.includes(breach.betrayerId) || contract.members.some((id) => !survivorIds.includes(id))
-      || !Number.isInteger(breach.round) || breach.round < 1 || breach.round > (gameId === 'blindAuction' ? 5 : 100)) {
+      || !Number.isInteger(breach.round) || breach.round < 1 || breach.round > metadata.maxRounds
+      || breach.severity!==undefined&&(breach.severity!=='severe'||!metadata.severeBreach)) {
       throw new Error('主赛违约事件不属于当前有效契约。');
     }
     if (recorded.has(contract.id) && recorded.get(contract.id) !== breach.betrayerId) throw new Error('同一契约存在冲突的违约记录。');
     recorded.set(contract.id, breach.betrayerId);
+  }
+  if (result.keptPacts !== undefined) {
+    if (!Array.isArray(result.keptPacts)) throw new Error('主赛履约事件无效。');
+    for (const kept of result.keptPacts) {
+      const contract = state.contracts.find((entry) => entry.id === kept.contractId);
+      if (!contract || !contract.tactical || contract.isBroken || contract.dayCreated !== state.day || contract.scope !== metadata.breachScope
+        || contract.members.some((id) => !survivorIds.includes(id)) || !Number.isInteger(kept.round) || kept.round < 1
+        || kept.round > Math.min(metadata.maxRounds, contract.tactical.roundsCovered)
+        || result.breaches.some((event) => event.contractId === contract.id && event.round <= kept.round)) {
+        throw new Error('履约事件不属于当前有效战术契约。');
+      }
+    }
   }
 }
 
@@ -177,11 +235,27 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
   if (!matchId || state.developerSkipMain) throw new Error('本轮尚未开放正式主赛结算。');
   validateMainResult(state, result);
   let next = state;
+  const keptFacts = new Set<string>();
+  for (const event of result.keptPacts ?? []) {
+    const key = `${event.contractId}:${event.round}`;
+    if (keptFacts.has(key)) continue;
+    keptFacts.add(key);
+    const pact = state.contracts.find((contract) => contract.id === event.contractId)!;
+    let relationships = adjustRelationship(next.relationships, pact.members[0], pact.members[1], {trust: 3, grudge: 0});
+    relationships = adjustRelationship(relationships, pact.members[1], pact.members[0], {trust: 3, grudge: 0});
+    next = {...next, relationships, players: syncPlayerMemories(next.players, relationships)};
+  }
   const breached = new Set<string>();
   for (const event of result.breaches) {
     if (breached.has(event.contractId)) continue;
     breached.add(event.contractId);
     next = breakContract(next, event.contractId, event.betrayerId);
+    if(event.severity==='severe') {
+      const pact=state.contracts.find(c=>c.id===event.contractId)!;
+      let relationships=next.relationships;
+      for(const victimId of pact.members.filter(id=>id!==event.betrayerId))relationships=adjustRelationship(relationships,victimId,event.betrayerId,{trust:-30,grudge:45});
+      next={...next,relationships,players:syncPlayerMemories(next.players,relationships)};
+    }
   }
 
   const immunityWinnerIds: string[] = [];
@@ -203,9 +277,10 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
   const actualLoser = next.players.find((player) => player.id === loserId)!;
   const adjusted = result.winnerIds.some((id) => !immunityWinnerIds.includes(id));
   const players = next.players.map((player): Player => {
-    const reward = result.gameId === 'blindAuction'
+    const baseReward = getMainMetadata(result.gameId).reward === 'PODIUM'
       ? player.id === winnerId ? 2 : player.id === result.rankingIds[1] ? 1 : 0
       : result.winnerIds.includes(player.id) ? 2 : 0;
+    const reward=Math.floor(baseReward*modifierRewardMultiplier(state.activeModifier))+(result.winnerIds.includes(player.id)?modifierWinnerBonus(state.activeModifier):0);
     return {
       ...player, hasImmunity: protectedIds.has(player.id), isDetained: player.id === detainedId,
       tempChips: 0,
@@ -227,8 +302,8 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
       loserId, originalLoserId: result.loserId, detainedPlayerId: detainedId, immunityWinnerIds,
       ...(result.metaFacts?.lowResourceComeback === true ? { lowResourceComeback: true } : {}),
     },
-    log: [...state.log, ...result.summaryLog, ...breachLog,
-      `正式主赛《${getMainGameTitle(state.day)}》结算：${winners.map((player) => player.name).join('、')}获胜，匹斯奖励已发放；${actualLoser.name}须指定淘汰赛对手。`,
+    log: [...state.log, ...result.summaryLog, ...(keptFacts.size ? [`本轮 ${keptFacts.size} 次战术履约已核实，对应双方信任上升。`] : []), ...breachLog,
+      `正式主赛《${getSeasonMainGameTitle(state)}》结算：${winners.map((player) => player.name).join('、')}获胜，匹斯奖励已发放；${actualLoser.name}须指定淘汰赛对手。`,
       ...(adjusted ? ['候选保护规则生效：保留已购买豁免，按原始排名依次发放有限主赛豁免，所有胜者匹斯奖励照常发放。'] : []),
       ...(loserId !== result.loserId ? [`${state.players.find((player) => player.id === result.loserId)!.name}受豁免保护，淘汰赛垫底顺延至${actualLoser.name}。`] : [])],
   };
@@ -295,6 +370,7 @@ function nomination(state: SeasonState, rng: RandomSource): string {
       action: target.id,
       utility: 45 + relationship.grudge * loser.personality.vengeance * 0.6 - relationship.trust * 0.3
         + target.pieces.length * 3 + loser.personality.risk * 12
+        + (state.config ? leaderPressure(state.players, target.id, state.config.difficulty) * 12 : 0)
         + (plannedBetrayal ? 25 : promised.length ? -65 * loser.personality.loyalty : 0),
     };
   }), loser.personality.logic, rng);
@@ -320,17 +396,46 @@ export function pickEliminationOpponent(
     next = { ...next, players: context.players, relationships: context.relationships, contracts: context.contracts };
   }
   const selected = alivePlayer(next, selectedId);
-  return {
+  const prepared: SeasonState = {
     ...next, phase: 'DEATH_MATCH', eliminationPair: [loser.id, selectedId],
     duelId: state.duelId + 1, burnedPlayerIds: [], lastDuelResult: null,
     players: next.players.map((player) => ({ ...player, isDetained: player.isDetained && player.id !== loser.id && player.id !== selectedId })),
-    log: [...next.log, `${loser.name}指定 ${selected.name}进入《黑与白》。`, ...(broken.length ? [`${loser.name}违背了互不攻击契约，信任破裂。`] : [])],
+    log: [...next.log, `${loser.name}指定 ${selected.name}进入${state.config ? '淘汰赛' : '《黑与白》'}。`, ...(broken.length ? [`${loser.name}违背了互不攻击契约，信任破裂。`] : [])],
   };
+  return state.config ? prepareDeathChoice(prepared, selectedId, listDeathMetadata().map((game) => game.id), rng) : prepared;
+}
+
+/** Candidate selection is a separate phase only when there is an actual choice. */
+export function prepareDeathChoice(state: SeasonState, chooserId: string, poolIds: readonly string[], rng: RandomSource): SeasonState {
+  if (state.phase !== 'DEATH_MATCH' || !state.eliminationPair?.includes(chooserId)) throw new Error('缺少合法的淘汰赛被提名者。');
+  const candidates = drawDeathCandidates(poolIds, rng);
+  if (candidates.length === 1) return {...state, deathGameId: candidates[0], deathCandidates: candidates, deathChooserId: chooserId,
+    log: [...state.log, `淘汰赛池仅有一项，本轮直接进入《${getDeathMetadata(candidates[0]!).title}》。`]};
+  return {...state, phase: 'DEATH_MATCH_SELECT', deathGameId: undefined, deathCandidates: candidates, deathChooserId: chooserId,
+    log: [...state.log, `${alivePlayer(state, chooserId).name}获得淘汰赛钦点权，请从 ${candidates.length} 个候选项目中选择。`]};
+}
+
+export function chooseDeathGame(state: SeasonState, gameId: string): SeasonState {
+  assertPhase(state, 'DEATH_MATCH_SELECT');
+  if (!state.deathChooserId || !state.eliminationPair?.includes(state.deathChooserId)
+    || !state.deathCandidates?.includes(gameId)) throw new Error('淘汰赛项目不在本轮候选中。');
+  const game = getDeathMetadata(gameId);
+  return mountCampaignModifier({...state, phase: 'DEATH_MATCH', deathGameId: gameId,
+    log: [...state.log, `${alivePlayer(state, state.deathChooserId).name}钦点《${game.title}》作为本轮淘汰赛。`]});
 }
 
 export function burnSeasonPiece(state: SeasonState, playerId: string, reason: string): SeasonState {
   assertPhase(state, 'DEATH_MATCH');
+  if (state.activeModifier?.disablePieceBurn) throw new Error('本轮规则词条禁止烧匹斯。');
   const player = alivePlayer(state, playerId);
+  if(state.deathGameId&&getDeathMetadata(state.deathGameId).privileges) {
+    const [kind,roundText]=reason.split(':'),round=Number(roundText),privileges=getDeathMetadata(state.deathGameId).privileges!;
+    const privilege=Object.hasOwn(privileges,kind!)?privileges[kind!]:undefined;
+    const key=`${state.duelId}:${playerId}`,counts=state.deathBurnCounts?.[key]??{};
+    if(!state.eliminationPair?.includes(playerId)||!privilege||!Number.isInteger(round)||reason!==`${kind}:${round}`||round<1||round>(getDeathMetadata(state.deathGameId).maxRounds??8)||!player.pieces.length||counts[reason]
+      ||Object.entries(counts).filter(([id])=>id.startsWith(`${kind}:`)).reduce((sum,[,n])=>sum+n,0)>=privilege.limit)throw new Error('本轮已支付、次数用尽或匹斯不足。');
+    return {...state,deathBurnCounts:{...state.deathBurnCounts,[key]:{...counts,[reason]:1}},players:state.players.map(p=>p.id===playerId?{...p,pieces:p.pieces.slice(1)}:p),log:[...state.log,`${player.name}烧毁1枚匹斯，使用${privilege.description}（第${round}轮）。`]};
+  }
   if (!state.eliminationPair?.includes(playerId) || state.burnedPlayerIds.includes(playerId)) throw new Error('本局不允许再次烧匹斯。');
   if (!reason.trim() || player.pieces.length === 0) throw new Error('匹斯不足或用途无效。');
   return {
@@ -354,7 +459,7 @@ export function completeSeasonDuel(state: SeasonState, result: MinigameResult, d
   const loser = alivePlayer(state, result.loserId);
   const players = state.players.map((player): Player => {
     if (player.id === loser.id) return { ...player, isAlive: false, hasImmunity: false, isDetained: false, pieces: [], tempChips: 0, emotion: 'tilt' };
-    if (player.id === winner.id) return { ...player, pieces: [...player.pieces, ...loser.pieces], tempChips: 0, emotion: 'smirk' };
+    if (player.id === winner.id) return { ...player, pieces: [...player.pieces, ...loser.pieces,...Array.from({length:modifierWinnerBonus(state.activeModifier)},(_,i):PieceItem=>({id:`${state.sessionId}-duel${duelId}-bounty${i}`,source:'DEATH_MATCH',glyphId:'NONE',rotation:0,isFlipped:false}))], tempChips: 0, emotion: 'smirk' };
     return player;
   });
   const humanEliminated = players.some((player) => player.isHuman && !player.isAlive);
@@ -365,7 +470,7 @@ export function completeSeasonDuel(state: SeasonState, result: MinigameResult, d
     championId: championship ? winner.id : null,
     endReason: championship ? 'CHAMPION' : humanEliminated ? 'HUMAN_ELIMINATED' : null,
     lastDuelResult: result,
-    log: [...state.log, `${loser.name}被淘汰，${winner.name}收缴其全部剩余 ${loser.pieces.length} 枚匹斯。`,
+    log: [...state.log, `${loser.name}被淘汰，${winner.name}收缴其全部剩余 ${loser.pieces.length} 枚匹斯。`,...(modifierWinnerBonus(state.activeModifier)?[`${state.activeModifier!.name}：${winner.name}额外获得${modifierWinnerBonus(state.activeModifier)}枚匹斯。`]:[]),
       ...(championship ? [`${winner.name}赢得本届赛季冠军。`] : humanEliminated ? ['你被淘汰，本次赛季结束。'] : ['夜间休整。存活状态与战报已更新。'])],
   };
 }
@@ -384,23 +489,27 @@ function startFinals(state: SeasonState): SeasonState {
     actionPoints: 0,
     players: state.players.map((player) => ({ ...player, hasImmunity: false, isDetained: false, tempChips: 0 })),
     log: [...state.log, semifinal
-      ? `第 3 天决赛签：${bye!.name}凭匹斯数轮空（同分按参赛编号）；${pair[0]!.name}与 ${pair[1]!.name}进行半决赛。`
+      ? `第 ${getSeasonDays(state)} 天决赛签：${bye!.name}凭匹斯数轮空（同分按参赛编号）；${pair[0]!.name}与 ${pair[1]!.name}进行半决赛。`
       : `最终决赛：${pair[0]!.name}对阵 ${pair[1]!.name}，胜者成为唯一冠军。`],
   };
 }
 
 export function nextDay(state: SeasonState): SeasonState {
   assertPhase(state, 'NIGHT_SHIFT');
-  if (state.day >= 3) return startFinals(state);
+  if (state.day >= getSeasonDays(state)) {
+    const finals = startFinals(state);
+    return state.config ? prepareDeathChoice(finals, finals.eliminationPair![1], listDeathMetadata().map((game) => game.id), createSeededRng(`${state.rngSeed}-final-${finals.duelId}`)) : finals;
+  }
   const human = state.players.find((player) => player.isHuman)!;
   const day = state.day + 1;
+  const actionPoints = getSeasonActionPoints(state) - Number(human.isDetained);
   return {
-    ...state, day, phase: 'PRE_MATCH_SOCIAL', actionPoints: human.isDetained ? 2 : 3,
+    ...state, day, phase: 'PRE_MATCH_SOCIAL', actionPoints,
     wasDetainedToday: human.isDetained,
     players: state.players.map((player) => ({ ...player, hasImmunity: false, isDetained: false, tempChips: 0, emotion: 'calm', isTilted: false })),
     mainResult: null, eliminationPair: null, burnedPlayerIds: [], lastDuelResult: null,
-    mainMatchId: '', mainBurnCounts: {}, socialSignals: [],
-    log: [...state.log, `第 ${day} 天。豁免权重置，${human.isDetained ? '昨日隔离惩罚生效：你本轮有 2 AP。' : '你本轮有 3 AP。'}`],
+    mainMatchId: '', mainBurnCounts: {}, socialSignals: [], deathCandidates: undefined, deathChooserId: undefined, deathGameId: undefined,
+    log: [...state.log, `第 ${day} 天。豁免权重置，${human.isDetained ? `昨日隔离惩罚生效：你本轮有 ${actionPoints} AP。` : `你本轮有 ${actionPoints} AP。`}`],
   };
 }
 
@@ -414,7 +523,7 @@ export function simulateSeasonDuel(state: SeasonState, rng: RandomSource = Math.
   for (let step = 0; step < 10000 && duel.status !== 'FINISHED'; step++) {
     if (duel.status === 'PLAYING') {
       const seat = duel.turn!;
-      const decision = chooseCard(buildAiObservation(duel, seat), actors[seat], state.day, rng);
+      const decision = chooseCard(buildAiObservation(duel, seat), actors[seat], state.day, rng, state.config?.difficulty, state.profileSnapshot);
       duel = lockCard(duel, seat, decision.card);
     } else if (duel.status === 'AWAITING_REVEAL') duel = resolveRound(duel);
     else if (duel.status === 'ROUND_RESULT') duel = advanceRound(duel);

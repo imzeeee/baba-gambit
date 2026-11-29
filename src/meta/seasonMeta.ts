@@ -159,9 +159,10 @@ export function getProfileDelta(previous: SeasonState, next: SeasonState): Parti
     ? Object.values(previous.mainBurnCounts[human.id] ?? {}).reduce((sum, count) => sum + count, 0) : 0;
   const duelBurn = Number(next.burnedPlayerIds.includes(human.id))
     - Number(previous.duelId === next.duelId && previous.burnedPlayerIds.includes(human.id));
+  const extraBurns=(state:SeasonState)=>Object.entries(state.deathBurnCounts??{}).filter(([key])=>key.endsWith(`:${human.id}`)).reduce((sum,[,counts])=>sum+Object.values(counts).reduce((a,b)=>a+b,0),0);
   return {
     seasonsPlayed: Number(previous.phase !== 'SEASON_END' && next.phase === 'SEASON_END'),
-    piecesBurned: Math.max(0, currentMainBurns - priorMainBurns) + Math.max(0, duelBurn),
+    piecesBurned: Math.max(0, currentMainBurns - priorMainBurns) + Math.max(0, duelBurn)+Math.max(0,extraBurns(next)-extraBurns(previous)),
     betrayalsCommitted: Math.max(0, playerBetrayals(next) - playerBetrayals(previous)),
     agreementsMade: next.contracts.filter((contract) => contract.members.includes(human.id)
       && !previous.contracts.some((entry) => entry.id === contract.id)).length,

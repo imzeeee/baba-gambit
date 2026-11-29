@@ -151,3 +151,4 @@
 @media (prefers-reduced-motion: reduce) {
   .mirror-rgb-shift,.mirror-signal-bars,.mirror-tilt .mirror-body,.ov-command-pulse .ov-rule-console,.ov-command-pulse .ov-portrait-room::after,.ov-table-busy .ov-status h2 { animation: none; }
 }
+.ov-crossgame-readings{margin-top:12px;border-top:1px solid #354c43;padding-top:12px;color:#86a996;font-size:10px;line-height:1.8}.ov-crossgame-readings summary{cursor:pointer;color:#b6c995;overflow-wrap:anywhere}.ov-crossgame-readings[open]{max-height:390px;overflow:auto}.ov-crossgame-readings p{padding:7px 0;border-bottom:1px solid #2d433c}.ov-crossgame-readings b{color:#bed2a9;font-weight:400}

@@ -3,6 +3,8 @@ import type { MinigameResult } from './minigame';
 import type { MainGameId } from './mainMatch';
 import type { MainSocialSignal, RelationshipMatrix, SecretContract } from './social';
 import type { PlayerProfile } from './meta';
+import type { SeasonConfig, MatchModifier } from '../v2/types';
+import type { M2State } from '../m2/types';
 
 /** A temporary ranking fixture, not an implementation of either main minigame. */
 export interface DebugMainResult {
@@ -19,7 +21,18 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  m2?: M2State;
   sessionId: string;
+  config?: SeasonConfig;
+  rngSeed?: number;
+  rngStep?: number;
+  profileSnapshot?: Partial<PlayerProfile>;
+  mainSchedule?: MainGameId[];
+  deathGameId?: string;
+  deathBurnCounts?:Record<string,Record<string,number>>;
+  deathCandidates?: string[];
+  deathChooserId?: string;
+  activeModifier?: MatchModifier;
   day: number;
   phase: DayPhase;
   players: Player[];

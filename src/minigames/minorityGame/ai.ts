@@ -6,6 +6,7 @@ const opposite = (side: VoteSide): VoteSide => side === 'A' ? 'B' : 'A';
 
 export function chooseMinorityDeclaration(observation: MinorityObservation, rng: RandomSource = Math.random): VoteSide {
   const coop = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE');
+  if (observation.m2Enabled && coop?.tactical?.type === 'target_focus') return opposite(coop.assignedSide);
   if (coop && (observation.actor.personality.loyalty >= 0.75 || coop.plannedBetrayal)) return coop.assignedSide;
   return sampleSoftmax([
     { action: 'A' as const, utility: 45 + observation.actor.personality.risk * 15 },
@@ -27,14 +28,19 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
     const deception = signals.reduce((sum, signal) => sum + (signal.stance === 'DECEPTIVE' ? signal.weight : 0), 0);
     const caution = signals.reduce((sum, signal) => sum + (signal.stance === 'CAUTIOUS' || signal.stance === 'COOPERATIVE' ? signal.weight : 0), 0);
     const aggression = signals.reduce((sum, signal) => sum + (signal.stance === 'AGGRESSIVE' ? signal.weight : 0), 0);
-    const truthChance = clamp(0.45 + other.personality.loyalty * 0.35 + relation.trust * 0.002
+    let truthChance = clamp(0.45 + other.personality.loyalty * 0.35 + relation.trust * 0.002
       - relation.grudge * 0.0015 - deception * 0.35 + caution * 0.2 - aggression * 0.1, 0.1, 0.95);
+    if (observation.difficulty === 'god' && other.id === 'human' && (observation.profileSnapshot?.bluffOpportunities ?? 0) >= 6) {
+      const profile = observation.profileSnapshot!;
+      truthChance = clamp(truthChance * 0.55 + (1 - (profile.bluffsAttempted ?? 0) / profile.bluffOpportunities!) * 0.45, 0.1, 0.95);
+    }
     const declared = observation.declarations[other.id] ?? 'A';
     let probability = declared === 'A' ? truthChance : 1 - truthChance;
     // Rational actors account for others anticipating the apparent public majority.
     const publicA = Object.values(observation.declarations).filter((side) => side === 'A').length;
     if (logic >= 0.7 && Math.abs(publicA - observation.participants.length / 2) >= 1) {
       probability = probability * 0.72 + (publicA > observation.participants.length / 2 ? 0.18 : 0.82) * 0.28;
+      if (observation.difficulty === 'god') probability = probability * 0.8 + (probability > 0.5 ? 0.3 : 0.7) * 0.2;
     }
     return [other.id, probability] as const;
   }));
@@ -60,7 +66,14 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
         const partnerDeclaration = observation.declarations[contract.partnerId] ?? opposite(contract.assignedSide);
         const partnerSuspicion = observation.signals.filter((signal) => signal.subjectId === contract.partnerId && signal.stance === 'DECEPTIVE')
           .reduce((sum, signal) => sum + signal.weight, 0);
-        if (contract.plannedBetrayal) utility += vote === partnerDeclaration ? 60 + risk * 12 + partnerSuspicion * 20 : -35;
+        if (observation.m2Enabled && contract.tactical) {
+          const signal = contract.tactical.signal;
+          const strength = signal === 'hold' ? 1.25 : signal === 'warn' ? 1.5 : signal === 'switch' ? 0.55 : 1;
+          const reconsider = signal === 'warn' ? 40 : signal === 'hold' ? 10 : signal === 'switch' ? -12 : 0;
+          if (contract.plannedBetrayal) utility += vote !== contract.assignedSide ? 75 + risk * 10 - reconsider : -40 + reconsider;
+          else utility += vote === contract.assignedSide ? loyalty * 70 * strength - partnerSuspicion * 15 : (1 - loyalty) * 15 + partnerSuspicion * 25 - loyalty * 25 * strength;
+          if (signal === 'name' && contract.tactical.targetId && observation.declarations[contract.tactical.targetId] === vote) utility += vengeance * 14;
+        } else if (contract.plannedBetrayal) utility += vote === partnerDeclaration ? 60 + risk * 12 + partnerSuspicion * 20 : -35;
         else utility += vote === contract.assignedSide ? loyalty * 60 - partnerSuspicion * 15 : (1 - loyalty) * 12 + partnerSuspicion * 25 - loyalty * 22;
       } else if (contract.scope === 'SHARE_INFO' && !contract.plannedBetrayal) {
         utility += vote === observation.declarations[observation.actor.id] ? loyalty * 18 : -loyalty * 10;

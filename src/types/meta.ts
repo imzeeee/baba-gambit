@@ -4,6 +4,16 @@ export type ArchiveId = '01' | '02' | '03' | '04';
 export type PuzzleGlyphId = Exclude<GlyphId, 'NONE'>;
 
 export interface PlayerProfile {
+  formulaRounds?:number; formulaExactHits?:number; formulaBids?:number; formulaBidSpent?:number; formulaPacts?:number; formulaBetrayals?:number; formulaBurns?:number;
+  shogiMoves?:number; shogiCaptures?:number; shogiDrops?:number; shogiUndos?:number; shogiTryWins?:number;
+  flipMoves?:number; flipCaptured?:number; flipCornerMoves?:number; flipPeeks?:number;
+  horseTrades?:number; horseDumps?:number; horsePacts?:number; horseBetrayals?:number; horseIntelPeeks?:number;
+  contactRounds?:number; contactAccepted?:number; contactTests?:number; contactPacts?:number; contactInfectedBetrayals?:number;
+  rpsRounds?:number; rpsRaises?:number; rpsFolds?:number; rpsLocks?:number; rpsRock?:number; rpsScissors?:number; rpsPaper?:number;
+  diceCalls?:number; diceChallenges?:number; diceChallengeWins?:number; diceBluffs?:number; dicePeeks?:number; diceRounds?:number;
+  commonsRounds?:number; commonsRaids?:number; commonsPacts?:number; commonsBetrayals?:number; meanGuesses?:number; meanExactHits?:number;
+  pokerHands?:number; pokerFolds?:number; pokerRaises?:number; pokerBluffs?:number;
+  cipherGuesses?:number; cipherSolved?:number;
   seasonsPlayed: number;
   bluffsAttempted: number;
   bluffsCaught: number;

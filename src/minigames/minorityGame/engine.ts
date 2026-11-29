@@ -1,9 +1,15 @@
-import { breakContract } from '../../ai/relationships';
+import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
 import type { Player } from '../../types/game';
 import type { MainSocialSignal, RelationshipMatrix, SecretContract } from '../../types/social';
 import type { RandomSource } from '../../utils/rng';
 import { chooseMinorityDeclaration, chooseMinorityVote } from './ai';
+import type { DifficultyLevel } from '../../v2/types';
+import type { PlayerProfile } from '../../types/meta';
+import { difficultyPersonality, leaderPressure } from '../../v2/difficulty';
+import { debtPersonality } from '../../m2/debtPolicy';
+import { activeTactic } from '../../m2/matchTactics';
+import type { TacticalTerms } from '../../m2/types';
 
 export type VoteSide = 'A' | 'B';
 export type MinorityPhase = 'DECLARE' | 'VOTE' | 'REVEAL' | 'ROUND_RESULT' | 'FINISHED';
@@ -15,6 +21,10 @@ export interface MinorityInput {
   contracts: SecretContract[];
   socialSignals: MainSocialSignal[];
   matchId: string;
+  difficulty?: DifficultyLevel;
+  profileSnapshot?: Partial<PlayerProfile>;
+  allowExpandedPlayers?: boolean;
+  m2Enabled?: boolean;
 }
 
 export interface MinorityRoundRecord {
@@ -41,16 +51,20 @@ export interface MinorityState extends MinorityInput {
   eliminatedGroups: string[][];
   breaches: ContractBreach[];
   log: string[];
+  keptPacts?: {contractId: string; round: number}[];
 }
 
 export interface MinorityObservation {
+  m2Enabled?: boolean;
+  difficulty?: DifficultyLevel;
+  profileSnapshot?: Partial<PlayerProfile>;
   actor: Player;
   day: number;
   round: number;
   participants: { id: string; codename: string; personality: Player['personality']; pieceCount: number }[];
   declarations: Record<string, VoteSide>;
   relations: Record<string, { trust: number; grudge: number }>;
-  contracts: { id: string; scope: SecretContract['scope']; partnerId: string; plannedBetrayal: boolean; assignedSide: VoteSide }[];
+  contracts: { id: string; scope: SecretContract['scope']; partnerId: string; plannedBetrayal: boolean; assignedSide: VoteSide; tactical?: TacticalTerms }[];
   signals: Omit<MainSocialSignal, 'truthful'>[];
 }
 
@@ -64,8 +78,8 @@ function participant(state: MinorityState, id: string): Player {
 
 export function createMinorityGame(input: MinorityInput): MinorityState {
   const players = structuredClone(input.players.filter((player) => player.isAlive));
-  if (players.length < 3 || players.length > 6 || new Set(players.map((player) => player.id)).size !== players.length) {
-    throw new Error('少数决需要 3–6 名不同的存活参赛者。');
+  if (players.length < 3 || players.length > (input.allowExpandedPlayers ? 8 : 6) || new Set(players.map((player) => player.id)).size !== players.length) {
+    throw new Error('少数决需要 3–8 名不同的存活参赛者。');
   }
   return {
     ...input, players, relationships: structuredClone(input.relationships), contracts: structuredClone(input.contracts),
@@ -73,11 +87,16 @@ export function createMinorityGame(input: MinorityInput): MinorityState {
     activeIds: players.map((player) => player.id), scores: Object.fromEntries(players.map((player) => [player.id, 0])),
     declarations: {}, votes: {}, ghosts: {}, ghostUsed: [], tieStreak: 0,
     history: [], eliminatedGroups: [], breaches: [], log: ['公开表态后匿名投票。只有严格少数且存在真实成员的一方晋级。'],
+    ...(input.m2Enabled ? {keptPacts: []} : {}),
   };
 }
 
-/** Partners pre-agree opposite camps by contestant number, not by reading each other's secret ballots. */
-export function assignedCoopSide(state: Pick<MinorityState, 'players'>, contract: SecretContract, playerId: string): VoteSide {
+/** Camps follow explicit negotiated roles, or legacy contestant numbers; sealed ballots are never read. */
+export function assignedCoopSide(state: Pick<MinorityState, 'players' | 'm2Enabled'>, contract: SecretContract, playerId: string): VoteSide {
+  if (state.m2Enabled && (contract.tactical?.type === 'vote_sync' || contract.tactical?.type === 'target_focus')) return contract.tactical.assignedSide ?? 'A';
+  // Negotiated split's baseline belongs to the proposer (first member); legacy promises keep codename assignment.
+  if (state.m2Enabled && contract.tactical?.type === 'vote_split' && contract.tactical.assignedSide) return contract.members[0] === playerId
+    ? contract.tactical.assignedSide : contract.tactical.assignedSide === 'A' ? 'B' : 'A';
   const members = [...contract.members].sort((a, b) => {
     const left = state.players.find((player) => player.id === a);
     const right = state.players.find((player) => player.id === b);
@@ -88,24 +107,35 @@ export function assignedCoopSide(state: Pick<MinorityState, 'players'>, contract
 
 export function buildMinorityObservation(state: MinorityState, playerId: string): MinorityObservation {
   const actor = participant(state, playerId);
+  const ownContracts = state.contracts.filter((c) => !c.isBroken && c.dayCreated === state.day && c.members.includes(playerId) && activeTactic(c, state.round, state.m2Enabled));
+  const adjusted = {...structuredClone(actor), personality: difficultyPersonality(actor.personality, state.difficulty, state.profileSnapshot)};
+  if (state.m2Enabled) adjusted.personality = debtPersonality(adjusted, {game: 'minority', round: state.round,
+    participantCount: state.activeIds.length, allyCount: ownContracts.length,
+    maxGrudge: Math.max(0, ...Object.values(state.relationships[playerId] ?? {}).map((edge) => edge.grudge)),
+    hasDeceptiveSignal: state.socialSignals.some((s) => s.observerId === playerId && s.stance === 'DECEPTIVE'),
+    signal: ownContracts.find((c) => c.tactical?.signal)?.tactical?.signal,
+    scoreGap: state.scores[playerId] - Math.max(...Object.values(state.scores)),
+  });
   return {
-    actor: structuredClone(actor), day: state.day, round: state.round,
+    actor: adjusted, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     participants: state.players.filter((player) => state.activeIds.includes(player.id)).map((player) => ({
       id: player.id, codename: player.codename, personality: { ...player.personality }, pieceCount: player.pieces.length,
     })),
     declarations: { ...state.declarations },
     relations: Object.fromEntries(state.activeIds.filter((id) => id !== playerId).map((id) => [id, {
       trust: state.relationships[playerId]?.[id]?.trust ?? 0,
-      grudge: state.relationships[playerId]?.[id]?.grudge ?? 0,
+      grudge: (state.relationships[playerId]?.[id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, id, state.difficulty) * 20 : 0),
     }])),
     contracts: state.contracts.filter((contract) => !contract.isBroken && contract.dayCreated === state.day
-      && contract.members.includes(playerId) && contract.members.every((id) => state.activeIds.includes(id)))
+      && contract.members.includes(playerId) && contract.members.every((id) => state.activeIds.includes(id)) && activeTactic(contract, state.round, state.m2Enabled))
       .map((contract) => ({ id: contract.id, scope: contract.scope,
         partnerId: contract.members.find((id) => id !== playerId)!,
         plannedBetrayal: contract.plannedBetrayerIds.includes(playerId),
         assignedSide: assignedCoopSide(state, contract, playerId),
+        ...(state.m2Enabled && contract.tactical ? {tactical: {...contract.tactical}} : {}),
       })),
-    signals: state.socialSignals.filter((signal) => signal.day === state.day && signal.observerId === playerId)
+    signals: (state.difficulty === 'rookie' ? [] : state.socialSignals).filter((signal) => signal.day === state.day && signal.observerId === playerId)
       .map(({ truthful: _truthful, ...signal }) => ({ ...signal })),
   };
 }
@@ -119,7 +149,13 @@ export function declareMinorityRound(state: MinorityState, humanSide?: VoteSide,
   for (const player of state.players.filter((entry) => state.activeIds.includes(entry.id))) {
     declarations[player.id] = player.isHuman ? humanSide! : chooseMinorityDeclaration(buildMinorityObservation(state, player.id), rng);
   }
-  return { ...state, phase: 'VOTE', declarations };
+  const misinformation: MainSocialSignal[] = state.m2Enabled ? state.contracts.filter((c) => !c.isBroken && c.dayCreated === state.day
+    && c.tactical?.type === 'target_focus' && activeTactic(c, state.round, true)
+    && c.tactical.targetId && state.activeIds.includes(c.tactical.targetId)).flatMap((c) => c.members.filter((id) => state.activeIds.includes(id)).map((id) => ({
+      id: `${state.matchId}-mislead-${c.id}-${state.round}-${id}`, day: state.day, kind: 'RUMOR' as const,
+      observerId: c.tactical!.targetId!, subjectId: id, stance: 'COOPERATIVE' as const, weight: 0.85, truthful: false,
+    }))) : [];
+  return { ...state, phase: 'VOTE', declarations, socialSignals: [...state.socialSignals, ...misinformation] };
 }
 
 export function lockMinorityVote(state: MinorityState, playerId: string, side: VoteSide): MinorityState {
@@ -160,10 +196,18 @@ function settleBreaches(state: MinorityState): MinorityState {
   let next = state;
   for (const contract of state.contracts) {
     if (contract.isBroken || contract.dayCreated !== state.day || contract.scope !== 'COOP_VOTE'
-      || !contract.members.every((id) => state.activeIds.includes(id))) continue;
+      || !contract.members.every((id) => state.activeIds.includes(id)) || !activeTactic(contract, state.round, state.m2Enabled)) continue;
     const [first, second] = contract.members;
-    if (state.votes[first] !== state.votes[second]) continue;
-    const betrayerId = contract.members.find((id) => state.votes[id] !== assignedCoopSide(state, contract, id))!;
+    if (!(state.m2Enabled && contract.tactical) && state.votes[first] !== state.votes[second]) continue;
+    const betrayerId = contract.members.find((id) => state.votes[id] !== assignedCoopSide(state, contract, id));
+    if (!betrayerId) {
+      if (state.m2Enabled && contract.tactical) {
+        let relationships = next.relationships;
+        for (const [from, to] of [contract.members, [...contract.members].reverse()]) relationships = adjustRelationship(relationships, from!, to!, {trust: 3});
+        next = {...next, relationships, keptPacts: [...(next.keptPacts ?? []), {contractId: contract.id, round: state.round}]};
+      }
+      continue;
+    }
     const updated = breakContract({ ...next, actionPoints: 0 }, contract.id, betrayerId);
     const betrayer = state.players.find((player) => player.id === betrayerId)!;
     const victim = state.players.find((player) => contract.members.includes(player.id) && player.id !== betrayerId)!;
@@ -250,6 +294,7 @@ export function getMinorityResult(state: MinorityState): MainMatchResult {
     winnerIds: rankingIds.filter((id) => state.activeIds.includes(id)),
     loserId: rankingIds.at(-1)!, detainedPlayerId: rankingIds.at(-2), pieceRewards: {},
     breaches: state.breaches.map((breach) => ({ ...breach })),
+    ...(state.m2Enabled ? {keptPacts: state.keptPacts?.map((fact) => ({...fact})) ?? []} : {}),
     playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0,
       betrayalsCommitted: human ? breachCount(human.id) : 0, piecesBurned: Number(Boolean(human && state.ghostUsed.includes(human.id))) },
     summaryLog: [...state.log, `少数决结束：${state.activeIds.map((id) => state.players.find((player) => player.id === id)!.name).join('、')}获胜。`],

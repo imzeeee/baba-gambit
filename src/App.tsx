@@ -1,166 +1,143 @@
 import { useEffect, useState } from 'react';
-import BlackAndWhiteView from './minigames/blackAndWhite/View';
-import { useGameStore } from './store/useGameStore';
-import { useSeasonStore } from './store/useSeasonStore';
 import SeasonView from './components/social/SeasonView';
-import { getMainGameTitle } from './minigames/schedule';
+import { useSeasonStore } from './store/useSeasonStore';
+import { useGameStore } from './store/useGameStore';
+import { useSaveStore } from './store/useSaveStore';
 import { useMetaStore } from './store/useMetaStore';
+import { useDossierStore } from './store/useDossierStore';
+import StoryOverlay from './m2/StoryOverlay';
+import { usePreferencesStore } from './store/usePreferencesStore';
+import { getSeasonMainGameTitle } from './season/engine';
 import PieceTrayModal from './meta/PieceTrayModal';
 import ArchiveReader from './meta/ArchiveReader';
 import EraseSaveDialog from './release/EraseSaveDialog';
 import { debugEnabledFromSearch, registerVersionClick, type DebugUnlockState } from './release/debug';
-import { usePreferencesStore } from './store/usePreferencesStore';
-import type { MinigameResult } from './types/minigame';
-import './meta/meta.css';
 import { playSfx, setSoundEnabled, unlockAudio } from './utils/sfx';
+import MainMenu, {SaveSlots,type NewSeasonOptions} from './v2/MainMenu';
+import PracticeRoom from './v2/PracticeRoom';
+import CollectionHub from './v2/CollectionHub';
+import { createSeasonConfig, DIFFICULTY_LABELS, SEASON_MODE_LABELS, type DifficultyLevel, type SeasonMode } from './v2/types';
+import type { SaveSlotId } from './v2/saves';
+import { newRunSeed } from './v2/random';
+import ModesHub from './m6/ModesHub';
+import {SkipStoryContext} from './m6/StoryPlayback';
+import {useProgressStore} from './store/useProgressStore';
+import {getHonorFrameClass} from './m6/progression';
+import {clearModeSaves} from './m6/modeSaves';
+import './meta/meta.css';
+import './v2/menu.css';
+import './m3/games.css';
+import './minigames/nineGridFlip/nineGridFlip.css';
+import './minigames/twelveShogi/shogi.css';
+import './m6/honors.css';
+import './m6/modes.css';
 
-function RuleDialog({ close, showHiddenRules }: { close: () => void; showHiddenRules: boolean }) {
-  return (
-    <div className="modal-backdrop" onClick={close}>
-      <section className="rule-dialog panel" role="dialog" aria-modal="true" aria-labelledby="rules-title" onClick={(event) => event.stopPropagation()}>
-        <div className="section-label">PROTOCOL / 规则档案</div>
-        <h2 id="rules-title">黑箱实验协议</h2>
-        <p className="muted">第 1、3 天进行盲注竞拍：每人 30 临时筹码，五轮宝石分值 2 / 3 / 4 / 5 / 6；全员出价均扣除，最高唯一出价赢宝石，同价逐档抵消。按积分、剩余筹码、编号排名。烧 1 匹斯换 10 筹码（每场最多 2 次），或偷看一名对手本轮已锁出价区间（每场 1 次）。</p>
-        <p className="muted">第 2 天进行少数决：先公开表态，再匿名投票；严格少数方晋级，多数方只退出本场主赛。平票或空边重投一次，再次僵持按匹斯少者、编号移除一人，直到剩余不超过 2 人。每人每场可烧 1 匹斯加入一张幽灵票。实际胜者和垫底者会进入赛季结算，只有《黑与白》败者永久淘汰。</p>
-        <h3>淘汰赛 · 黑与白</h3>
-        <ol>
-          <li>双方各持 <b>0–8</b> 九张牌，用过即弃。奇数为黑，偶数为白。</li>
-          <li>先手先扣牌，后手看到颜色后出牌。数字大的一方得 1 分，并成为下一回合先手；平局不得分，先手不变。</li>
-          <li>开牌只公布颜色与胜负，具体数字始终隐藏。先拿 <b>5 分</b>，或九回合后分数较高者获胜。</li>
-          <li>九回合同分时，双方从重新洗好的 0–8 牌池各抽一张，数字大者胜；平局则重新抽牌，直到分出胜负。</li>
-          <li>己方出牌前可烧 <b>1 枚匹斯</b>透视，每局限一次。后手看对方已扣牌的精确点数；先手只看对方剩余牌池最大点数。</li>
-          <li>败者被淘汰，剩余匹斯全部交给胜者。黑与白不使用临时筹码。</li>
-        </ol>
-        <p className="muted">标准开局双方 0 匹斯。“特权练习”为独立演练，双方各发 1 枚测试匹斯。练习不计入赛季。</p>
-        {showHiddenRules && <><h3>Day 4 · 系统规则覆写</h3><p className="muted">集齐四档案、在鉴赏盘闭合四残片电路，并持密钥晋级和赢得第 3 天决赛，将进入隐藏覆写战。出牌前可花 2 匹斯使小数字胜出、花 1 匹斯令镜像随机出牌，或花 2 匹斯让本回合胜者得 2 分。每种每回合仅一次，平局不得分，结算后恢复。镜像首次落后 2 分时自检，下回合每种覆写费用增加 1 枚。加赛可反转或双倍，独立随机抽牌无需信号干扰。</p></>}
-        <button className="button primary" autoFocus onClick={close}>已读协议</button>
-      </section>
-    </div>
-  );
+function RuleDialog({close, hidden}: {close: () => void; hidden: boolean}) {
+  return <div className="modal-backdrop" onClick={close}><section className="rule-dialog panel" role="dialog" aria-modal="true" aria-labelledby="rules-title" onClick={(event) => event.stopPropagation()}>
+    <span className="section-label">PROTOCOL / 规则档案</span><h2 id="rules-title">黑箱豁免协议</h2>
+    <p className="muted">每日密谋后进行主赛。垫底者提名一名无豁免对手进入淘汰赛；败者离场，全部未烧匹斯交给胜者。倒数第二且未参加淘汰赛者，次日少 1 AP。</p>
+    <h3>盲注竞拍</h3><p className="muted">五轮宝石为 2 / 3 / 4 / 5 / 6 分。暗标均扣费，最高唯一出价获宝石，同价逐档抵消。标准初始 30 筹码，菜鸟 35，赌神 27。烧 1 匹斯换 10 筹码每场最多两次，窥视出价区间一次。</p>
+    <h3>公地掠夺 / 黄金均数</h3><p className="muted">公地六轮暗选独耕、共筑或掠夺。独耕2分；单人掠夺收走未保护的公共份额，两个以上掠夺者冲突得零。黄金均数五轮选0–100整数，最接近均值×0.8者得分；第2轮起撞数无效，第3轮起精准命中得2分。均累计积分排名，同分按编号；每场最多两次、每轮一次烧匹斯特权。</p>
+    <h3>印第安扑克 / 双向密码战</h3><p className="muted">扑克只看对方牌：底注1，加注1–5，跟注或弃牌，持10弃牌额外赔付最多3筹码。八局比筹码。密码战使用六选四的不重复符号，先手解出后，后手仍有同轮追平机会。两款均提供烧1匹斯的有限提示，终场平局先按对应规则裁决，完全相同再公开加赛。</p>
+    <h3>暗股赛马 / 潜伏接触</h3><p className="muted">赛马五轮买卖四条赛道股份并投筹码推马；每轮一笔交易，统一净买盘清算且收取手续费1，终局每股按名次兑付14/9/5/2。接触五轮，双方同意各得3分并可能感染；3–6人初始一名载体，7–8人两名，仅本人获通知，主动长期独处会扣分。两款均可每轮烧1匹斯获取一次合法私密情报。</p>
+    <h3>限定卡片猜拳 / 吹牛骰盅</h3><p className="muted">猜拳各有石头、剪刀、布各3张与20筹码，暗扣后押注；平局退款，弃牌仍消耗并公开两张牌，九轮或归零结束，可在对手扣牌前烧1匹斯封锁花色。骰盅每人5骰，1点不万能；叫价按数量、点数字典序递增，质疑输家掉1骰，归零者败。每盅可烧1匹斯偷看一颗骰子，最多9次质疑收束。</p>
+    <h3>公式竞逐</h3><p className="muted">五轮目标数竞逐：暗标竞拍公共数字与运算符，再用自己的牌组成四则算式。乘除优先，禁止除零；精准命中15分，越接近目标收益越高。每轮可烧1匹斯重抽或反转一张手牌运算符。</p>
+    <h3>十二将棋 / 九宫翻色棋</h3><p className="muted">将棋为3×4棋盘，俘虏可打入，兵到敌底线升侯；吃将或将安全突入敌底线获胜，不可送将，重复局面与80手按公开物力裁决。每局烧1匹斯可重演一次自己的上步。翻色棋为3×3棋盘，以四向数字严格大于相邻敌牌翻色，满9格后多数获胜；每局最多两次、每己方回合一次烧1匹斯透视最高总值的剩余暗牌。</p>
+    <h3>少数决</h3><p className="muted">公开表态再匿名投票，真实少数方晋级。平票或空边重投一次，仍僵持则按匹斯、编号移除一人。最后不超过两名胜者获奖励与豁免。每场可烧 1 匹斯投放一张幽灵票，不能让无真实成员的一侧获胜。</p>
+    <h3>黑与白</h3><ol><li>各持 0–8 九张牌，奇数黑、偶数白，每张只用一次。</li><li>先手扣牌，后手只见颜色，大者得 1 分；平局不加分并保留先手。</li><li>先到 5 分或九轮后领先者胜。同分从各自完整牌池独立抽牌，相同重抽。</li><li>己方扣牌前可烧 1 匹斯透视一次：后手看本轮已扣点数，先手看对方剩余最大值。</li></ol>
+    <p className="muted">五日大赛季八人、每日 4 AP；三日经典赛季六人、每日 3 AP。最后一个常规日后剩余三人，匹斯最多者轮空，其余两人半决赛，再争唯一冠军。同分按编号判定轮空。</p>
+    <p className="muted">赛前可观察五个房间的公开站位，花 1 AP 进入；定向交涉、旁听、战术提案或策反各用 1 AP，回应反条件不另扣 AP。保证金转交真实匹斯，未成交不付款。小队最多三人，具体承诺按约定轮数生效；每场主赛有两次桌面暗语，微表情只供推断。</p>
+    {hidden && <><h3>隐藏协议覆写</h3><p className="muted">持完整档案与闭合密钥晋级并赢得最终决赛，覆写日发生在常规赛结束后的次日。可花匹斯反转比较、干扰画像反制或双倍计分。镜像首次落后 2 分后，下个正常回合覆写费增加 1，仅一次。</p></>}
+    <button className="button primary" autoFocus onClick={close}>已读协议</button>
+  </section></div>;
 }
 
+type Screen = 'menu' | 'season' | 'practice' | 'collection' | 'endless' | 'custom';
 export default function App() {
-  const { session, mode, day, players, startDuel, burnPiece, completeDuel } = useGameStore();
-  const { season, restart, inspectPiece } = useSeasonStore();
+  const {season, hasRun, loadEpoch, startSeason, loadRun, saveRun, discardRun, inspectPiece, error, finishStory} = useSeasonStore();
   const unlockedArchives = useMetaStore((state) => state.unlockedArchives);
   const trueEndingUnlocked = useMetaStore((state) => state.trueEndingUnlocked);
-  const [workspace, setWorkspace] = useState<'season' | 'duel'>('season');
-  const [rulesOpen, setRulesOpen] = useState(false);
+  const slots = useSaveStore((state) => state.slots);
   const sound = usePreferencesStore((state) => state.soundEnabled);
-  const [debugState, setDebugState] = useState<DebugUnlockState>(() => ({count: 0, lastClickAt: null,
-    unlocked: debugEnabledFromSearch(typeof window === 'undefined' ? '' : window.location.search)}));
-  const debugUnlocked = debugState.unlocked;
-  const [resetOpen, setResetOpen] = useState(false);
+  const honors=useProgressStore(s=>s.honors);
+  const [screen, setScreen] = useState<Screen>('menu');
+  const [debugState, setDebugState] = useState<DebugUnlockState>(() => ({count: 0, lastClickAt: null, unlocked: debugEnabledFromSearch(window.location.search)}));
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [piecesOpen, setPiecesOpen] = useState(false);
   const [archivesOpen, setArchivesOpen] = useState(false);
   const [eraseOpen, setEraseOpen] = useState(false);
-  useEffect(() => { setSoundEnabled(sound); }, [sound]);
-  const human = (workspace === 'season' ? season.players : players).find((player) => player.isHuman)!;
-  const phaseLabels = {
-    TITLE: '等待开始', PRE_MATCH_SOCIAL: '赛前密谋 / SOCIAL', MAIN_MATCH: '主赛 / MAIN MATCH',
-    ELIMINATION_PICK: '指定对手 / NOMINATION', DEATH_MATCH: '淘汰赛 / DEATH MATCH',
-    NIGHT_SHIFT: '夜间战报 / NIGHT SHIFT', SEASON_END: '赛季结束 / CLOSED', OVERRIDE: '系统覆写日 / OVERRIDE', DAY6_OVERRIDE: '协议覆写',
-  };
-  const activePhaseLabel = workspace === 'duel' ? '淘汰赛 / DEATH MATCH'
-    : season.phase === 'DEATH_MATCH' && season.finalStage !== 'NONE'
-      ? season.finalStage === 'SEMIFINAL' ? '三人决赛 / 半决赛' : '最终冠军决赛'
-      : season.phase === 'MAIN_MATCH' ? `${season.developerSkipMain ? '主赛调试' : getMainGameTitle(season.day)} / MAIN MATCH` : phaseLabels[season.phase];
-
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveFeedback, setSaveFeedback] = useState('');
+  const human = season.players.find((player) => player.isHuman)!;
+  const debugUnlocked = debugState.unlocked;
+  useEffect(() => {setSoundEnabled(sound);}, [sound]);
+  useEffect(()=>{if(hasRun)useProgressStore.getState().recordSeasonHonor(season);},[season,hasRun]);
   useEffect(() => {
-    if (!rulesOpen && !resetOpen && !piecesOpen && !archivesOpen) return;
+    const save = () => {if(useSeasonStore.getState().hasRun) useSeasonStore.getState().saveRun();};
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, []);
+  useEffect(() => {
+    if (!rulesOpen && !piecesOpen && !archivesOpen && !saveOpen) return;
     const previous = document.activeElement as HTMLElement | null;
-    const oldOverflow = document.body.style.overflow;
+    const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
-    const controls = dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]');
-    controls?.[0]?.focus();
-    const trapFocus = (event: KeyboardEvent) => {
+    dialog?.querySelector<HTMLElement>('button,input')?.focus();
+    const trap = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
-      const currentControls = dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], [tabindex="0"]');
-      if (!currentControls?.length) return;
-      const first = currentControls[0];
-      const last = currentControls[currentControls.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      const controls = dialog?.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), a[href]');
+      if (!controls?.length) return;
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {event.preventDefault(); last.focus();}
+      else if (!event.shiftKey && document.activeElement === last) {event.preventDefault(); first.focus();}
     };
-    document.addEventListener('keydown', trapFocus);
-    return () => { document.removeEventListener('keydown', trapFocus); document.body.style.overflow = oldOverflow; previous?.focus(); };
-  }, [rulesOpen, resetOpen, piecesOpen, archivesOpen]);
+    document.addEventListener('keydown', trap);
+    return () => {document.body.style.overflow = overflow; document.removeEventListener('keydown', trap); previous?.focus();};
+  }, [rulesOpen, piecesOpen, archivesOpen, saveOpen]);
 
-  const completeStandalone = (result: MinigameResult) => {
-    const before = useGameStore.getState();
-    if (before.session !== session || before.result) return;
-    completeDuel(result);
-    if (useGameStore.getState().result === result) useMetaStore.getState().recordProfile({
-      ...result.profileDelta, piecesBurned: result.playerStatsDelta.piecesBurned,
-    }, `standalone-${session}-${Date.now()}-profile`);
+  const goMenu = () => {if(screen === 'season') saveRun(); setScreen('menu'); setSaveOpen(false);};
+  const load = (slot: SaveSlotId) => {if(loadRun(slot)) {setScreen('season'); setSaveOpen(false); playSfx('click');}};
+  const start = (mode: SeasonMode, difficulty: DifficultyLevel,modifiers=difficulty!=='rookie',options:NewSeasonOptions={}) => {
+    const unlocked=useProgressStore.getState().pureUnlocked;
+    if(options.pure&&!unlocked)return;
+    startSeason(createSeasonConfig({...createSeasonConfig(mode,difficulty,newRunSeed()),modifierMode:modifiers?'random':'off',skipStory:unlocked&&Boolean(options.skipStory||options.pure),playMode:options.pure?'pure':'story'}));setScreen('season');playSfx('click');
   };
-
-  const toggleSound = async () => {
-    const enabled = !sound;
-    usePreferencesStore.getState().setSoundEnabled(enabled);
-    setSoundEnabled(enabled);
-    if (enabled) { await unlockAudio(); playSfx('click'); }
-  };
-
-  const eraseAllSaves = () => {
-    useMetaStore.getState().resetAllProgress();
-    usePreferencesStore.getState().resetPreferences();
-    restart(); startDuel('standard'); setWorkspace('season');
-    setEraseOpen(false); setResetOpen(false); setRulesOpen(false); setPiecesOpen(false); setArchivesOpen(false);
+  const toggleSound = async () => {const enabled = !sound; usePreferencesStore.getState().setSoundEnabled(enabled); setSoundEnabled(enabled); if(enabled) {await unlockAudio(); playSfx('click');}};
+  const erase = () => {
+    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); clearModeSaves(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
+    setScreen('menu'); setEraseOpen(false); setArchivesOpen(false); setPiecesOpen(false); setSaveOpen(false); setSoundEnabled(true);
     setDebugState({count: 0, lastClickAt: null, unlocked: debugEnabledFromSearch(window.location.search)});
-    setSoundEnabled(true);
   };
-
-  return (
-    <div className="app-shell" onPointerDown={(event) => {
-      if (sound) void unlockAudio();
-      if (!(event.target as HTMLElement).closest('.version-trigger')) setDebugState((state) => state.count && !state.unlocked ? {...state, count: 0, lastClickAt: null} : state);
-    }} onKeyDown={(event) => {
-      if (sound) void unlockAudio();
-      if (event.key === 'Escape') { setRulesOpen(false); setResetOpen(false); setPiecesOpen(false); setArchivesOpen(false); setEraseOpen(false); }
-    }}>
-      <header className="masthead">
-        <a className="brand" href="./" aria-label="黑箱协议首页"><span className="brand-icon" aria-hidden="true"><i /><i /></span><span>BLACKBOX<span className="brand-sub">黑箱协议 / 生存博弈</span></span></a>
-        <div className="system-ident"><span className="live-dot" /> 本地实验舱 <span className="muted">//</span> {workspace === 'season' ? '赛季流程' : '独立对决'}</div>
-        <nav className="header-actions" aria-label="游戏设置">
-          <button className="text-button archive-entry" onClick={() => { setArchivesOpen(true); playSfx('click'); }}>黑箱档案 {unlockedArchives.length}/4</button>
-          {trueEndingUnlocked && <span className="permanent-badge" title="已获得永久真结局徽章" aria-label="永久徽章：打破黑箱">◇ 打破黑箱</span>}
-          <button className="text-button" onClick={() => { setRulesOpen(true); playSfx('click'); }}>规则说明 <span aria-hidden="true">?</span></button>
-          <button className={`text-button ${sound ? 'sound-on' : ''}`} onClick={() => void toggleSound()} aria-pressed={sound}>音效 {sound ? '开' : '关'} <span aria-hidden="true">{sound ? '♪' : '×'}</span></button>
-        </nav>
-      </header>
-      <aside className="narrow-screen-note" aria-label="窄屏游玩提示"><b>▣ 窄幅信号接入</b><span>建议横屏或使用更宽的屏幕查看完整控制台。你也可以继续向下滚动游玩。</span></aside>
-
-      <main className={`console ${workspace === 'season' ? 'season-console' : ''}`}>
-        <div className="protocol-bar">
-          <div className="protocol-day"><span className="muted">DAY</span> {String(workspace === 'season' ? season.day : day).padStart(2, '0')} <span className="mode-tag">{workspace === 'season' ? '三日赛季' : mode === 'practice' ? '特权练习' : '标准对决'}</span></div>
-          <div className="phase-track"><span className="phase-line" /><span className="active-phase">{activePhaseLabel}</span><span className="phase-line" /></div>
-          <button className={`piece-balance piece-tray-entry ${human.pieces.some((piece) => piece.glyphId !== 'NONE') ? 'has-glyph' : ''}`} aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => { setPiecesOpen(true); playSfx('chip'); }}><span className="piece-icon" aria-hidden="true">◇</span> 匹斯 <b>{String(human.pieces.length).padStart(2, '0')}</b></button>
-        </div>
-
-        {workspace === 'season' ? <SeasonView key={season.sessionId} debugUnlocked={debugUnlocked} onRestart={() => setResetOpen(true)} /> : <BlackAndWhiteView key={session} players={players} contracts={[]} day={day} onBurnPiece={burnPiece} onComplete={completeStandalone} onRestart={() => setResetOpen(true)} practice={mode === 'practice'} />}
-
-        <footer className="console-footer"><span><span className="live-dot" /> 全程本地运行 <span className="footer-divider">/</span> 无需联网</span><span className="release-version">BLACK BOX PROTOCOL <span className="footer-divider">/</span> <button className="version-trigger" aria-label="版本 v1.0" onClick={() => setDebugState((state) => registerVersionClick(state, Date.now()))}>v1.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
-      </main>
-      <div className="below-console"><span>九张牌。一个生还者。</span><button className="text-button" onClick={() => setResetOpen(true)}>重新设置对局 <span aria-hidden="true">↻</span></button></div>
-
-      {rulesOpen && <RuleDialog close={() => setRulesOpen(false)} showHiddenRules={debugUnlocked || trueEndingUnlocked || season.day >= 4} />}
-      {piecesOpen && <PieceTrayModal pieces={human.pieces} onClose={() => setPiecesOpen(false)} onPieceChange={(piece) => {
-        if (workspace === 'season') inspectPiece(piece.id);
-        else useGameStore.setState((state) => ({ players: state.players.map((player) => player.isHuman ? {
-          ...player, pieces: player.pieces.map((entry) => entry.id === piece.id ? piece : entry),
-        } : player) }));
-      }} />}
-      {archivesOpen && <ArchiveReader onClose={() => setArchivesOpen(false)} onResetAll={() => {setArchivesOpen(false); setEraseOpen(true);}} />}
-      {eraseOpen && <EraseSaveDialog onCancel={() => setEraseOpen(false)} onConfirm={eraseAllSaves} />}
-      {resetOpen && <div className="modal-backdrop" onClick={() => setResetOpen(false)}><section className="rule-dialog setup-dialog panel" role="dialog" aria-modal="true" aria-labelledby="setup-title" onClick={(event) => event.stopPropagation()}>
-        <div className="section-label">NEW SESSION / 重置对局</div><h2 id="setup-title">再次进入黑箱</h2><p className="muted">选择配置将重新开始所选模式。新赛季默认进入正式主赛。</p>
-        <button autoFocus className="mode-button" onClick={() => { restart(); setWorkspace('season'); setResetOpen(false); playSfx('click'); }}><b>三日赛季 <span>6 人</span></b><small>全员 0 匹斯，正式主赛、淘汰赛与夜间探索。保留本机收集、档案及徽章。</small></button>
-        <button className="mode-button" onClick={() => { startDuel('standard'); setWorkspace('duel'); setResetOpen(false); playSfx('click'); }}><b>标准对决 <span>0 匹斯</span></b><small>保留 P0 单场《黑与白》，独立于赛季。</small></button>
-        <button className="mode-button practice-button" onClick={() => { startDuel('practice'); setWorkspace('duel'); setResetOpen(false); playSfx('chip'); }}><b>特权练习 <span>1 匹斯 / 人</span></b><small>独立演练，测试烧匹斯透视与战利品结算。</small></button>
-        <button className="text-button cancel-button" onClick={() => setResetOpen(false)}>返回当前对决</button>
-      </section></div>}
-    </div>
-  );
+  const phaseLabels: Record<string,string> = {PRE_MATCH_SOCIAL: '赛前密谋 / SOCIAL', MAIN_MATCH: '正式主赛', ELIMINATION_PICK: '指定对手 / NOMINATION', DEATH_MATCH_SELECT: '钦点项目 / SELECTION', DEATH_MATCH: '淘汰赛 / DEATH MATCH', NIGHT_SHIFT: '夜间战报 / NIGHT SHIFT', SEASON_END: '赛季结束 / CLOSED', OVERRIDE: '系统覆写 / OVERRIDE'};
+  const phase = season.phase === 'MAIN_MATCH' ? `${getSeasonMainGameTitle(season)} / MAIN MATCH` : phaseLabels[season.phase] ?? season.phase;
+  const auto = slots.autosave?.meta;
+  return <div className="app-shell" onPointerDown={(event) => {
+    if(sound) void unlockAudio();
+    if(!(event.target as HTMLElement).closest('.version-trigger')) setDebugState((state) => state.count && !state.unlocked ? {...state,count: 0,lastClickAt: null} : state);
+  }} onKeyDown={(event) => {if(sound) void unlockAudio(); if(event.key === 'Escape') {setRulesOpen(false);setPiecesOpen(false);setArchivesOpen(false);setEraseOpen(false);setSaveOpen(false);}}}>
+    <header className="masthead"><button className="brand v2-brand-button" aria-label="返回主菜单" onClick={goMenu}><span className="brand-icon" aria-hidden="true"><i /><i /></span><span>BLACKBOX<span className="brand-sub">豁免协议 / 债务生存博弈</span></span></button><nav className="header-actions" aria-label="游戏设置">
+      {screen !== 'menu' && <button className="text-button" onClick={goMenu}>主菜单</button>}
+      <button className="text-button archive-entry" onClick={() => {setArchivesOpen(true);playSfx('click');}}>黑箱档案 {unlockedArchives.length}/4</button>
+      {trueEndingUnlocked && <span className="permanent-badge" aria-label="永久徽章：打破黑箱">◇ 打破黑箱</span>}
+      <button className="text-button" onClick={() => setRulesOpen(true)}>规则说明</button><button className={`text-button ${sound ? 'sound-on' : ''}`} aria-pressed={sound} onClick={() => void toggleSound()}>音效 {sound ? '开' : '关'}</button>
+    </nav></header>
+    <aside className="narrow-screen-note" aria-label="窄屏游玩提示"><b>▣ 窄幅信号接入</b><span>建议横屏或使用更宽的屏幕查看完整控制台。也可继续向下滚动游玩。</span></aside>
+    <SkipStoryContext.Provider value={screen==='endless'||screen==='custom'||screen==='season'&&Boolean(season.config?.skipStory)}><main className={`console ${screen === 'season' ? 'season-console' : ''} ${getHonorFrameClass(honors)}`}>
+      {screen === 'season' && <><div className="protocol-bar"><div className="protocol-day"><span className="muted">DAY</span> {String(season.day).padStart(2,'0')} <span className="mode-tag">{season.config?.playMode === 'pure' ? '纯净锦标赛 / ' : ''}{season.config ? SEASON_MODE_LABELS[season.config.mode] : '经典赛季'}</span></div><div className="phase-track"><span className="active-phase">{phase}</span></div><button className="piece-balance piece-tray-entry" aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => setPiecesOpen(true)}>◇ 匹斯 <b>{human.pieces.length}</b></button></div><div className="v2-run-tools"><span>{DIFFICULTY_LABELS[season.config?.difficulty ?? 'pro']} · 种子 {season.rngSeed ?? '经典'}{season.config?.difficulty === 'god' ? ' · 铁人自动覆盖' : ''}</span><span>{auto?.runId === season.sessionId ? `自动保存 ${new Date(auto.savedAt).toLocaleTimeString('zh-CN',{hour12:false})}` : '正在建立存档'}</span><button className="text-button" onClick={() => {saveRun(); setSaveFeedback('');setSaveOpen(true);}}>存档管理</button></div><SeasonView key={`${season.sessionId}-${loadEpoch}`} debugUnlocked={debugUnlocked} /></>}
+      {screen === 'menu' && <MainMenu onStart={start} onLoad={load} onPractice={() => setScreen('practice')} onCollection={() => setScreen('collection')} onEndless={()=>{if(useProgressStore.getState().pureUnlocked)setScreen('endless');}} onCustom={()=>{if(useProgressStore.getState().pureUnlocked)setScreen('custom');}} debugUnlocked={debugUnlocked}/>}
+      {screen === 'practice' && <PracticeRoom onBack={goMenu} />}
+      {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}
+      {(screen==='endless'||screen==='custom')&&<ModesHub mode={screen} onBack={goMenu}/>}
+      {screen !== 'season' && error && <p className="season-error" role="status">{error}</p>}
+      <footer className="console-footer"><span><span className="live-dot" /> 全程本地运行 / 无需联网</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v2.0" onClick={() => setDebugState((state) => registerVersionClick(state,Date.now()))}>v2.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
+    </main></SkipStoryContext.Provider>
+    <div className="below-console"><span>每一条规则，都有它的代价。</span>{hasRun && screen === 'menu' && <button className="text-button" onClick={() => load('autosave')}>恢复当前赛季</button>}</div>
+    {rulesOpen && <RuleDialog close={() => setRulesOpen(false)} hidden={debugUnlocked || trueEndingUnlocked || season.phase === 'OVERRIDE'} />}
+    {piecesOpen && <PieceTrayModal pieces={human.pieces} onClose={() => setPiecesOpen(false)} onPieceChange={(piece) => inspectPiece(piece.id)} />}
+    {archivesOpen && <ArchiveReader onClose={() => setArchivesOpen(false)} onResetAll={() => {setArchivesOpen(false);setEraseOpen(true);}} />}
+    {eraseOpen && <EraseSaveDialog onCancel={() => setEraseOpen(false)} onConfirm={erase} />}
+    {screen === 'season' && !season.config?.skipStory && season.phase !== 'OVERRIDE' && season.m2?.storyQueue?.[0] && !saveOpen && !rulesOpen && !archivesOpen && !piecesOpen && !eraseOpen && <StoryOverlay key={season.m2.storyQueue[0].id} event={season.m2.storyQueue[0]} onComplete={(id) => finishStory(id, loadEpoch)} />}
+    {saveOpen && <div className="modal-backdrop" onClick={() => setSaveOpen(false)}><section className="v2-save-dialog panel" role="dialog" aria-modal="true" aria-labelledby="save-title" onClick={(event) => event.stopPropagation()}><header className="meta-header"><h2 id="save-title">存档管理</h2><button className="text-button" onClick={() => setSaveOpen(false)}>关闭存档管理</button></header>{season.config?.difficulty === 'god' && <p className="v2-ironman-note">铁人模式仅使用自动槽，手动保存已锁定。终局会保留为归档。</p>}<SaveSlots onLoad={load} onSave={season.config?.difficulty === 'god' ? undefined : (slot) => {if(saveRun(slot)) setSaveFeedback(`已保存到手动槽 ${slot.slice(-1)}。`);}} />{saveFeedback && <p className="v2-save-feedback" role="status">{saveFeedback}</p>}{error && <p className="season-error" role="status">{error}</p>}</section></div>}
+  </div>;
 }

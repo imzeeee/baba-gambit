@@ -6,6 +6,7 @@ export type DayPhase =
   | 'MAIN_MATCH'
   | 'ELIMINATION_PICK'
   | 'DEATH_MATCH'
+  | 'DEATH_MATCH_SELECT'
   | 'NIGHT_SHIFT'
   | 'OVERRIDE'
   | 'DAY6_OVERRIDE'
@@ -51,6 +52,8 @@ export interface Player {
   personality: PersonalityVector;
   memory: PlayerMemory;
   avatarSeed: string;
+  debtLabel?: string;
+  profileStages?: {surface: string; weakness: string; relic: string};
 }
 
 export interface AllianceContract {

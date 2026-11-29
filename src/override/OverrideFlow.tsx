@@ -6,25 +6,27 @@ import './override.css';
 import './ending.css';
 
 export default function OverrideFlow() {
-  const { season, overrideBattle, mirrorModel, mirrorLog, beginOverride, dispatchOverride, restart, error } = useSeasonStore();
+  const { season, overrideBattle, mirrorModel, mirrorLog, beginOverride, dispatchOverride, restart, error, loadEpoch } = useSeasonStore();
   useEffect(() => {
     if (season.overrideStage !== 'HIJACK') return;
     playSfx('alarm');
-    const timer = window.setTimeout(() => beginOverride(season.sessionId), 2400);
+    const timer = window.setTimeout(() => {if (useSeasonStore.getState().loadEpoch === loadEpoch) beginOverride(season.sessionId);}, 2400);
     return () => window.clearTimeout(timer);
-  }, [season.sessionId, season.overrideStage, beginOverride]);
+  }, [season.sessionId, season.overrideStage, beginOverride, loadEpoch]);
   if (season.overrideStage === 'HIJACK') return <section className="override-hijack" role="status" aria-live="assertive">
     <span className="section-label">CHAMPION PROTOCOL / INTERRUPTED</span>
     <h1 data-text="冠军不是出口。">冠军不是出口。</h1>
     <div className="hijack-static" aria-hidden="true" />
     <p>四份黑箱档案已验证。四段电路已闭合。</p><p>未经授权的密钥正在接管主持协议……</p>
-    <strong>DAY 04 // SYSTEM OVERRIDE</strong>
+    <strong>DAY {String(season.day).padStart(2, '0')} // SYSTEM OVERRIDE</strong>
     <span className="hijack-progress" />
     <button className="text-button" onClick={() => beginOverride(season.sessionId)}>跳过演出，接入覆写战</button>
   </section>;
   if (!overrideBattle || !mirrorModel) return <p className="season-error" role="alert">覆写连接异常。<button className="text-button" onClick={restart}>开启新周目</button></p>;
-  const dispatch = (action: Parameters<typeof dispatchOverride>[0]) => dispatchOverride(action, season.sessionId, overrideBattle.revision);
-  return <><OverrideBattleView battle={overrideBattle} model={mirrorModel} decisionLog={mirrorLog}
+  const dispatch = (action: Parameters<typeof dispatchOverride>[0]) => {
+    if (useSeasonStore.getState().loadEpoch === loadEpoch) dispatchOverride(action, season.sessionId, overrideBattle.revision);
+  };
+  return <><OverrideBattleView battle={overrideBattle} model={mirrorModel} decisionLog={mirrorLog} day={season.day}
     developerMode={Boolean(season.developerOverridePreview)} onPurchase={(rule) => dispatch({kind: 'PURCHASE', rule})}
     onPlay={(card) => dispatch({kind: 'PLAY', card})} onBossPlay={() => dispatch({kind: 'BOSS'})}
     onReveal={() => dispatch({kind: 'REVEAL'})} onAdvance={() => dispatch({kind: 'ADVANCE'})}

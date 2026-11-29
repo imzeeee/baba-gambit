@@ -19,6 +19,7 @@ export interface OverrideBattleViewProps {
   onAdvance: () => void;
   onTiebreak: () => void;
   onRestart: () => void;
+  day?: number;
 }
 
 const RULES: { kind: OverrideRule; name: string; instruction: string; command: string }[] = [
@@ -40,7 +41,7 @@ function SealedCard({ color, ownValue, label }: { color: CardColor | null; ownVa
 
 /** Timers never decide an outcome. The host checks the battle id and revision for every command. */
 export default function OverrideBattleView({ battle, model, developerMode, decisionLog = [],
-  onPurchase, onPlay, onBossPlay, onReveal, onAdvance, onTiebreak, onRestart }: OverrideBattleViewProps) {
+  onPurchase, onPlay, onBossPlay, onReveal, onAdvance, onTiebreak, onRestart, day = 4 }: OverrideBattleViewProps) {
   const { match } = battle;
   const visible = getPublicView(match);
   const [selected, setSelected] = useState<CardValue | null>(null);
@@ -116,19 +117,21 @@ export default function OverrideBattleView({ battle, model, developerMode, decis
       ? `镜像落后达 2 分，触发一次系统自检：第 ${surchargeRound} 回合所有覆写消耗 +1 匹斯，仅持续一回合。`
       : '系统自检防护生效：本回合所有覆写消耗 +1 匹斯，结算后恢复。'
     : null;
+  const sampledReadings=model.crossGame?.games.filter(game=>game.ready).sort((a,b)=>b.samples-a.samples).slice(0,3).map(game=>`《${game.name}》：${game.reading}`)??[];
+  const visibleLogs=model.crossGame?[model.logs[0]!,...(sampledReadings.length?sampledReadings:model.logs.slice(-3)),...decisionLog].slice(-7):[...model.logs,...decisionLog].slice(-7);
 
-  return <div className={`override-battle ${pulse ? 'ov-command-pulse' : ''}`} aria-label="Day 4 镜像覆写战">
+  return <div className={`override-battle ${pulse ? 'ov-command-pulse' : ''}`} aria-label={`Day ${day} 镜像覆写战`}>
     <aside className="ov-observer">
       <div className="ov-monitor-label"><span>OBSERVATION UNIT</span><span>● LIVE</span></div>
       <div className={`ov-portrait-room ov-emotion-${emotion}`}><MirrorPortrait emotion={emotion} /><span className="ov-feed-id">CAM_00 / SIGNAL CORRUPTED</span></div>
       <div className="ov-boss-identity"><span>HOSTILE MODEL // 00</span><h2>MIRROR</h2><p>镜像观测单元 <b>{emotion === 'calm' ? '扫描' : emotion === 'smirk' ? '锁定' : emotion === 'sweat' ? '过载' : '失稳'}</b></p></div>
       <dl className="ov-model-stats"><div><dt>反制理性</dt><dd>{model.personality.logic.toFixed(2)}</dd></div><div><dt>压力阈值</dt><dd>{model.personality.risk.toFixed(2)}</dd></div></dl>
-      <section className="ov-reading-log" aria-label="镜像读心日志"><div className="section-label">MINDREAD / 镜像读心日志</div><p className="ov-model-source">{developerMode ? '开发者直达 / 高压基准模型' : model.fallback ? '历史样本稀疏 / 高压基准模型' : `历史样本 ${model.sampleCount} / 本机行为画像`}</p><div role="log" aria-live="polite">{[...model.logs, ...decisionLog].slice(-7).map((line, index) => <p key={`${index}-${line}`}><span>{String(index + 1).padStart(2, '0')}</span>{line}</p>)}</div></section>
+      <section className="ov-reading-log" aria-label="镜像读心日志"><div className="section-label">MINDREAD / 镜像读心日志</div><p className="ov-model-source">{developerMode ? '开发者直达 / 高压基准模型' : model.fallback ? '历史样本稀疏 / 高压基准模型' : `历史样本 ${model.sampleCount} / 本机行为画像`}</p><div role="log" aria-live="polite">{visibleLogs.map((line, index) => <p key={`${index}-${line}`}><span>{String(index + 1).padStart(2, '0')}</span>{line}</p>)}</div>{model.crossGame&&<details className="ov-crossgame-readings"><summary>全14款画像来源 · {model.crossGame.coveredGames}款已采样</summary><p>只使用跨周目真实行为，未达采样门槛的玩法回退基准。</p>{model.crossGame.games.map(game=><p key={game.id}><b>《{game.name}》</b> {game.reading}</p>)}</details>}</section>
       <div className="ov-model-rates"><span>加注激进度 <b>{percent(model.aggression)}</b></span><span>诈唬率 <b>{percent(model.bluffRate)}</b></span><span>违约率 <b>{percent(model.betrayalRate)}</b></span></div>
     </aside>
 
     <section className="ov-workspace">
-      <header className="ov-heading"><div><span className="section-label">DAY 04 / SYSTEM OVERRIDE</span><h1>系统覆写战</h1><p>黑与白 / 最后一条未授权指令</p></div><span className="ov-round">{overtime ? `加赛 ${match.tiebreakCount + (finished ? 0 : 1)}` : `ROUND ${String(match.round).padStart(2, '0')} / 09`}</span></header>
+      <header className="ov-heading"><div><span className="section-label">DAY {String(day).padStart(2, '0')} / SYSTEM OVERRIDE</span><h1>系统覆写战</h1><p>黑与白 / 最后一条未授权指令</p></div><span className="ov-round">{overtime ? `加赛 ${match.tiebreakCount + (finished ? 0 : 1)}` : `ROUND ${String(match.round).padStart(2, '0')} / 09`}</span></header>
       <section className="ov-rule-console" aria-label="系统规则覆写栏"><div className="ov-rule-title"><h2>系统规则覆写栏</h2><span>◇ {battle.pieces.length} 匹斯可用</span></div><p className="ov-current-rules" aria-live="polite">{activeText}</p>{selfCheckMessage && <p className="ov-self-check" role="status" aria-label="系统自检">{selfCheckMessage}</p>}<div className="ov-rule-grid">{RULES.map((rule) => {
         const error = drawing ? '抽牌已锁定，当前不能覆写。' : getOverridePurchaseError(battle, rule.kind);
         const active = battle.activeRules.includes(rule.kind);

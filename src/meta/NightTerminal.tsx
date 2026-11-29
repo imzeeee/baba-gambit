@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { createSeededRng } from '../utils/rng';
 import { playSfx } from '../utils/sfx';
+import type { NightTerminalSnapshot } from '../v2/nightRuntime';
+export { readNightRuntime, type NightTerminalSnapshot } from '../v2/nightRuntime';
 import {
   checkOverrideCode, createLightsOutGame, createMastermindGame, pressLight,
   solveLightsOut, submitMastermindGuess, terminalHasExpired, terminalSecondsRemaining,
@@ -19,22 +21,28 @@ export interface NightTerminalProps {
   onSuccess: (attemptId: string) => boolean;
   onFailure: (attemptId: string) => void;
   developerMode?: boolean;
+  rngSeed?: number;
+  runtime?: NightTerminalSnapshot;
+  onRuntimeChange?: (snapshot: NightTerminalSnapshot) => void;
 }
 
 const SYMBOLS = ['◆', '●', '■', '▲', '✚', '◇'] as const;
 type Challenge = LightsOutGame | MastermindGame;
-
 /** The host keeps this component mounted per attemptId so closing the window never resets the lock. */
 export default function NightTerminal({
   open, code, detained, attemptId, deadlineAt, isClaimed, isFailed, onClose, onSuccess, onFailure, developerMode = false,
+  rngSeed, runtime, onRuntimeChange,
 }: NightTerminalProps) {
-  const [codeInput, setCodeInput] = useState('');
-  const [unlocked, setUnlocked] = useState(false);
-  const [challenge, setChallenge] = useState<Challenge | null>(null);
+  const [codeInput, setCodeInput] = useState(runtime?.codeInput ?? '');
+  const [unlocked, setUnlocked] = useState(runtime?.unlocked ?? false);
+  const [challenge, setChallenge] = useState<Challenge | null>(runtime?.challenge ?? null);
   const latest = useRef(challenge);
-  const [guess, setGuess] = useState([0, 1, 2, 3]);
-  const [notice, setNotice] = useState('');
-  const [hintVisible, setHintVisible] = useState(false);
+  const [guess, setGuess] = useState(runtime?.guess ?? [0, 1, 2, 3]);
+  const [notice, setNotice] = useState(runtime?.notice ?? '');
+  const [hintVisible, setHintVisible] = useState(runtime?.hintVisible ?? false);
+  const checkpoint = useRef(onRuntimeChange);
+  checkpoint.current = onRuntimeChange;
+  useEffect(() => { checkpoint.current?.({codeInput, unlocked, challenge, guess, notice, hintVisible}); }, [codeInput, unlocked, challenge, guess, notice, hintVisible]);
   const [now, setNow] = useState(() => Date.now());
   const failedRef = useRef(false);
   const claimedRef = useRef(false);
@@ -106,7 +114,7 @@ export default function NightTerminal({
 
   function selectChallenge(kind: Challenge['kind']) {
     if (!canOperate() || !unlocked || latest.current) return;
-    const rng = createSeededRng(`${attemptId}-${kind}`);
+    const rng = createSeededRng(`${rngSeed ?? attemptId}-${kind}`);
     const selected = kind === 'LIGHTS_OUT' ? createLightsOutGame(rng) : createMastermindGame(rng);
     latest.current = selected; setChallenge(selected); setNotice(''); playSfx('click');
   }

@@ -3,6 +3,10 @@ import type { Player } from '../../types/game';
 import type { WeightedCandidate } from '../../types/ai';
 import type { RandomSource } from '../../utils/rng';
 import type { AuctionState } from './engine';
+import { difficultyPersonality, leaderPressure } from '../../v2/difficulty';
+import type { TacticalTerms } from '../../m2/types';
+import { activeTactic } from '../../m2/matchTactics';
+import { debtPersonality } from '../../m2/debtPolicy';
 
 export interface AuctionObservation {
   playerId: string;
@@ -14,8 +18,11 @@ export interface AuctionObservation {
   scores: Record<string, number>;
   declarations: Record<string, boolean>;
   opponents: { id: string; chips: number; meanBid: number; trust: number; grudge: number }[];
-  promises: { allyId: string; plansBetrayal: boolean }[];
+  promises: { allyId: string; plansBetrayal: boolean; tactical?: TacticalTerms }[];
   beliefs: { subjectId: string; stance: 'AGGRESSIVE' | 'CAUTIOUS' | 'COOPERATIVE' | 'DECEPTIVE'; weight: number }[];
+  difficulty?: AuctionState['difficulty'];
+  profileSnapshot?: AuctionState['profileSnapshot'];
+  m2Enabled?: boolean;
 }
 
 /** Only public bids from completed rounds are projected; truth labels and other actors' plans stay hidden. */
@@ -24,23 +31,39 @@ export function buildAuctionObservation(state: AuctionState, playerId: string): 
   if (!actor) throw new Error('竞拍观察者不在存活名单中。');
   const schedule = [2, 3, 4, 5, 6];
   return {
-    playerId, day: state.day, round: state.round, gem: schedule[state.round - 1]!,
+    playerId, day: state.day, round: state.round, gem: schedule[state.round - 1]!, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     remainingGemValue: schedule.slice(state.round - 1).reduce((sum, value) => sum + value, 0),
     ownChips: actor.tempChips, scores: { ...state.scores }, declarations: { ...state.declarations },
     opponents: state.players.filter((player) => player.id !== playerId).map((player) => ({
       id: player.id, chips: player.tempChips,
-      meanBid: state.history.length ? state.history.reduce((sum, record) => sum + record.bids[player.id], 0) / state.history.length : 0,
+      meanBid: state.difficulty === 'rookie' ? 0 : state.history.length ? state.history.reduce((sum, record) => sum + record.bids[player.id], 0) / state.history.length : 0,
       trust: state.relationships[playerId]?.[player.id]?.trust ?? 0,
-      grudge: state.relationships[playerId]?.[player.id]?.grudge ?? 0,
+      grudge: (state.relationships[playerId]?.[player.id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, player.id, state.difficulty) * 20 : 0),
     })),
-    promises: state.contracts.filter((contract) => contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK' && contract.members.includes(playerId))
-      .map((contract) => ({ allyId: contract.members.find((id) => id !== playerId)!, plansBetrayal: contract.plannedBetrayerIds.includes(playerId) })),
-    beliefs: state.socialSignals.filter((signal) => signal.observerId === playerId && signal.day === state.day)
+    promises: state.contracts.filter((contract) => contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK' && contract.members.includes(playerId)
+      && activeTactic(contract, state.round, state.m2Enabled))
+      .map((contract) => ({ allyId: contract.members.find((id) => id !== playerId)!, plansBetrayal: contract.plannedBetrayerIds.includes(playerId),
+        ...(state.m2Enabled && contract.tactical ? {tactical: {...contract.tactical}} : {}) })),
+    beliefs: (state.difficulty === 'rookie' ? [] : state.socialSignals).filter((signal) => signal.observerId === playerId && signal.day === state.day)
       .map(({ subjectId, stance, weight }) => ({ subjectId, stance, weight })),
   };
 }
 
+function auctionActor(observation: AuctionObservation, actor: Player): Player {
+  const adjusted = {...actor, personality: difficultyPersonality(actor.personality, observation.difficulty, observation.profileSnapshot)};
+  if (!observation.m2Enabled) return adjusted;
+  return {...adjusted, personality: debtPersonality(adjusted, {game: 'auction', round: observation.round,
+    participantCount: observation.opponents.length + 1, maxGrudge: Math.max(0, ...observation.opponents.map((p) => p.grudge)),
+    hasDeceptiveSignal: observation.beliefs.some((s) => s.stance === 'DECEPTIVE'), allyCount: observation.promises.length,
+    signal: observation.promises.find((p) => p.tactical?.signal)?.tactical?.signal,
+    scoreGap: observation.scores[actor.id] - Math.max(...Object.values(observation.scores)),
+    pledgeCost: observation.promises.some((p) => observation.declarations[p.allyId]) ? observation.gem / observation.remainingGemValue : 0,
+  })};
+}
+
 export function chooseAuctionDeclaration(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): boolean {
+  actor = auctionActor(observation, actor);
   return sampleSoftmax([
     { action: true, utility: 25 + actor.personality.risk * 35 + observation.gem * 4 + Math.min(20, observation.ownChips) },
     { action: false, utility: 50 + (1 - actor.personality.risk) * 20 + (observation.ownChips < 5 ? 25 : 0) },
@@ -51,12 +74,18 @@ export type AuctionBidStrategy = 'PASS' | 'SNIPE' | 'PRESSURE' | 'SALVAGE' | 'EV
 export interface AuctionDecision { bid: number; strategy: AuctionBidStrategy; probabilities: WeightedCandidate<{ bid: number; strategy: AuctionBidStrategy }>[]; }
 
 export function chooseAuctionBid(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): AuctionDecision {
+  actor = auctionActor(observation, actor);
   const effective = evaluateTilt(actor.personality, { day: observation.day, pieceCount: actor.pieces.length, initialTempChips: 30, currentTempChips: observation.ownChips, betrayedThisRound: actor.isTilted });
   const { logic, risk, loyalty, vengeance } = effective.personality;
-  const claimedAllies = observation.promises.filter((promise) => observation.declarations[promise.allyId]);
-  if (claimedAllies.length && loyalty >= 0.9) return { bid: 0, strategy: 'EVADE', probabilities: [{ action: { bid: 0, strategy: 'EVADE' }, utility: 100, probability: 1 }] };
+  const claimedAllies = observation.promises.filter((promise) => promise.tactical?.type !== 'auction_pressure' && observation.declarations[promise.allyId]);
+  if (claimedAllies.length && loyalty >= 0.9 && (!observation.m2Enabled || !claimedAllies.some((p) => p.plansBetrayal))) return { bid: 0, strategy: 'EVADE', probabilities: [{ action: { bid: 0, strategy: 'EVADE' }, utility: 100, probability: 1 }] };
   const base = observation.ownChips * observation.gem / observation.remainingGemValue;
-  const historyPressure = observation.opponents.reduce((sum, opponent) => sum + opponent.meanBid, 0) / Math.max(1, observation.opponents.length);
+  let historyPressure = observation.opponents.reduce((sum, opponent) => sum + opponent.meanBid, 0) / Math.max(1, observation.opponents.length);
+  if (observation.difficulty === 'god' && (observation.profileSnapshot?.bidsPlaced ?? 0) >= 5) {
+    const profile = observation.profileSnapshot!;
+    const historicalBid = (profile.bidChipsSpent ?? 0) / profile.bidsPlaced!;
+    historyPressure = historyPressure * 0.65 + Math.min(observation.ownChips, historicalBid) * 0.35;
+  }
   const aggressiveBelief = observation.beliefs.reduce((sum, belief) => sum + (belief.stance === 'AGGRESSIVE' || belief.stance === 'DECEPTIVE' ? belief.weight : belief.stance === 'CAUTIOUS' ? -belief.weight : 0), 0);
   const hasPlannedBetrayal = claimedAllies.some((promise) => promise.plansBetrayal);
   const distrust = claimedAllies.reduce((sum, promise) => sum + (observation.opponents.find((opponent) => opponent.id === promise.allyId)?.grudge ?? 0), 0);
@@ -70,6 +99,25 @@ export function chooseAuctionBid(observation: AuctionObservation, actor: Player,
   const rival = [...observation.opponents].filter((opponent) => observation.scores[opponent.id] > observation.scores[actor.id])
     .sort((a, b) => b.grudge - a.grudge)[0];
   if (rival && rival.grudge > 15) candidates.push({ action: { bid: bid(rival.meanBid || base), strategy: 'RETALIATE' }, utility: 25 + rival.grudge * vengeance * 0.7 + risk * 10 });
+  if (observation.m2Enabled) {
+    for (const promise of observation.promises) {
+      const terms = promise.tactical;
+      const strength = terms?.signal === 'hold' ? 1.25 : terms?.signal === 'warn' ? 1.5 : terms?.signal === 'switch' ? 0.6 : 1;
+      const reconsider = terms?.signal === 'warn' ? 40 : terms?.signal === 'hold' ? 10 : terms?.signal === 'switch' ? -12 : 0;
+      if (terms?.type === 'auction_pressure' && terms.targetId && observation.declarations[terms.targetId] && observation.ownChips > 0) {
+        const target = observation.opponents.find((p) => p.id === terms.targetId);
+        const pressureBid = bid(Math.max(1, target?.meanBid ?? base) + (actor.id.localeCompare(promise.allyId) < 0 ? 1 : 2));
+        candidates.push({action: {bid: pressureBid, strategy: 'PRESSURE'}, utility: promise.plansBetrayal ? 5 + reconsider : 65 + loyalty * 35 * strength + risk * 10});
+        for (const candidate of candidates) {
+          if (candidate.action.bid === 0) candidate.utility += promise.plansBetrayal ? 75 - reconsider : -loyalty * 55 * strength;
+        }
+      } else if (observation.declarations[promise.allyId]) {
+        for (const candidate of candidates) candidate.utility += candidate.action.bid === 0
+          ? (promise.plansBetrayal ? -40 + reconsider : loyalty * 28 * strength)
+          : (promise.plansBetrayal ? 22 - reconsider : -loyalty * 24 * strength);
+      }
+    }
+  }
   const probabilities = softmax(candidates, logic);
   return { ...sampleSoftmax(candidates, logic, rng), probabilities };
 }

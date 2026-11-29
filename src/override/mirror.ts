@@ -6,6 +6,7 @@ import type { WeightedCandidate } from '../types/ai';
 import type { PersonalityVector } from '../types/game';
 import type { PlayerProfile } from '../types/meta';
 import { randomIndex, type RandomSource } from '../utils/rng';
+import {aggregateCrossGameProfile,type CrossGameCounter} from '../m6/crossGameProfile';
 
 export type MirrorRule = 'INVERT' | 'INTERFERENCE' | 'DOUBLE';
 
@@ -21,6 +22,8 @@ export interface MirrorModel {
   lateBlackRate: number;
   evidence: { bids: number; bluffs: number; agreements: number; cards: number; colorCards: number; lateCards: number };
   logs: string[];
+  /** Optional so v1–M5 ongoing mirror saves continue using their original counter-model. */
+  crossGame?: CrossGameCounter;
 }
 
 const BASELINE = {
@@ -54,8 +57,9 @@ export function buildMirrorModel(profile: Partial<PlayerProfile>, forceBaseline 
   };
   // Card/bid/vote actions are separate decisions. Bluff opportunities and agreements are
   // denominators within those decisions, so counting them again would fabricate confidence.
+  const readings=aggregateCrossGameProfile(profile,forceBaseline);
   const sampleCount = Math.min(Number.MAX_SAFE_INTEGER,
-    evidence.cards + evidence.bids + finiteCount(profile.votesCast));
+    evidence.cards + evidence.bids + finiteCount(profile.votesCast)+readings.expandedSamples);
   const fallback = forceBaseline || sampleCount < MIRROR_MIN_SAMPLES;
   const useBids = !fallback && evidence.bids >= 5;
   const useBluffs = !fallback && evidence.bluffs >= 6;
@@ -89,14 +93,18 @@ export function buildMirrorModel(profile: Partial<PlayerProfile>, forceBaseline 
     ? `已采集颜色的 ${evidence.colorCards} 张牌中，黑牌占 ${percent(blackCardRate)}。已启用颜色反制。`
     : `颜色样本 ${evidence.colorCards} 张；不会将未采样的旧存档推断为全白偏好。`);
   if (useLateCards) logs.push(`残局样本 ${evidence.lateCards} 张，黑牌占 ${percent(lateBlackRate)}；已启用残局颜色反制。`);
+  logs.push(`跨游戏读心：已核对全部14款统计来源，${readings.coveredGames}款达到独立采样门槛。`);
+  logs.push(...readings.games.map(game=>`《${game.name}》：${game.reading}`));
+  const crossGame=fallback?aggregateCrossGameProfile({},true):readings;
+  const expanded=!fallback&&readings.expandedSamples>=3;
   return {
     sampleCount, fallback, aggression, bluffRate, betrayalRate, highCardRate, blackCardRate, lateBlackRate,
     personality: {
-      logic: clamp(0.87 + bluffRate * 0.09 + betrayalRate * 0.03, 0.87, 0.99),
-      risk: clamp(0.5 + aggression * 0.32 + highCardRate * 0.12, 0.5, 0.95),
+      logic: clamp(0.87 + bluffRate * 0.09 + betrayalRate * 0.03+(expanded?(crossGame.calculation-.5)*.04:0), 0.87, 0.99),
+      risk: clamp(0.5 + aggression * 0.32 + highCardRate * 0.12+(expanded?(crossGame.aggression+crossGame.boardPressure-1)*.07:0), 0.5, 0.95),
       loyalty: 0.05, vengeance: clamp(0.65 + betrayalRate * 0.3, 0.65, 0.95),
     },
-    evidence, logs,
+    evidence, logs, crossGame,
   };
 }
 
@@ -130,10 +138,11 @@ function opponentDistribution(observation: AiObservation, model: MirrorModel): O
     // Ratios are bounded away from zero so a past tendency never becomes hidden certainty.
     const blackPrior = clamp(preferredBlack, 0.08, 0.92);
     weight *= color === 'black' ? blackPrior / (4 / 9) : (1 - blackPrior) / (5 / 9);
-    const highPrior = clamp(model.highCardRate + (model.aggression - 0.5) * 0.12, 0.06, 0.88);
+    const cross=!model.fallback&&model.crossGame&&model.crossGame.expandedSamples>=3?model.crossGame:null;
+    const highPrior = clamp(model.highCardRate + (model.aggression - 0.5) * 0.12+(cross?(cross.aggression+cross.boardPressure-1)*.16:0), 0.06, 0.88);
     weight *= card >= 7 ? highPrior / (2 / 9) : (1 - highPrior) / (7 / 9);
     if (responding) {
-      const bluffPrior = clamp(model.bluffRate, 0.04, 0.9);
+      const bluffPrior = clamp(model.bluffRate+(cross?(cross.deception-.5)*.2:0), 0.04, 0.9);
       weight *= card <= 1 ? bluffPrior / (2 / 9) : (1 - bluffPrior) / (7 / 9);
     }
     return { card, weight };
@@ -164,12 +173,13 @@ export function chooseMirrorCard(
   const ownScore = observation.scores[observation.ownSeat];
   const opponentScore = observation.scores[oppositeSeat(observation.ownSeat)];
   const urgent = ownScore >= 3 || opponentScore >= 3;
+  const cross=!model.fallback&&model.crossGame&&model.crossGame.expandedSamples>=3?model.crossGame:null;
   const candidates = observation.ownHand.map((card) => {
     const winChance = distribution.reduce((sum, entry) => sum + ((inverted ? card < entry.card : card > entry.card) ? entry.weight : 0), 0);
     const tieChance = distribution.reduce((sum, entry) => sum + (card === entry.card ? entry.weight : 0), 0);
     const strength = (inverted ? 8 - card : card) / 8;
-    const conservation = strength * Math.max(0, 9 - observation.round) * (1 - model.personality.risk) * 4;
-    const reward = (62 + model.aggression * 10 + model.betrayalRate * 6 + (urgent ? 18 : 0)) * (doubled ? 1.3 : 1);
+    const conservation = strength * Math.max(0, 9 - observation.round) * (1 - model.personality.risk) * (4+(cross?(cross.calculation+cross.informationSeeking-1):0));
+    const reward = (62 + model.aggression * 10 + model.betrayalRate * 6 + (urgent ? 18 : 0)+(cross?(cross.betrayal+cross.boardPressure)*6:0)) * (doubled ? 1.3 : 1);
     return { action: card, utility: 15 + winChance * reward + tieChance * 9 - conservation
       + Math.max(0, opponentScore - ownScore) * winChance * 3 };
   });
@@ -178,6 +188,6 @@ export function chooseMirrorCard(
   const colorSignal = observation.currentOpponentColor ? `当前仅见${observation.currentOpponentColor === 'black' ? '黑' : '白'}色信号` : '尚未收到对方颜色信号';
   return {
     card, probabilities, expectedOpponent, interference: false,
-    log: `R${observation.round} / ${model.fallback ? '基准' : '画像'}反制：${colorSignal}；公开先验估计 ${expectedOpponent.toFixed(1)}。${inverted ? '小数胜出，已反转效用方向。' : '保持大数胜出模型。'}${doubled ? '双倍计分，已提高本轮抢分权重。' : ''}`,
+    log: `R${observation.round} / ${model.fallback ? '基准' : '画像'}反制：${colorSignal}；公开先验估计 ${expectedOpponent.toFixed(1)}。${cross?`融合${cross.coveredGames}款已采样玩法的算力、诈唬与占位反制。`:''}${inverted ? '小数胜出，已反转效用方向。' : '保持大数胜出模型。'}${doubled ? '双倍计分，已提高本轮抢分权重。' : ''}`,
   };
 }

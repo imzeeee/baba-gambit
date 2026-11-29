@@ -1,9 +1,14 @@
-import { breakContract } from '../../ai/relationships';
+import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { Player } from '../../types/game';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
 import type { MainSocialSignal, RelationshipMatrix, SecretContract } from '../../types/social';
 import type { RandomSource } from '../../utils/rng';
 import { buildAuctionObservation, chooseAuctionBid, chooseAuctionDeclaration } from './ai';
+import type { DifficultyLevel } from '../../v2/types';
+import type { PlayerProfile } from '../../types/meta';
+import { activeTactic } from '../../m2/matchTactics';
+import type {MatchModifier} from '../../v2/pluginTypes';
+import {modifierInitialResource} from '../../m6/modifiers';
 
 export const GEM_SCORES = [2, 3, 4, 5, 6] as const;
 export type AuctionStatus = 'DECLARE' | 'BIDDING' | 'AWAITING_REVEAL' | 'ROUND_RESULT' | 'FINISHED';
@@ -25,6 +30,12 @@ export interface AuctionInput {
   socialSignals: MainSocialSignal[];
   day: number;
   matchId: string;
+  difficulty?: DifficultyLevel;
+  profileSnapshot?: Partial<PlayerProfile>;
+  initialChips?: number;
+  modifier?: MatchModifier;
+  allowExpandedPlayers?: boolean;
+  m2Enabled?: boolean;
 }
 
 /** Private engine state. Render bids only from history, never the sealed bid map. */
@@ -40,19 +51,23 @@ export interface AuctionState extends AuctionInput {
   exchangeCount: Record<string, number>;
   peekUsed: Record<string, boolean>;
   peekInfo: { round: number; targetId: string; band: BidBand } | null;
+  keptPacts?: {contractId: string; round: number}[];
 }
 
 export function createAuction(input: AuctionInput): AuctionState {
   const survivors = input.players.filter((player) => player.isAlive);
-  if (survivors.length < 4 || survivors.length > 6 || survivors.filter((player) => player.isHuman).length !== 1
-    || new Set(survivors.map((player) => player.id)).size !== survivors.length) throw new Error('竞拍需要四至六名存活者，且包含一名玩家。');
+  if (survivors.length < (input.allowExpandedPlayers ? 3 : 4) || survivors.length > (input.allowExpandedPlayers ? 8 : 6) || survivors.filter((player) => player.isHuman).length !== 1
+    || new Set(survivors.map((player) => player.id)).size !== survivors.length) throw new Error('竞拍需要三至八名存活者，且包含一名玩家。');
+  if (input.initialChips !== undefined && (!Number.isInteger(input.initialChips) || input.initialChips < 1 || input.initialChips > 100)) throw new Error('初始临时筹码无效。');
   return {
     ...input,
-    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: 30 })),
-    contracts: input.contracts.map((contract) => ({ ...contract, members: [...contract.members], plannedBetrayerIds: [...contract.plannedBetrayerIds] })),
+    ...(input.modifier?.resourceMultiplier?{initialChips:modifierInitialResource(input.initialChips??30,input.modifier)}:{}),
+    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: modifierInitialResource(input.initialChips??30,input.modifier) })),
+    contracts: input.contracts.map((contract) => ({ ...contract, members: [...contract.members], plannedBetrayerIds: [...contract.plannedBetrayerIds], ...(contract.tactical ? {tactical: {...contract.tactical}} : {}) })),
     round: 1, status: 'DECLARE', actionPoints: 0, declarations: {}, bids: {},
     scores: Object.fromEntries(survivors.map((player) => [player.id, 0])),
     history: [], breaches: [], exchangeCount: {}, peekUsed: {}, peekInfo: null,
+    ...(input.m2Enabled ? {keptPacts: []} : {}),
   };
 }
 
@@ -86,6 +101,7 @@ export function lockAuctionBid(state: AuctionState, playerId: string, amount: nu
 }
 
 export function canBurnAuctionPiece(state: AuctionState, playerId: string, privilege: AuctionPrivilege, targetId?: string): boolean {
+  if(state.modifier?.disablePieceBurn)return false;
   const player = state.players.find((entry) => entry.id === playerId && entry.isAlive);
   if (!player || !player.pieces.length || !['DECLARE', 'BIDDING'].includes(state.status) || state.bids[playerId] !== undefined) return false;
   if (privilege === 'CHIPS') return (state.exchangeCount[playerId] ?? 0) < 2;
@@ -117,10 +133,25 @@ export function resolveAuctionRound(state: AuctionState): AuctionState {
   let next = state;
   const newBreaches: ContractBreach[] = [];
   for (const contract of state.contracts.filter((entry) => entry.dayCreated === state.day && !entry.isBroken && entry.scope === 'NO_ATTACK')) {
-    const violating = contract.members.filter((id) => (state.bids[id] ?? 0) > 0 && state.declarations[contract.members.find((member) => member !== id)!]);
+    if (!activeTactic(contract, state.round, state.m2Enabled)) continue;
+    const pressure = state.m2Enabled && contract.tactical?.type === 'auction_pressure';
+    const targetId = contract.tactical?.targetId;
+    const violating = pressure
+      ? targetId && state.declarations[targetId] ? contract.members.filter((id) => state.players.some((p) => p.id === id && p.tempChips > 0) && state.bids[id] === 0) : []
+      : contract.members.filter((id) => (state.bids[id] ?? 0) > 0 && state.declarations[contract.members.find((member) => member !== id)!]);
     // A breach is recorded once per contract. If both attack, the higher bid initiates the conflict.
     const betrayerId = violating.sort((a, b) => state.bids[b] - state.bids[a] || a.localeCompare(b))[0];
-    if (!betrayerId) continue;
+    if (!betrayerId) {
+      const obligation = pressure ? !!targetId && !!state.declarations[targetId]
+        && contract.members.every((id) => state.players.some((p) => p.id === id && p.tempChips > 0))
+        : contract.members.some((id) => state.declarations[id]);
+      if (state.m2Enabled && contract.tactical && obligation) {
+        let relationships = next.relationships;
+        for (const [from, to] of [contract.members, [...contract.members].reverse()]) relationships = adjustRelationship(relationships, from!, to!, {trust: 3});
+        next = {...next, relationships, keptPacts: [...(next.keptPacts ?? []), {contractId: contract.id, round: state.round}]};
+      }
+      continue;
+    }
     next = breakContract(next, contract.id, betrayerId);
     newBreaches.push({ contractId: contract.id, betrayerId, round: state.round });
   }
@@ -152,6 +183,7 @@ export function getAuctionResult(state: AuctionState): MainMatchResult {
     gameId: 'blindAuction', matchId: state.matchId, rankingIds,
     winnerIds: [rankingIds[0]!], loserId: rankingIds.at(-1)!, detainedPlayerId: rankingIds.at(-2)!, pieceRewards: {},
     breaches: state.breaches.map((entry) => ({ ...entry })),
+    ...(state.m2Enabled ? {keptPacts: state.keptPacts?.map((fact) => ({...fact})) ?? []} : {}),
     playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0, betrayalsCommitted: state.breaches.filter((entry) => entry.betrayerId === human.id).length, piecesBurned: (state.exchangeCount[human.id] ?? 0) + Number(state.peekUsed[human.id] ?? false) },
     summaryLog: state.history.map((record) => `竞拍 R${record.round}：${record.winnerId ? `${state.players.find((player) => player.id === record.winnerId)!.name}获得 ${record.gem} 分宝石` : '所有报价撞车，宝石流拍'}。`),
   };

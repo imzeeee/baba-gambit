@@ -1,4 +1,5 @@
 import type { MainGameId } from '../types/mainMatch';
+import { getMainMetadata } from './catalog';
 
 /** Three regular main matches; the same-day final bracket continues to use Black & White. */
 export function getMainGameId(day: number): MainGameId {
@@ -7,5 +8,5 @@ export function getMainGameId(day: number): MainGameId {
 }
 
 export function getMainGameTitle(day: number): string {
-  return getMainGameId(day) === 'blindAuction' ? '盲注竞拍' : '少数决';
+  return getMainMetadata(getMainGameId(day)).title;
 }

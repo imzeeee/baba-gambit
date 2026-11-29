@@ -1,4 +1,5 @@
 import type { AllianceContract, Player } from './game';
+import type { TacticalTerms } from '../m2/types';
 
 export interface Relationship {
   trust: number;
@@ -12,6 +13,7 @@ export type RelationshipMatrix = Record<string, Record<string, Relationship>>;
 export interface SecretContract extends AllianceContract {
   /** Engine-only intention; strip this field when projecting a player's view. */
   plannedBetrayerIds: string[];
+  tactical?: TacticalTerms;
 }
 
 export type SocialDecision = 'ACCEPT' | 'REFUSE' | 'DECEIVE';

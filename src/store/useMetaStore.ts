@@ -10,6 +10,11 @@ import type { ArchiveId, MetaState, PlayerProfile, PuzzleGlyphId } from '../type
 
 export const META_STORAGE_KEY = 'black-box-protocol-meta-v1';
 const VERSION = 2;
+const EXTRA_PROFILE_FIELDS=['commonsRounds','commonsRaids','commonsPacts','commonsBetrayals','meanGuesses','meanExactHits','pokerHands','pokerFolds','pokerRaises','pokerBluffs','cipherGuesses','cipherSolved',
+  'horseTrades','horseDumps','horsePacts','horseBetrayals','horseIntelPeeks','contactRounds','contactAccepted','contactTests','contactPacts','contactInfectedBetrayals',
+  'rpsRounds','rpsRaises','rpsFolds','rpsLocks','rpsRock','rpsScissors','rpsPaper','diceCalls','diceChallenges','diceChallengeWins','diceBluffs','dicePeeks','diceRounds',
+  'formulaRounds','formulaExactHits','formulaBids','formulaBidSpent','formulaPacts','formulaBetrayals','formulaBurns',
+  'shogiMoves','shogiCaptures','shogiDrops','shogiUndos','shogiTryWins','flipMoves','flipCaptured','flipCornerMoves','flipPeeks'] as const;
 const SOURCES: readonly PieceItem['source'][] = ['MAIN_MATCH', 'DEATH_MATCH', 'ZERO_BETRAYAL', 'COMEBACK', 'TRADE'];
 
 export const EMPTY_PLAYER_PROFILE: Readonly<PlayerProfile> = {
@@ -111,6 +116,9 @@ export function sanitizeMetaState(value: unknown, fallback: MetaState): MetaStat
   }
   const profileValues = asRecord(saved.playerProfile);
   const playerProfile = { ...EMPTY_PLAYER_PROFILE };
+  for(const key of EXTRA_PROFILE_FIELDS) {
+    const n=profileValues[key];if(typeof n==='number'&&Number.isFinite(n)&&n>=0) playerProfile[key]=Math.min(n,Number.MAX_SAFE_INTEGER);
+  }
   for (const key of Object.keys(playerProfile) as (keyof PlayerProfile)[]) {
     const current = profileValues[key];
     if (typeof current === 'number' && Number.isFinite(current) && current >= 0) playerProfile[key] = Math.min(current, Number.MAX_SAFE_INTEGER);
@@ -191,10 +199,10 @@ export function createMetaStore(options: MetaStoreOptions = {}): UseBoundStore<S
       if (!eventId.trim() || state.processedEventIds.includes(key)) return;
       const playerProfile = { ...state.playerProfile };
       for (const field of Object.keys(delta)) {
-        if (!Object.hasOwn(EMPTY_PLAYER_PROFILE, field)) throw new Error('画像统计字段无效。');
+        if (!Object.hasOwn(EMPTY_PLAYER_PROFILE, field)&&!EXTRA_PROFILE_FIELDS.includes(field as typeof EXTRA_PROFILE_FIELDS[number])) throw new Error('画像统计字段无效。');
         const value = delta[field as keyof PlayerProfile];
         if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) throw new Error('画像变化必须为有限非负数字。');
-        playerProfile[field as keyof PlayerProfile] = Math.min(Number.MAX_SAFE_INTEGER, playerProfile[field as keyof PlayerProfile] + value);
+        playerProfile[field as keyof PlayerProfile] = Math.min(Number.MAX_SAFE_INTEGER, (playerProfile[field as keyof PlayerProfile]??0) + value);
       }
       if (Object.keys(playerProfile).every((field) => playerProfile[field as keyof PlayerProfile] === state.playerProfile[field as keyof PlayerProfile])) return;
       set({ playerProfile, processedEventIds: [...state.processedEventIds, key] });

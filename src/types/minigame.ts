@@ -1,6 +1,8 @@
 import type { ComponentType } from 'react';
 import type { AllianceContract, PieceItem, Player } from './game';
 import type { PlayerProfile } from './meta';
+import type { DifficultyLevel } from '../v2/types';
+import type { MatchModifier, PluginRuntimeSnapshot } from '../v2/pluginTypes';
 
 export interface MinigameResult {
   /** Private aggregate observations for future meta progression; never expose hidden moves. */
@@ -19,6 +21,13 @@ export interface MinigameResult {
 }
 
 export interface MinigamePluginProps {
+  matchId?: string;
+  difficulty?: DifficultyLevel;
+  rngSeed?: number;
+  profileSnapshot?: Partial<PlayerProfile>;
+  runtime?: PluginRuntimeSnapshot;
+  onRuntimeChange?: (snapshot: PluginRuntimeSnapshot) => void;
+  modifier?: MatchModifier;
   players: Player[];
   contracts: AllianceContract[];
   day: number;

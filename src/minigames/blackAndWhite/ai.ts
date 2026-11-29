@@ -2,6 +2,10 @@ import { bluffCatchBonus, evaluateTilt, sampleSoftmax, softmax } from '../../ai/
 import type { EffectivePersonality, UtilityCandidate, WeightedCandidate } from '../../types/ai';
 import type { Player } from '../../types/game';
 import type { RandomSource } from '../../utils/rng';
+import type { DifficultyLevel } from '../../v2/types';
+import type { PlayerProfile } from '../../types/meta';
+import { difficultyPersonality } from '../../v2/difficulty';
+import { buildMirrorModel, chooseMirrorCard } from '../../override/mirror';
 import {
   ALL_CARDS,
   cardColor,
@@ -54,8 +58,25 @@ export function chooseCard(
   player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'>>,
   day: number,
   rng: RandomSource = Math.random,
+  difficulty: DifficultyLevel = 'pro',
+  profile: Partial<PlayerProfile> = {},
 ): CardDecision {
   if (observation.ownHand.length === 0) throw new Error('AI 没有可用手牌。');
+  if (difficulty === 'god') {
+    const decision = chooseMirrorCard(observation, buildMirrorModel(profile), [], rng);
+    const strategy = (card: CardValue): CardStrategy => card <= 1 ? 'BLUFF' : card >= 7 ? 'DOMINATE' : 'PRECISION';
+    return {card: decision.card, strategy: strategy(decision.card), expectedOpponent: decision.expectedOpponent,
+      effective: evaluateTilt(difficultyPersonality(player.personality, difficulty, profile), {day, pieceCount: player.pieces.length}),
+      probabilities: decision.probabilities.map((entry) => ({...entry, action: {card: entry.action, strategy: strategy(entry.action)}}))};
+  }
+  if (difficulty === 'rookie') {
+    const effective = evaluateTilt(difficultyPersonality(player.personality, difficulty), {day, pieceCount: player.pieces.length});
+    const distribution = opponentDistribution(observation);
+    const candidates = observation.ownHand.map((card) => ({action: {card, strategy: 'PRECISION' as CardStrategy},
+      utility: 35 + distribution.reduce((sum, entry) => sum + (card > entry.card ? entry.weight * 35 : 0), 0) - card * 1.5}));
+    return {...sampleSoftmax(candidates, effective.personality.logic, rng), expectedOpponent: estimateOpponent(observation), effective,
+      probabilities: softmax(candidates, effective.personality.logic)};
+  }
   const effective = evaluateTilt(player.personality, { day, pieceCount: player.pieces.length, betrayedThisRound: player.isTilted });
   const { logic, risk } = effective.personality;
   const distribution = opponentDistribution(observation);

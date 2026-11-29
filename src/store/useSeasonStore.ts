@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import {
   burnMainPiece, burnSeasonPiece, buyImmunity, completeMainMatch, completeSeasonDuel, createSeason, debugMainMatch,
-  enterMainMatch, nextDay, pickEliminationOpponent, setDeveloperSkipMain, simulateSeasonDuel, social,
+  enterMainMatch, nextDay, pickEliminationOpponent, setDeveloperSkipMain, simulateSeasonDuel, social, createConfiguredSeason, chooseDeathGame, getSeasonMainGameId,
 } from '../season/engine';
 import type { MainMatchResult } from '../types/mainMatch';
 import type { MinigameResult } from '../types/minigame';
@@ -17,7 +17,24 @@ import {
 } from '../override/engine';
 import { buildMirrorModel, chooseMirrorCard, type MirrorModel } from '../override/mirror';
 import { GLYPH_ORDER, GLYPH_TARGET_ROTATIONS } from '../meta/pieces';
+import type { SeasonConfig } from '../v2/types';
+import { createSeasonConfig } from '../v2/types';
+import { getDeathPlugin } from '../minigames/registry';
+import type { PluginRuntimeSnapshot } from '../v2/pluginTypes';
+import { createTrackedRng, deriveRngSeed, newRunSeed } from '../v2/random';
+import type { RandomSource } from '../utils/rng';
+import { useSaveStore } from './useSaveStore';
+import type { RunSnapshot, SaveSlotId } from '../v2/saves';
 import { useMetaStore } from './useMetaStore';
+import { ensureM2, refreshM2, enterRoom, listenRoom, proposeTactic, respondNegotiation, poach, discoverTargetSquads } from '../m2/engine';
+import type { RoomId, ProposeTacticInput, NegotiationResponse, PoachInput, TableSignalFeedback } from '../m2/types';
+import { deriveStoryEvents, type StoryEvent } from '../m2/story';
+import { useDossierStore } from './useDossierStore';
+import {mountM3Modifier} from '../m3/modifiers';
+import {profileLedgerEventId} from '../meta/profileEvents';
+import {mountCampaignModifier} from '../m6/seasonModifiers';
+import {skipCampaignStories} from '../m6/StoryPlayback';
+import {useProgressStore} from './useProgressStore';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
   useBlackBoxCard, getProfileDelta,
@@ -52,47 +69,183 @@ interface SeasonStore {
   beginOverride: (sessionId: string) => void;
   dispatchOverride: (action: OverrideCommand, sessionId: string, revision: number) => void;
   startEndingPreview: (kind: 'NORMAL' | 'OVERRIDE') => void;
+  hasRun: boolean;
+  loadEpoch: number;
+  saveRevision: number;
+  runtimeSnapshots: Record<string, PluginRuntimeSnapshot>;
+  nightRuntimes: Record<string, unknown>;
+  startSeason: (config: SeasonConfig) => void;
+  loadRun: (slot: SaveSlotId) => boolean;
+  saveRun: (slot?: SaveSlotId) => boolean;
+  discardRun: () => void;
+  checkpointRuntime: (snapshot: PluginRuntimeSnapshot, epoch: number) => void;
+  checkpointNight: (id: string, snapshot: unknown, epoch: number) => void;
+  chooseDeath: (gameId?: string) => void;
+  visitRoom: (roomId: RoomId) => void;
+  listenRoom: () => void;
+  roomAct: (action: SocialAction) => void;
+  proposeTactic: (input: ProposeTacticInput) => void;
+  respondNegotiation: (response: NegotiationResponse) => void;
+  poach: (input: PoachInput) => void;
+  recordTableSignal: (feedback: TableSignalFeedback, sessionId: string, matchId: string, epoch: number) => void;
+  finishStory: (id: string, epoch: number) => void;
+  enqueueStory: (event: StoryEvent, epoch: number) => void;
 }
 
 export type OverrideCommand = { kind: 'PURCHASE'; rule: OverrideRule } | { kind: 'PLAY'; card: CardValue }
   | { kind: 'BOSS' | 'REVEAL' | 'ADVANCE' | 'TIEBREAK' };
 
 let sequence = 1;
-let observationSequence = 0;
 const sessionPrefix = `season-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+function appendStories(season: SeasonState, events: StoryEvent[]): SeasonState {
+  if (!season.m2 || !events.length) return season;
+  const seen = new Set([...(season.m2.seenStoryIds ?? []), ...(season.m2.storyQueue ?? []).map((event) => event.id)]);
+  const fresh = events.filter((event) => !seen.has(event.id));
+  return skipCampaignStories(fresh.length ? {...season, m2: {...season.m2, storyQueue: [...(season.m2.storyQueue ?? []), ...fresh]}} : season);
+}
+function prepareCampaign(season: SeasonState): SeasonState {
+  if (!season.config) return season;
+  const next = ensureM2(mountCampaignModifier(season));
+  useDossierStore.getState().observe(null, next);
+  return appendStories(next, deriveStoryEvents(null, next));
+}
 export const useSeasonStore = create<SeasonStore>((set, get) => {
   const commit = (previous: SeasonState, raw: SeasonState) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
-    let next = applySeasonMeta(previous, raw, meta.imprints.map((piece) => piece.glyphId));
+    let next = applySeasonMeta(previous, mountCampaignModifier(raw), meta.imprints.map((piece) => piece.glyphId));
     next = applyEndingProgression(previous, next, meta);
+    if (next.config) {
+      next = refreshM2(previous, next);
+      next = appendStories(next, next.phase === 'OVERRIDE' ? [] : deriveStoryEvents(previous, next));
+      useDossierStore.getState().observe(previous, next);
+    }
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
     set({ season: next, error: null });
+    useProgressStore.getState().recordSeasonHonor(next);
     if (Object.values(delta).some((value) => value > 0)) {
-      meta.recordProfile(delta, `${next.sessionId}-transition-${++observationSequence}`);
+      meta.recordProfile(delta, profileLedgerEventId(next));
     }
   };
-  const transition = (apply: (state: SeasonState) => SeasonState) => {
-    try { const previous = get().season; commit(previous, apply(previous)); }
+  const transition = (apply: (state: SeasonState, rng: RandomSource) => SeasonState) => {
+    try {
+      const previous = get().season;
+      const stream = previous.rngSeed === undefined ? null : createTrackedRng(previous.rngSeed, previous.rngStep ?? 0);
+      const raw = apply(previous, stream?.next ?? Math.random);
+      commit(previous, raw !== previous && stream ? {...raw, rngStep: stream.getStep()} : raw);
+    }
     catch (error) { set({ error: error instanceof Error ? error.message : '操作未完成。' }); }
+  };
+  const resetTransient = () => ({nightAttempts: {}, nightRuntimes: {}, runtimeSnapshots: {}, overrideBattle: null, mirrorModel: null, mirrorLog: [], error: null});
+  const snapshot = (): RunSnapshot => {
+    const state = get();
+    return {season: state.season, runtimeSnapshots: state.runtimeSnapshots, nightAttempts: state.nightAttempts,
+      nightRuntimes: state.nightRuntimes, overrideBattle: state.overrideBattle, mirrorModel: state.mirrorModel,
+      mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
     season: createSeason(`${sessionPrefix}-${sequence}`),
     error: null,
     nightAttempts: {},
     overrideBattle: null, mirrorModel: null, mirrorLog: [],
-    restart: () => set({ season: createSeason(`${sessionPrefix}-${++sequence}`), error: null, nightAttempts: {},
-      overrideBattle: null, mirrorModel: null, mirrorLog: [] }),
-    act: (action) => transition((state) => social(state, action)),
+    hasRun: false, loadEpoch: 0, saveRevision: 0, runtimeSnapshots: {}, nightRuntimes: {},
+    restart: () => {
+      const config = get().season.config;
+      const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed()}) : createSeason(`${sessionPrefix}-${++sequence}`);
+      if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
+      set({...resetTransient(), season: prepareCampaign(season), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
+    },
+    startSeason: (config) => {
+      const season = createConfiguredSeason(`${sessionPrefix}-${++sequence}`, config);
+      season.profileSnapshot = {...useMetaStore.getState().playerProfile};
+      set({...resetTransient(), season: prepareCampaign(season), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
+    },
+    discardRun: () => set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0}),
+    saveRun: (slot = 'autosave') => {
+      if (!get().hasRun) { set({error: '没有可保存的赛季。'}); return false; }
+      const busy = Object.values(get().runtimeSnapshots).some((runtime) => {
+        if (runtime.matchId !== get().season.mainMatchId && runtime.matchId !== `${get().season.sessionId}-duel-${get().season.duelId}`) return false;
+        const state = runtime.state as {status?: string; phase?: string};
+        return state.status === 'AWAITING_REVEAL' || state.phase === 'REVEAL';
+      }) || get().overrideBattle?.match.status === 'AWAITING_REVEAL';
+      if (slot !== 'autosave' && busy) { set({error: '正在揭晓结算，请等待本回合裁决后再手动存档。'}); return false; }
+      const okay = useSaveStore.getState().save(slot, snapshot());
+      set({error: okay ? null : useSaveStore.getState().notice}); return okay;
+    },
+    loadRun: (slot) => {
+      const loaded = useSaveStore.getState().load(slot);
+      if (!loaded) { set({error: useSaveStore.getState().notice}); return false; }
+      const revision = Math.max(get().saveRevision, loaded.saveRevision, useSaveStore.getState().slots.autosave?.meta.revision ?? 0) + 1;
+      const season = skipCampaignStories(ensureM2(loaded.season));
+      useProgressStore.getState().recordSeasonHonor(season);
+      useDossierStore.getState().observe(null, season);
+      set({...loaded, season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
+    },
+    checkpointRuntime: (runtime, epoch) => {
+      if (epoch !== get().loadEpoch) return;
+      const state = get().season;
+      const expected = state.phase === 'MAIN_MATCH' ? state.mainMatchId : state.phase === 'DEATH_MATCH' ? `${state.sessionId}-duel-${state.duelId}` : '';
+      const pluginId = state.phase === 'MAIN_MATCH' ? getSeasonMainGameId(state) : state.deathGameId ?? 'blackAndWhite';
+      if (!expected || runtime.matchId !== expected || runtime.pluginId !== pluginId) return;
+      const beforeUi = get().runtimeSnapshots[expected]?.ui?.tableSignals as {highlight?: unknown[]} | undefined;
+      const afterUi = runtime.ui?.tableSignals as {highlight?: unknown[]} | undefined;
+      const breaches = (runtime.state as {breaches?: {contractId: string}[]}).breaches;
+      const finishedVignettes = state.m2 && beforeUi?.highlight?.length && Array.isArray(afterUi?.highlight) && afterUi.highlight.length === 0;
+      const seenStoryIds = finishedVignettes && Array.isArray(breaches) ? [...new Set([...(state.m2!.seenStoryIds ?? []),
+        ...breaches.filter((event) => state.contracts.some((contract) => contract.id === event.contractId))
+          .map((event) => `${state.sessionId}:story:betrayal:${event.contractId}`)])] : null;
+      set({runtimeSnapshots: {...get().runtimeSnapshots, [expected]: runtime},
+        ...(seenStoryIds ? {season: {...state, m2: {...state.m2!, seenStoryIds}}} : {})});
+    },
+    checkpointNight: (id, runtime, epoch) => {
+      if (epoch !== get().loadEpoch || get().season.phase !== 'NIGHT_SHIFT' || !get().nightAttempts[id]) return;
+      set({nightRuntimes: {...get().nightRuntimes, [id]: runtime}});
+    },
+    act: (action) => transition((state, rng) => social(state, action, rng)),
+    visitRoom: (roomId) => transition((state) => enterRoom(state, roomId)),
+    listenRoom: () => transition((state) => listenRoom(state)),
+    roomAct: (action) => transition((state, rng) => {
+      if (!state.m2?.currentRoomId || state.m2.locations[action.targetId] !== state.m2.currentRoomId) throw new Error('请先进入对方所在房间。');
+      if (state.m2.pendingNegotiationId) throw new Error('请先回应正在进行的谈判。');
+      const next = social(state, action, rng);
+      return action.kind === 'PROBE' ? discoverTargetSquads(next, action.targetId) : next;
+    }),
+    proposeTactic: (input) => transition((state) => proposeTactic(state, input)),
+    respondNegotiation: (response) => transition((state) => respondNegotiation(state, response)),
+    poach: (input) => transition((state) => poach(state, input)),
+    recordTableSignal: (feedback, sessionId, matchId, epoch) => {
+      const state = get().season;
+      if (get().loadEpoch !== epoch || state.sessionId !== sessionId || state.mainMatchId !== matchId || state.phase !== 'MAIN_MATCH' || !state.m2) return;
+      if (state.m2.signalFeedback.some((entry) => entry.id === feedback.id) || state.m2.signalsUsed >= 2) return;
+      set({season: {...state, m2: {...state.m2, signalsUsed: state.m2.signalsUsed + 1, signalFeedback: [...state.m2.signalFeedback, feedback]},
+        log: [...state.log, `桌面信号回应：${feedback.dialogueLine}`]}});
+    },
+    finishStory: (id, epoch) => {
+      const state = get().season;
+      if (epoch !== get().loadEpoch || !state.m2?.storyQueue?.some((event) => event.id === id)) return;
+      set({season: {...state, m2: {...state.m2, storyQueue: state.m2.storyQueue.filter((event) => event.id !== id),
+        seenStoryIds: [...new Set([...(state.m2.seenStoryIds ?? []), id])]}}});
+    },
+    enqueueStory: (event, epoch) => {
+      if (epoch !== get().loadEpoch) return;
+      set({season: appendStories(get().season, [event])});
+    },
     purchaseImmunity: () => transition((state) => buyImmunity(state)),
-    enterMain: () => transition((state) => enterMainMatch(state)),
-    simulateMain: (loserId) => transition((state) => debugMainMatch(state, { loserId })),
+    enterMain: () => transition((state, rng) => {
+      if (state.m2?.pendingNegotiationId) throw new Error('请先成交、还价或终止当前谈判。');
+      return state.config?.modifierMode===undefined?mountM3Modifier(enterMainMatch(state, rng)):mountCampaignModifier(enterMainMatch(state,rng));
+    }),
+    simulateMain: (loserId) => transition((state, rng) => debugMainMatch(state, { loserId }, rng)),
     setDeveloperSkipMain: (enabled) => transition((state) => setDeveloperSkipMain(state, enabled)),
     burnMain: (playerId, reason, sessionId, matchId) => {
       const state = get().season;
       if (state.sessionId !== sessionId || state.mainMatchId !== matchId) return false;
+      if(reason.includes(':')) {
+        const runtime=get().runtimeSnapshots[matchId];
+        if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
+      }
       try { commit(state, burnMainPiece(state, playerId, reason, matchId)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法使用主赛匹斯特权。' }); return false; }
     },
@@ -105,10 +258,29 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });
       }
     },
-    nominate: (targetId) => transition((state) => pickEliminationOpponent(state, targetId)),
+    nominate: (targetId) => transition((state, rng) => pickEliminationOpponent(state, targetId, rng)),
+    chooseDeath: (gameId) => transition((state, rng) => {
+      const chooser = state.players.find((player) => player.id === state.deathChooserId);
+      if (!chooser) throw new Error('缺少有钦点权的参赛者。');
+      if (chooser.isHuman) {
+        if (!gameId) throw new Error('请选择淘汰赛项目。');
+        return state.config?.modifierMode===undefined?mountM3Modifier(chooseDeathGame(state,gameId)):mountCampaignModifier(chooseDeathGame(state,gameId));
+      }
+      const candidates = state.deathCandidates?.map((id) => {
+        const plugin = getDeathPlugin(id);
+        const affinity = plugin.archetype === 'math' ? chooser.personality.logic : plugin.archetype === 'bluff' ? chooser.personality.risk : (chooser.personality.logic + chooser.personality.loyalty) / 2;
+        return {id, utility: affinity + rng() * 0.2};
+      }).sort((a, b) => b.utility - a.utility);
+      if (!candidates?.length) throw new Error('没有可用的淘汰赛候选。');
+      return state.config?.modifierMode===undefined?mountM3Modifier(chooseDeathGame(state,candidates[0]!.id)):mountCampaignModifier(chooseDeathGame(state,candidates[0]!.id));
+    }),
     burn: (playerId, reason, sessionId, duelId) => {
       const state = get().season;
       if (state.sessionId !== sessionId || state.duelId !== duelId) return false;
+      if(reason.includes(':')) {
+        const runtime=get().runtimeSnapshots[`${sessionId}-duel-${duelId}`];
+        if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
+      }
       try { commit(state, burnSeasonPiece(state, playerId, reason)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法烧毁匹斯。' }); return false; }
     },
@@ -123,7 +295,17 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     },
     simulateDuel: (sessionId, duelId) => {
       if (get().season.sessionId !== sessionId || get().season.duelId !== duelId) return;
-      transition((state) => completeSeasonDuel(state, simulateSeasonDuel(state), duelId));
+      transition((state, rng) => {
+        if (!state.config) return completeSeasonDuel(state, simulateSeasonDuel(state, rng), duelId);
+        const plugin = getDeathPlugin(state.deathGameId ?? 'blackAndWhite');
+        if (!plugin.simulate) throw new Error('本项目暂不支持旁观演算。');
+        const context={players: state.eliminationPair!.map((id) => state.players.find((player) => player.id === id)!),
+          contracts: state.contracts, day: state.day, matchId: `${state.sessionId}-duel-${duelId}`,
+          difficulty: state.config.difficulty, profileSnapshot: state.profileSnapshot, modifier: state.activeModifier};
+        const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;
+        const result = plugin.simulate(mounted, rng);
+        return completeSeasonDuel(state, result, duelId);
+      });
     },
     advance: () => transition((state) => nextDay(state)),
     beginTerminal: () => {
@@ -185,6 +367,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         set({ error: '请先在赛前打开开发者跳过开关。' }); return;
       }
       const preview = createSeason(`${sessionPrefix}-p2-preview-${++sequence}`);
+      if (previous.config) Object.assign(preview, {config: createSeasonConfig('compact_3d', previous.config.difficulty, newRunSeed()),
+        profileSnapshot: previous.profileSnapshot, rngStep: 0, mainSchedule: ['blindAuction', 'minorityGame', 'blindAuction']});
+      if (preview.config) preview.rngSeed = preview.config.rngSeed;
       const glyphs = ['A', 'B', 'C', 'D'] as const;
       const pieces: PieceItem[] = glyphs.map((glyphId) => ({
         id: `${preview.sessionId}-test-${glyphId}`, source: 'TRADE', glyphId, isFlipped: false, rotation: 0,
@@ -195,7 +380,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
           : ['lin-mo', 'chen-yu'].includes(player.id) ? { ...player, isAlive: false } : player),
         log: [`[P2 开发者测试夜] ${detained ? '隔离室，无倒计时' : '常规夜，60 秒警报'}。4 枚测试匹斯用于翻转拼图，成功破译仍会写入本机档案。`],
       };
-      set({ season: next, error: null, nightAttempts: {}, overrideBattle: null, mirrorModel: null, mirrorLog: [] });
+      set({ ...resetTransient(), season: next, loadEpoch: get().loadEpoch + 1 });
       useMetaStore.getState().observePieces(pieces);
     },
     beginOverride: (sessionId) => {
@@ -204,13 +389,14 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const human = state.players.find((player) => player.isHuman)!;
       set({ season: { ...state, overrideStage: 'BATTLE' },
         overrideBattle: createOverrideBattle(`${sessionId}-mirror`, human.pieces, {systemSelfCheck: true}),
-        mirrorModel: buildMirrorModel(useMetaStore.getState().playerProfile, state.developerOverridePreview), mirrorLog: [], error: null });
+        mirrorModel: buildMirrorModel(state.profileSnapshot ? addProfile(state.profileSnapshot, state.runProfile ?? {}) : useMetaStore.getState().playerProfile, state.developerOverridePreview), mirrorLog: [], error: null });
     },
     dispatchOverride: (action, sessionId, revision) => {
       const { season: state, overrideBattle: battle, mirrorModel: model } = get();
       if (state.sessionId !== sessionId || state.phase !== 'OVERRIDE' || state.overrideStage !== 'BATTLE'
         || !battle || !model || battle.id !== `${sessionId}-mirror` || battle.revision !== revision) return;
       try {
+        const stream = state.rngSeed === undefined ? null : createTrackedRng(deriveRngSeed(state.rngSeed, 'override'), state.rngStep ?? 0);
         let next: OverrideBattleState;
         let decisionLine: string | undefined;
         switch (action.kind) {
@@ -218,13 +404,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
           case 'PLAY': next = lockOverrideCard(battle, 'human', action.card); break;
           case 'BOSS': {
             if (battle.match.status !== 'PLAYING' || battle.match.turn !== 'ai') return;
-            const decision = chooseMirrorCard(buildAiObservation(battle.match), model, battle.activeRules);
+            const decision = chooseMirrorCard(buildAiObservation(battle.match), model, battle.activeRules, stream?.next ?? Math.random);
             decisionLine = decision.log;
             next = lockOverrideCard(battle, 'ai', decision.card); break;
           }
           case 'REVEAL': next = resolveOverrideRound(battle); break;
           case 'ADVANCE': next = advanceOverrideRound(battle); break;
-          case 'TIEBREAK': next = resolveOverrideTiebreak(battle); break;
+          case 'TIEBREAK': next = resolveOverrideTiebreak(battle, stream?.next ?? Math.random); break;
         }
         const log = [...state.log];
         if (action.kind === 'PURCHASE') {
@@ -237,7 +423,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         }
         if (action.kind === 'TIEBREAK') log.push(`覆写加赛 ${next.match.tiebreakCount}：${next.match.winner === 'human' ? '你获胜' : next.match.winner === 'ai' ? '镜像获胜' : '同值，重新抽牌'}，${next.match.scores.human}:${next.match.scores.ai}。`);
         if (!battle.selfCheck?.triggered && next.selfCheck?.triggered) log.push(`镜像触发一次系统自检：第 ${next.selfCheck.surchargeRound} 回合每种覆写费用 +1 匹斯，仅持续一回合。`);
-        const nextSeason = { ...state, log, players: state.players.map((player) => player.isHuman ? { ...player, pieces: next.pieces } : player) };
+        const nextSeason = { ...state, log, ...(stream ? {rngStep: stream.getStep()} : {}), players: state.players.map((player) => player.isHuman ? { ...player, pieces: next.pieces } : player) };
         set({ overrideBattle: next, ...(decisionLine ? { mirrorLog: [...get().mirrorLog, decisionLine].slice(-8) } : {}) });
         if (next.match.status === 'FINISHED' && next.match.winner) {
           const ending = completeOverrideEnding(nextSeason, next.match.winner, next.match.scores);
@@ -251,6 +437,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const previous = get().season;
       if (previous.phase !== 'PRE_MATCH_SOCIAL' || !previous.developerSkipMain) { set({ error: '请先在赛前打开开发者跳过开关。' }); return; }
       const preview = createSeason(`${sessionPrefix}-p3-preview-${++sequence}`);
+      if (previous.config) Object.assign(preview, {config: createSeasonConfig('compact_3d', previous.config.difficulty, newRunSeed()),
+        profileSnapshot: previous.profileSnapshot, rngStep: 0, mainSchedule: ['blindAuction', 'minorityGame', 'blindAuction']});
+      if (preview.config) preview.rngSeed = preview.config.rngSeed;
       const pieces: PieceItem[] = Array.from({ length: 24 }, (_, index) => ({
         id: `${preview.sessionId}-test-${index}`, source: 'TRADE', glyphId: GLYPH_ORDER[index] ?? 'NONE', isFlipped: index < 4, rotation: 0,
       }));
@@ -273,7 +462,30 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const champion = completeSeasonDuel(final, { winnerIds: [humanId], loserId: 'lu-xiao', pieceRewards: {},
         playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0, betrayalsCommitted: 0, piecesBurned: 0 }, summaryLog: ['开发者模拟：第 3 天冠军已决出。'] }, 1);
       const next = applyEndingProgression(final, champion, useMetaStore.getState());
-      set({ season: next, nightAttempts: {}, overrideBattle: null, mirrorModel: null, mirrorLog: [], error: null });
+      set({ ...resetTransient(), season: next, loadEpoch: get().loadEpoch + 1 });
     },
   };
+});
+
+// Coalesce host payment + the plugin's synchronous checkpoint into a single durable save.
+// Every decision is saved, including ironman; failed/closed dialogs never rewind a random stream.
+let autoSaveQueued = false;
+let bumpingRevision = false;
+useSeasonStore.subscribe((state, previous) => {
+  if (!state.hasRun || !state.season.config) return;
+  const changed = state.season !== previous.season || state.runtimeSnapshots !== previous.runtimeSnapshots
+    || state.nightAttempts !== previous.nightAttempts || state.nightRuntimes !== previous.nightRuntimes
+    || state.overrideBattle !== previous.overrideBattle || state.mirrorModel !== previous.mirrorModel;
+  if (!changed || bumpingRevision) return;
+  if (state.saveRevision === previous.saveRevision) {
+    bumpingRevision = true;
+    useSeasonStore.setState({saveRevision: state.saveRevision + 1});
+    bumpingRevision = false;
+  }
+  if (autoSaveQueued) return;
+  autoSaveQueued = true;
+  queueMicrotask(() => {
+    autoSaveQueued = false;
+    if (useSeasonStore.getState().hasRun && useSeasonStore.getState().season.config) useSeasonStore.getState().saveRun();
+  });
 });

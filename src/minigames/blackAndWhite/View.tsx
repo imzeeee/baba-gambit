@@ -5,6 +5,8 @@ import type { EmotionState } from '../../types/game';
 import type { MinigamePluginProps } from '../../types/minigame';
 import { playSfx } from '../../utils/sfx';
 import { chooseCard } from './ai';
+import { createTrackedRng } from '../../v2/random';
+import { acceptedRuntime, validateBlackWhiteRuntime } from '../../v2/pluginRuntime';
 import {
   advanceRound, buildAiObservation, canPeek, createMatch, getPublicView, lockCard,
   peekOpponent, resolveRound, resolveTiebreak,
@@ -108,15 +110,19 @@ function CardBack({ color, ownValue, peek, overtime = false }: {
 /** The host passes only the two active duel participants, one of whom is human. */
 export default function BlackAndWhiteView({
   players, day, onBurnPiece, onComplete, onRestart, onContinue, continueLabel, practice,
+  matchId = 'blackAndWhite-practice', difficulty, rngSeed, profileSnapshot, runtime, onRuntimeChange, modifier,
 }: ViewProps) {
   const human = players.find((player) => player.isHuman)!;
   const opponent = players.find((player) => !player.isHuman)!;
   const presentation = getContestantPresentation(opponent.id);
-  const [match, setMatch] = useState<BlackAndWhiteState>(() => createMatch('human'));
+  const [saved] = useState(() => acceptedRuntime(runtime, 'blackAndWhite', matchId, validateBlackWhiteRuntime));
+  const [random] = useState(() => createTrackedRng(rngSeed ?? 0, saved?.rngStep ?? 0));
+  const rng = rngSeed === undefined ? undefined : random.next;
+  const [match, setMatch] = useState<BlackAndWhiteState>(() => saved ? structuredClone(saved.state) as BlackAndWhiteState : createMatch('human'));
   const latest = useRef(match);
   const completed = useRef(false);
   const profile = useRef({ cardsPlayed: 0, highCardsPlayed: 0, bluffOpportunities: 0, bluffsAttempted: 0,
-    blackCardsPlayed: 0, colorCardsObserved: 0, lateCardsPlayed: 0, lateBlackCardsPlayed: 0 });
+    blackCardsPlayed: 0, colorCardsObserved: 0, lateCardsPlayed: 0, lateBlackCardsPlayed: 0, ...saved?.profileDelta });
   const drawingLock = useRef(false);
   const [selected, setSelected] = useState<CardValue | null>(null);
   const [notice, setNotice] = useState('');
@@ -124,15 +130,18 @@ export default function BlackAndWhiteView({
 
   function update(next: BlackAndWhiteState) {
     latest.current = next;
+    checkpoint(next);
     setMatch(next);
   }
+  function checkpoint(next: BlackAndWhiteState) { onRuntimeChange?.({pluginId: 'blackAndWhite', matchId, state: next, rngStep: random.getStep(), profileDelta: {...profile.current}}); }
+  useEffect(() => { checkpoint(latest.current); }, []);
 
   useEffect(() => {
     if (match.status !== 'PLAYING' || match.turn !== 'ai') return;
     const timer = window.setTimeout(() => {
       const current = latest.current;
       if (current !== match) return;
-      const decision = chooseCard(buildAiObservation(current), opponent, day);
+      const decision = chooseCard(buildAiObservation(current), opponent, day, rng, difficulty, profileSnapshot);
       update(lockCard(current, 'ai', decision.card));
       playSfx('card');
     }, 650);
@@ -192,7 +201,7 @@ export default function BlackAndWhiteView({
   const lastDraw = match.tiebreakHistory.at(-1);
   const peek = visible.peekInfo;
   const activePeek = !overtime && peek?.round === match.round ? peek : null;
-  const canBurn = canPeek(match, 'human') && human.pieces.length > 0;
+  const canBurn = !modifier?.disablePieceBurn && canPeek(match, 'human') && human.pieces.length > 0;
   const roundLabel = overtime
     ? `加赛第 ${match.tiebreakCount + (drawing ? 1 : 0) || 1} 次`
     : `第 ${String(match.round).padStart(2, '0')} 回合`;
@@ -257,7 +266,7 @@ export default function BlackAndWhiteView({
         setDrawing(false);
         return;
       }
-      const next = resolveTiebreak(current);
+      const next = resolveTiebreak(current, rng);
       update(next);
       drawingLock.current = false;
       setDrawing(false);
@@ -292,7 +301,7 @@ export default function BlackAndWhiteView({
     ? drawing ? null : lastDraw?.colors.ai ?? null
     : visible.opponentCommittedColor;
   const emptyBalanceHint = practice ? '匹斯已用尽。每局透视最多使用一次。'
-    : day === 1 ? '首日 0 匹斯起跑。可在“重新设置对局”中进入特权练习。'
+    : day === 1 ? '首日 0 匹斯起跑。可从主菜单的全游戏练习室开启特权练习。'
       : '你当前没有匹斯。此局无法使用透视。';
 
   return (
@@ -443,7 +452,7 @@ export default function BlackAndWhiteView({
               <span className="gold">{activePeek.kind === 'committed'
                 ? `透视：${opponent.name}本回合扣下 ${activePeek.value}。`
                 : `透视：${opponent.name}当前剩余最大牌为 ${activePeek.value}，并非本回合必出。`}</span>
-            ) : notice || (human.pieces.length === 0 && !match.peekUsed.human ? emptyBalanceHint
+            ) : notice || (difficulty === 'rookie' && humanTurn ? '观摩提示：只能从颜色推断点数；高牌较稳，但用过就不能再用。' : human.pieces.length === 0 && !match.peekUsed.human ? emptyBalanceHint
               : match.peekUsed.human ? '每局一次透视已使用。'
                 : match.leader === 'human' ? '先手透视：查看对手剩余最大牌。' : '后手透视：查看对手本回合精确点数。')}
           </div>

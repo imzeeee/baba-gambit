@@ -1,0 +1,36 @@
+import {useState,useEffect,useRef} from 'react';
+import type {MinigamePluginProps} from '../../types/minigame';
+import {acceptedRuntime} from '../../v2/pluginRuntime';
+import {createTrackedRng} from '../../v2/random';
+import {createDualCipher,validCipher,setCipherSecret,submitCipherGuess,resolveCipherTiebreak,canRevealCipher,revealCipherSymbol,getCipherResult,validateDualCipherRuntime,chooseCipherGuess,buildCipherObservation,cipherCandidates,CIPHER_SYMBOLS,type DualCipherState} from './engine';
+import PixelAvatar from '../../components/pixel/PixelAvatar';
+import {getContestantPresentation} from '../../data/npcs';
+import {playSfx} from '../../utils/sfx';
+export default function DualCipherView(props:MinigamePluginProps){
+  const id=props.matchId??'practice-cipher';const [saved]=useState(()=>acceptedRuntime(props.runtime,'dualCipher',id,v=>validateDualCipherRuntime(v,props.players,id)));
+  const [rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));const [s,set]=useState<DualCipherState>(()=>saved?structuredClone(saved.state) as DualCipherState:createDualCipher({...props,matchId:id},rng.next));
+  const current=useRef(s),done=useRef(false),[input,setInput]=useState([0,1,2,3]),[notice,setNotice]=useState('');
+  const human=s.players.find(p=>p.isHuman)!,npc=s.players.find(p=>!p.isHuman)!;const humanTurn=s.status==='PLAYING'&&s.turn===human.id;
+  const checkpoint=(next:DualCipherState)=>props.onRuntimeChange?.({pluginId:'dualCipher',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{}});
+  function update(next:DualCipherState){current.current=next;checkpoint(next);set(next);}
+  function act(fn:(state:DualCipherState)=>DualCipherState){try{update(fn(current.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'输入无效。');}}
+  useEffect(()=>{checkpoint(current.current);},[]);
+  useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==s)return;act(st=>submitCipherGuess(st,npc.id,chooseCipherGuess(buildCipherObservation(st,npc.id),rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getCipherResult(s));}},[s,props.onComplete]);
+  const reveal=()=>{if(!canRevealCipher(current.current,human.id))return;const stream=createTrackedRng(props.rngSeed??1,rng.getStep());try{const next=revealCipherSymbol(current.current,human.id,stream.next);if(!props.onBurnPiece(human.id,`DC_SYMBOL:${s.round}`)){setNotice('未支付成功，未揭示符号。');return;}rng.next();update(next);playSfx('chip');}catch(e){setNotice(String(e));}};
+  const duplicate=s.attempts[human.id]!.some(a=>a.guess.join('')===input.join(''));
+  return <section className="main-plugin m3-death"><div className="main-header"><div><span className="section-label">DEATH MATCH / DUAL CIPHER</span><h1>双向密码战</h1></div><span>公平推理轮 {s.round} / 8</span></div><p className="main-help">从六种符号中设四个不重复的密码。双方同一轮各猜一次，Bull 为位置与符号全对，Cow 为仅符号对。先手破解仍给后手本轮追平机会；同轮皆解或八轮未分胜负，比较每步反馈累计排除的候选数量；完全相同才公开无放回抽牌加赛，不偏向座位。</p>
+    <div className="m3-cipher-opponent"><PixelAvatar seed={npc.avatarSeed} name={npc.name} emotion="calm" accent={getContestantPresentation(npc.id).accent}/><div><b>{npc.name}的密码</b><p>■ ■ ■ ■</p><small>AI 只使用自己的猜测反馈与合法符号提示，不读取你的密码。</small></div></div>
+    {s.modifier&&<p className="main-notice">本场词条：{s.modifier.name}</p>}
+    {s.status==='SETUP'&&<h2>设定你的四位密码</h2>}{s.status==='PLAYING'&&<h2>{humanTurn?'猜测对方密码':'对手正在筛选候选集…'}</h2>}
+    {(s.status==='SETUP'||s.status==='PLAYING')&&<><div className="mastermind-row">{input.map((n,index)=><label key={index}>第{index+1}位<select aria-label={`对战密码第${index+1}位`} value={n} disabled={s.status==='PLAYING'&&!humanTurn} onChange={e=>setInput(old=>old.map((v,i)=>i===index?Number(e.target.value):v))}>{CIPHER_SYMBOLS.map((symbol,j)=><option value={j} key={symbol}>{symbol}</option>)}</select></label>)}</div>
+      {s.status==='SETUP'?<button className="button primary" disabled={!validCipher(input)} onClick={()=>act(st=>setCipherSecret(st,human.id,input))}>锁定自己的密码，开始竞速</button>:<div className="main-actions"><button className="button primary" disabled={!humanTurn||!validCipher(input)||duplicate} onClick={()=>act(st=>submitCipherGuess(st,human.id,input))}>提交对敌方密码的猜测</button><button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canRevealCipher(s,human.id)} onClick={reveal}>烧1匹斯 · 锁定真实符号</button>{props.difficulty==='rookie'&&<button className="button" disabled={!humanTurn} onClick={()=>{setInput(chooseCipherGuess({...buildCipherObservation(s,human.id),difficulty:'pro'},rng.next));checkpoint(s);}}>菜鸟辅助 · 从合法候选提出建议</button>}</div>}
+      {!validCipher(input)&&<p className="main-notice">四个符号不能重复。</p>}{duplicate&&s.status==='PLAYING'&&<p className="main-notice">这组猜测已有反馈，不重复消耗回合。</p>}
+    </>}
+    {s.revealed[human.id]!.length>0&&<p className="main-notice">你已合法锁定的符号：{s.revealed[human.id]!.map(n=>CIPHER_SYMBOLS[n]).join(' / ')}（不含位置）</p>}
+    {s.solvedAt[s.players[0]!.id]!==null&&s.status==='PLAYING'&&<p className="main-notice">先手已破解，后手保留本轮同等追平机会。</p>}
+    {s.status==='TIEBREAK'&&<button className="button primary" onClick={()=>act(st=>resolveCipherTiebreak(st,rng.next))}>同轮平局，进行有效线索裁决</button>}
+    <div className="m3-cipher-history">{s.players.map(p=><section key={p.id}><h3>{p.name}的推理反馈</h3>{s.attempts[p.id]!.map((a,index)=><p key={index}>R{a.round} · {a.guess.map(n=>CIPHER_SYMBOLS[n]).join(' ')} <b>Bull {a.bulls} / Cow {a.cows}</b></p>)}</section>)}</div>
+    {props.difficulty==='rookie'&&s.status==='PLAYING'&&<p className="main-help">基于你已获得的信息，尚有 {cipherCandidates(buildCipherObservation(s,human.id)).length} 个合法候选。</p>}{notice&&<p role="status" className="main-notice">{notice}</p>}
+  </section>;
+}
