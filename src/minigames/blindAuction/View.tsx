@@ -1,0 +1,117 @@
+import { useEffect, useRef, useState } from 'react';
+import PixelAvatar from '../../components/pixel/PixelAvatar';
+import { getContestantPresentation } from '../../data/npcs';
+import type { MainMatchPluginProps } from '../../types/mainMatch';
+import { playSfx } from '../../utils/sfx';
+import {
+  burnAuctionPiece, canBurnAuctionPiece, createAuction, declareAuctionInterest, GEM_SCORES,
+  getAuctionRanking, getAuctionResult, lockAuctionBid, nextAuctionRound, prepareAuctionBids,
+  resolveAuctionRound, type AuctionPrivilege, type AuctionState,
+} from './engine';
+
+export default function BlindAuctionView(props: MainMatchPluginProps) {
+  const [state, setState] = useState(() => createAuction({ players: props.players, relationships: props.relationships, contracts: props.secretContracts, socialSignals: props.socialSignals, day: props.day, matchId: props.matchId }));
+  const current = useRef(state);
+  const completed = useRef(false);
+  const profile = useRef({ bidsPlaced: 0, bidAggressionTotal: 0, bidChipsSpent: 0 });
+  const [wantsGem, setWantsGem] = useState(true);
+  const [bidText, setBidText] = useState('0');
+  const [peekTarget, setPeekTarget] = useState(state.players.find((player) => !player.isHuman)!.id);
+  const [notice, setNotice] = useState('');
+  const human = state.players.find((player) => player.isHuman)!;
+  const amount = Number(bidText);
+  const validBid = bidText.trim() !== '' && Number.isInteger(amount) && amount >= 0 && amount <= human.tempChips;
+  const bidding = state.status === 'BIDDING';
+  const last = state.history.at(-1);
+  const ranking = getAuctionRanking(state);
+
+  function update(next: AuctionState) { current.current = next; setState(next); }
+
+  useEffect(() => {
+    if (state.status !== 'AWAITING_REVEAL') return;
+    const timer = window.setTimeout(() => {
+      if (current.current !== state) return;
+      const next = resolveAuctionRound(state);
+      update(next);
+      const newBreaches = next.breaches.slice(state.breaches.length);
+      setNotice(newBreaches.length ? newBreaches.map((breach) => `${next.players.find((player) => player.id === breach.betrayerId)!.name}在盟友声明争夺时仍出价，互不攻击契约破裂。`).join(' ') : '所有出价均已扣除，数字已公开。');
+      playSfx('reveal');
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+
+  function beginBidding() {
+    if (current.current.status !== 'DECLARE') return;
+    let next = declareAuctionInterest(current.current, human.id, wantsGem);
+    // Resource-starved risk takers may pay for a rescue before their bids are locked.
+    for (const npc of next.players.filter((player) => !player.isHuman)) {
+      if (npc.tempChips < 3 && npc.personality.risk >= 0.65 && canBurnAuctionPiece(next, npc.id, 'CHIPS')
+        && props.onBurnPiece(npc.id, 'AUCTION_CHIPS')) next = burnAuctionPiece(next, npc.id, 'CHIPS');
+    }
+    update(prepareAuctionBids(next));
+    setBidText('0'); setNotice('其他参赛者已独立锁标。你看不到暗标点数，只有使用特权才能获得区间。');
+    playSfx('card');
+  }
+
+  function burn(privilege: AuctionPrivilege) {
+    const previous = current.current;
+    if (!canBurnAuctionPiece(previous, human.id, privilege, peekTarget)) return;
+    if (!props.onBurnPiece(human.id, privilege === 'CHIPS' ? 'AUCTION_CHIPS' : 'AUCTION_PEEK')) {
+      setNotice('匹斯不足或主办方未接受此次特权请求。'); playSfx('error'); return;
+    }
+    update(burnAuctionPiece(previous, human.id, privilege, peekTarget));
+    setNotice(privilege === 'CHIPS' ? '已烧毁 1 枚局外匹斯，立刻获得 10 枚本场临时筹码。局末清零。' : '已烧毁 1 枚匹斯。本轮仅显示指定对手的出价区间，精确数字仍封存。');
+    playSfx('chip');
+  }
+
+  function lock() {
+    if (current.current.status !== 'BIDDING' || !validBid) return;
+    const budget = current.current.players.find((player) => player.id === human.id)!.tempChips;
+    const next = lockAuctionBid(current.current, human.id, amount);
+    profile.current.bidsPlaced++;
+    profile.current.bidAggressionTotal += budget > 0 ? amount / budget : 0;
+    profile.current.bidChipsSpent += amount;
+    update(next);
+    setNotice(''); playSfx('card');
+  }
+
+  function submitResult() {
+    if (current.current.status !== 'FINISHED' || completed.current) return;
+    completed.current = true;
+    const beforeFinalScores: Record<string, number> = {};
+    for (const record of current.current.history.slice(0, -1)) {
+      if (record.winnerId) beforeFinalScores[record.winnerId] = (beforeFinalScores[record.winnerId] ?? 0) + record.gem;
+    }
+    const behindBeforeFinal = Object.values(beforeFinalScores).some((score) => score > (beforeFinalScores[human.id] ?? 0));
+    props.onComplete({ ...getAuctionResult(current.current), profileDelta: {
+      ...profile.current, auctionsPlayed: 1,
+      bidBudgetTotal: 30 + (current.current.exchangeCount[human.id] ?? 0) * 10,
+    }, metaFacts: { lowResourceComeback: getAuctionRanking(current.current)[0] === human.id
+      && human.tempChips < 9 && behindBeforeFinal } });
+    playSfx('win');
+  }
+
+  return <section className="main-plugin auction-plugin" aria-label="盲注竞拍正式主赛">
+    <div className="main-header"><div><span className="section-label">MAIN MATCH / BLIND AUCTION</span><h2>盲注竞拍</h2></div><b>第 {state.round} / 5 轮</b></div>
+    <p className="main-help">全员 30 临时筹码，所有出价无论输赢都扣除。同价者互相抵消，由最高的唯一出价者获得宝石。积分相同按剩余筹码、再按参赛编号排序。</p>
+    <div className="main-rounds">{GEM_SCORES.map((gem, index) => <span key={gem} className={state.round === index + 1 ? 'current' : index < state.history.length ? 'played' : ''}>◇ {gem} 分</span>)}</div>
+    <div className="main-roster">{state.players.map((player) => <div key={player.id} className={`main-player ${player.isHuman ? 'human' : ''}`}>
+      <PixelAvatar seed={player.avatarSeed} name={player.name} emotion={player.emotion} accent={getContestantPresentation(player.id).accent} />
+      <b>{player.name}</b><span>{state.scores[player.id]} 分 · 筹码 {player.tempChips}</span><small>匹斯 ◇{player.pieces.length}</small>
+      <small>{state.declarations[player.id] === undefined ? '尚未表态' : state.declarations[player.id] ? '公开：争夺' : '公开：保留'}{bidding && !player.isHuman ? ' · 已锁标' : ''}</small>
+    </div>)}</div>
+    <div className="main-gem-display"><span>本轮宝石</span><b>◇ {GEM_SCORES[state.round - 1]} 分</b><small>剩余筹码 {human.tempChips} · 局外匹斯 {human.pieces.length}</small></div>
+
+    {state.status === 'DECLARE' && <div className="main-controls"><h3>先公开你的争夺意图</h3><p className="main-help">互不攻击契约约定：当盟友公开争夺时，自己应出价 0。你也可以违约，但会损害信任并累积仇恨。公开表态不锁定实际出价。</p><div className="main-actions"><button className={`button ${wantsGem ? 'primary' : ''}`} aria-pressed={wantsGem} onClick={() => setWantsGem(true)}>本轮争夺</button><button className={`button ${!wantsGem ? 'primary' : ''}`} aria-pressed={!wantsGem} onClick={() => setWantsGem(false)}>本轮保留</button></div><button className="button primary" onClick={beginBidding}>公开表态，进入暗拍</button></div>}
+
+    {bidding && <div className="main-controls"><h3>锁定你的暗标</h3><p className="main-help">NPC 不会看到你的本轮暗标；他们只依据公开表态、此前报价习惯及自身关系出价。</p><label className="season-field">本轮暗标<input className="main-number-input" aria-label="本轮暗标" type="number" min={0} max={human.tempChips} step={1} value={bidText} onChange={(event) => setBidText(event.target.value)} /></label><div className="main-actions">{[0, Math.min(human.tempChips, Math.ceil(human.tempChips * GEM_SCORES[state.round - 1] / GEM_SCORES.slice(state.round - 1).reduce((sum, gem) => sum + gem, 0)) + 1), human.tempChips].filter((value, index, all) => all.indexOf(value) === index).map((value) => <button className="button" key={value} onClick={() => {setBidText(String(value)); playSfx('click');}}>出价 {value}</button>)}</div><button className="button primary" disabled={!validBid} onClick={lock}>锁定暗标，等待揭晓</button></div>}
+
+    {['DECLARE', 'BIDDING'].includes(state.status) && <div className="main-privileges"><button className="button burn-button" disabled={!canBurnAuctionPiece(state, human.id, 'CHIPS')} onClick={() => burn('CHIPS')}>烧 1 匹斯 · +10 筹码（{state.exchangeCount[human.id] ?? 0}/2）</button>{bidding && <><label className="season-field">窥视指定对手<select aria-label="竞拍窥视对手" value={peekTarget} onChange={(event) => setPeekTarget(event.target.value)}>{state.players.filter((player) => !player.isHuman).map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label><button className="button burn-button" disabled={!canBurnAuctionPiece(state, human.id, 'PEEK', peekTarget)} onClick={() => burn('PEEK')}>烧 1 匹斯 · 窥视出价区间（{Number(state.peekUsed[human.id] ?? false)}/1）</button></>}{state.peekInfo?.round === state.round && <p className="main-notice gold">{state.players.find((player) => player.id === state.peekInfo!.targetId)!.name}的本轮出价区间：{state.peekInfo.band}</p>}</div>}
+
+    {state.status === 'AWAITING_REVEAL' && <div className="main-suspense" role="status"><h3>暗标封存，等待裁决…</h3><span className="reveal-progress" /></div>}
+    {notice && <p className="main-notice" role="status">{notice}</p>}
+    {last && state.status !== 'AWAITING_REVEAL' && <section className="main-round-result"><h3>第 {last.round} 轮：{last.winnerId ? `${state.players.find((player) => player.id === last.winnerId)!.name}获得 ${last.gem} 分` : '宝石流拍'}</h3><p className="main-help">公开出价：{state.players.map((player) => `${player.name} ${last.bids[player.id]}`).join(' / ')}。{last.cancelledBidLevels.length ? `撞车价位：${last.cancelledBidLevels.join('、')}。` : ''}</p></section>}
+    {state.status === 'ROUND_RESULT' && <button className="button primary" onClick={() => {if(current.current.status !== 'ROUND_RESULT')return; update(nextAuctionRound(current.current)); setWantsGem(true); setNotice(''); playSfx('click');}}>下一轮竞拍</button>}
+    {state.status === 'FINISHED' && <section className="main-standings"><h3>五轮结束 · 主赛成绩</h3><ol>{ranking.map((id) => {const player=state.players.find((entry) => entry.id === id)!; return <li key={id}><b>{player.name}</b><span>{state.scores[id]} 分 · 剩余 {player.tempChips} 筹码</span></li>;})}</ol><p className="main-help">首名获 2 匹斯及豁免，次名获 1 匹斯。淘汰资格会尊重赛前购买的豁免，具体名单在结算后确认。</p><button className="button primary" onClick={submitResult}>确认竞拍成绩，进入提名</button></section>}
+  </section>;
+}

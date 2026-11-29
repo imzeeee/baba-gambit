@@ -1,0 +1,182 @@
+import { useEffect, useRef, useState } from 'react';
+import { getVisibleContracts } from '../../ai/relationships';
+import { getEligibleOpponents } from '../../season/engine';
+import { getContestantPresentation } from '../../data/npcs';
+import BlackAndWhiteView from '../../minigames/blackAndWhite/View';
+import { getScheduledMainMatch, getMainGameTitle } from '../../minigames/registry';
+import NightTerminal from '../../meta/NightTerminal';
+import OverrideFlow from '../../override/OverrideFlow';
+import SeasonEnding from '../../override/SeasonEnding';
+import { canEnterNightTerminal, getNightToken } from '../../meta/seasonMeta';
+import { useMetaStore } from '../../store/useMetaStore';
+import { useSeasonStore } from '../../store/useSeasonStore';
+import type { AllianceContract, Player } from '../../types/game';
+import { playSfx } from '../../utils/sfx';
+import PixelAvatar from '../pixel/PixelAvatar';
+import './season.css';
+import '../../minigames/mainMatch.css';
+
+const scopes: Record<AllianceContract['scope'], string> = {
+  NO_ATTACK: '互不攻击', COOP_VOTE: '联合投票', SHARE_INFO: '共享情报',
+};
+const emotions = { calm: '冷静', smirk: '得意', sweat: '紧张', tilt: '上头' };
+
+function ContestantCard({ player, selected, onSelect }: { player: Player; selected: boolean; onSelect: () => void }) {
+  const appearance = getContestantPresentation(player.id);
+  return <button className={`contestant-card ${selected ? 'selected' : ''} ${!player.isAlive ? 'eliminated' : ''}`} onClick={onSelect} aria-pressed={selected}>
+    <PixelAvatar seed={player.avatarSeed} emotion={player.emotion} name={player.name} accent={appearance.accent} className="roster-avatar" />
+    <span className="roster-identity"><b>{player.name}<small>#{player.codename}</small></b><span>{!player.isAlive ? '已淘汰' : player.hasImmunity ? '本轮豁免' : player.isDetained ? '隔离候选' : '存活'}</span></span>
+    <span className="roster-pieces">◇ {player.pieces.length}</span>
+  </button>;
+}
+
+function NpcDuel() {
+  const { season, simulateDuel } = useSeasonStore();
+  const [pending, setPending] = useState(false);
+  useEffect(() => {
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      simulateDuel(season.sessionId, season.duelId);
+      setPending(false);
+      playSfx('reveal');
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [pending, season.sessionId, season.duelId, simulateDuel]);
+  const pair = season.eliminationPair!.map((id) => season.players.find((player) => player.id === id)!);
+  return <section className="npc-duel season-section">
+    <span className="section-label">DEATH MATCH / 旁观席</span>
+    <h2>{season.finalStage === 'NONE' ? '今夜，你在安全席。' : season.finalStage === 'SEMIFINAL' ? '三人决赛 · 半决赛' : '冠军决赛'}</h2>
+    <div className="npc-pair">{pair.map((player) => <div key={player.id}><PixelAvatar seed={player.avatarSeed} name={player.name} emotion={player.emotion} accent={getContestantPresentation(player.id).accent} /><h3>{player.name}</h3><p>◇ {player.pieces.length} 匹斯</p></div>)}</div>
+    <p className="season-copy">双方使用《黑与白》的完整规则和各自本地 AI 决策。你无需代替他们出牌。</p>
+    <button className="button primary" disabled={pending} onClick={() => setPending(true)}>{pending ? '封存数字，等待裁决…' : '演算这场对决'}</button>
+  </section>;
+}
+
+export default function SeasonView({ onRestart, debugUnlocked = false }: { onRestart: () => void; debugUnlocked?: boolean }) {
+  const { season, error, act, purchaseImmunity, enterMain, simulateMain, nominate, burn, complete, advance, setDeveloperSkipMain, completeMain, burnMain,
+    nightAttempts, beginTerminal, failTerminal, claimTerminal, redeemCard, startNightPreview, startEndingPreview } = useSeasonStore();
+  const overrideCode = useMetaStore((state) => state.overrideCode);
+  const [terminalOpen, setTerminalOpen] = useState(false);
+  useEffect(() => { setTerminalOpen(false); }, [season.sessionId, season.day, season.phase]);
+  const [selectedId, setSelectedId] = useState('lin-mo');
+  const [scope, setScope] = useState<AllianceContract['scope']>('NO_ATTACK');
+  const [rumorId, setRumorId] = useState('su-wan');
+  const [manualLoser, setManualLoser] = useState('');
+  const [pickedOpponent, setPickedOpponent] = useState('');
+  const [showMatrix, setShowMatrix] = useState(false);
+  const workspaceRef = useRef<HTMLElement>(null);
+  useEffect(() => { workspaceRef.current?.scrollTo(0, 0); }, [season.day, season.phase]);
+  const human = season.players.find((player) => player.isHuman)!;
+  const selected = season.players.find((player) => player.id === selectedId) ?? season.players[0];
+  const appearance = getContestantPresentation(selected.id);
+  const otherNpcs = season.players.filter((player) => !player.isHuman && player.isAlive && player.id !== selected.id);
+  const visibleContracts = getVisibleContracts(season.contracts, human.id);
+  const alive = season.players.filter((player) => player.isAlive);
+  const canAct = season.phase === 'PRE_MATCH_SOCIAL' && selected.isAlive && !selected.isHuman && season.actionPoints > 0;
+  const relation = season.relationships[selected.id]?.[human.id];
+  const nominationTargets = season.phase === 'ELIMINATION_PICK' ? getEligibleOpponents(season) : [];
+  const bottom = season.players.find((player) => player.id === season.mainResult?.loserId);
+  const isHumanDuel = season.phase === 'DEATH_MATCH' && season.eliminationPair?.includes(human.id);
+  const isNight = season.phase === 'NIGHT_SHIFT';
+  const terminalAttempt = isNight ? nightAttempts[getNightToken(season)] : undefined;
+  const cards = season.blackBoxCards ?? [];
+  const canRedeem = ['PRE_MATCH_SOCIAL', 'ELIMINATION_PICK', 'NIGHT_SHIFT'].includes(season.phase) && human.isAlive;
+
+  if (season.phase === 'OVERRIDE') return <OverrideFlow />;
+  if (season.phase === 'SEASON_END') return <SeasonEnding />;
+  const MainMatch = getScheduledMainMatch(season.day).View;
+
+  if (isHumanDuel) {
+    return <BlackAndWhiteView
+      key={`${season.sessionId}-${season.duelId}`}
+      players={season.players.filter((player) => season.eliminationPair!.includes(player.id))}
+      contracts={visibleContracts}
+      day={season.day}
+      onBurnPiece={(playerId, reason) => burn(playerId, reason, season.sessionId, season.duelId)}
+      onComplete={(result) => complete(result, season.sessionId, season.duelId)}
+      onRestart={onRestart}
+    />;
+  }
+
+  return <div className={`season-layout ${isNight ? 'night-mode' : ''} ${isNight && human.isDetained ? 'isolation-mode' : ''}`}>
+    <aside className="season-sidebar">
+      <div className="section-label">SUBJECTS / 存活 {alive.length} / 6</div>
+      <div className="roster-grid">{season.players.map((player) => <ContestantCard key={player.id} player={player} selected={selected.id === player.id} onSelect={() => setSelectedId(player.id)} />)}</div>
+      {isNight ? <div className="night-monitor">
+        <span className="night-cam">NIGHT_CAM / {human.isDetained ? '隔离室' : '监控暗房'}</span>
+        <PixelAvatar seed={human.avatarSeed} emotion={human.isDetained ? 'sweat' : 'calm'} name="你" accent="#647a7c" className="night-portrait" />
+        <span className="night-monitor-caption">{human.isDetained ? '室内线路未接入安全警报。墙上似乎有旧字迹。' : '熄灯后，监控仍在记录。'}</span>
+        {canEnterNightTerminal(season) && <button className="night-signal" aria-label={human.isDetained ? '查看隔离室异常信号' : '检查异常监控红灯'} title="REC" onClick={() => {
+          const attempt = beginTerminal(); if (attempt) { setTerminalOpen(true); playSfx('click'); }
+        }}><i /> REC</button>}
+      </div> : <div className="season-observer">
+        <PixelAvatar seed={selected.avatarSeed} emotion={selected.emotion} name={selected.name} accent={appearance.accent} className="social-portrait" />
+        <div><small>#{selected.codename} / {appearance.archetype}</small><h2>{selected.name}</h2><p>{selected.roleTitle}</p><span className={`emotion-badge ${selected.emotion}`}>{emotions[selected.emotion]}</span></div>
+      </div>}
+      <div className="personality-grid">{([['logic', '理性'], ['risk', '风险'], ['loyalty', '忠诚'], ['vengeance', '记仇']] as const).map(([key, label]) => <span key={key}>{label}<b>{selected.personality[key].toFixed(2)}</b></span>)}</div>
+      <section className="season-log" aria-label="赛季公开记录"><div className="section-label">EVENT LOG / 公开记录</div><div role="log" aria-live="polite">{season.log.slice(-8).map((line, index) => <p key={`${season.log.length}-${index}`}>{line}</p>)}</div></section>
+    </aside>
+
+    <section className="season-workspace" ref={workspaceRef}>
+      <div className="season-heading"><div><span className="section-label">SEASON / 三日生存实验</span><h1>{season.phase === 'PRE_MATCH_SOCIAL' ? '赛前密谋' : season.phase === 'MAIN_MATCH' ? season.developerSkipMain ? '主赛调试舱' : '正式主赛' : season.phase === 'ELIMINATION_PICK' ? '指定淘汰赛对手' : season.phase === 'DEATH_MATCH' ? '黑与白 · 淘汰赛' : season.phase === 'NIGHT_SHIFT' ? '夜间战报' : '赛季结束'}</h1></div><span className="ap-counter">AP <b>{season.actionPoints}</b> 可用</span></div>
+      <div className="season-phase-steps" aria-label="每日阶段">{(['PRE_MATCH_SOCIAL', 'MAIN_MATCH', 'ELIMINATION_PICK', 'DEATH_MATCH', 'NIGHT_SHIFT'] as const).map((phase, index) => <span key={phase} className={season.phase === phase ? 'current' : ''}>{['密谋', '主赛', '指定', '决斗', '夜间'][index]}</span>)}</div>
+      {error && <p className="season-error" role="alert">{error}</p>}
+      {cards.length > 0 && <section className="blackbox-card-panel" aria-label="黑箱底牌栏"><h2>黑箱底牌 <small>{cards.filter((card) => !card.isUsed).length} 张可用</small></h2>{cards.map((card) => <div key={card.id}><span><b>资源补给</b><small>备战时兑换 2 枚匹斯，可带入下一场主赛或淘汰赛。</small></span><button className="button burn-button" disabled={card.isUsed || !canRedeem} onClick={() => { redeemCard(card.id); playSfx('chip'); }}>{card.isUsed ? '已兑现' : '兑现 · +2 匹斯'}</button></div>)}</section>}
+
+      {season.phase === 'PRE_MATCH_SOCIAL' && <section className="season-section">
+        <p className="main-upcoming">今日主赛：<b>{getMainGameTitle(season.day)}</b> · {alive.length} 人参赛<br />{season.day === 2 ? '联合投票契约会预先约定分投 A / B；假情报与打探会影响对公开表态的判断。' : '互不攻击契约会约束对盟友声明争夺轮次的竞价；临时筹码每场独立发放。'}</p>
+        <p className="season-copy">每次密谋消耗 1 AP。对方可能拒绝，也可能只答应你想听的话。今日有效契约不会公开给其他参赛者。</p>
+        <div className="social-target"><h2>与 {selected.name} 的私下会面</h2><p>{selected.isHuman ? '请选择左侧一名存活 NPC。' : !selected.isAlive ? '对方已离场，不能继续交涉。' : `对你的信任 ${relation?.trust ?? 0} / 仇恨 ${relation?.grudge ?? 0}`}</p></div>
+        <label className="season-field">契约内容<select value={scope} onChange={(event) => setScope(event.target.value as AllianceContract['scope'])}>{Object.entries(scopes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <div className="social-actions">
+          <button className="social-action" disabled={!canAct || visibleContracts.some((contract) => contract.dayCreated === season.day && !contract.isBroken && contract.scope === scope && contract.members.includes(selected.id))} onClick={() => act({kind: 'ALLIANCE', targetId: selected.id, scope})}><b>发起结盟 <small>1 AP</small></b><span>提出今日的秘密契约。</span></button>
+          <button className="social-action" disabled={!canAct} onClick={() => act({kind: 'PROBE', targetId: selected.id, paid: false})}><b>打探意图 <small>1 AP</small></b><span>获取风格线索，情报可能有误。</span></button>
+          <button className="social-action" disabled={!canAct || human.pieces.length < 1} onClick={() => act({kind: 'PROBE', targetId: selected.id, paid: true})}><b>付费打探 <small>1 AP · ◇1</small></b><span>额外花费匹斯，提高情报准确度。</span></button>
+          <button className="social-action" disabled={!canAct || human.pieces.length < 1} onClick={() => act({kind: 'TRADE', targetId: selected.id, direction: 'GIVE', scope})}><b>赠送匹斯 <small>1 AP · ◇1</small></b><span>以一枚匹斯交换所选契约承诺。</span></button>
+          <button className="social-action" disabled={!canAct || selected.pieces.length < 1} onClick={() => act({kind: 'TRADE', targetId: selected.id, direction: 'REQUEST', scope})}><b>索要匹斯 <small>1 AP</small></b><span>请求对方以一枚匹斯换你的承诺。</span></button>
+        </div>
+        <div className="rumor-action"><label className="season-field">向 {selected.name} 散播谁准备背刺的流言？<select value={otherNpcs.some((player) => player.id === rumorId) ? rumorId : otherNpcs[0]?.id ?? ''} disabled={!otherNpcs.length} onChange={(event) => setRumorId(event.target.value)}>{otherNpcs.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}</select></label><button className="button" disabled={!canAct || !otherNpcs.length} onClick={() => act({kind: 'RUMOR', targetId: selected.id, rumorTargetId: otherNpcs.some((player) => player.id === rumorId) ? rumorId : otherNpcs[0].id})}>散播假情报 · 1 AP</button></div>
+        <div className="immunity-purchase"><div><b>本轮淘汰赛豁免</b><p>花费 2 枚匹斯，本轮不进入淘汰赛。次日失效。</p></div><button className="button burn-button" disabled={human.pieces.length < 2 || human.hasImmunity} onClick={purchaseImmunity}>{human.hasImmunity ? '已获得豁免' : '购买豁免 · ◇2'}</button></div>
+        {debugUnlocked && <details><summary className="season-note">开发者选项</summary><label className="developer-skip"><input type="checkbox" checked={season.developerSkipMain} onChange={(event) => setDeveloperSkipMain(event.target.checked)} />开发者跳过正式主赛，使用 P1-A 排名调试面板（默认关闭）</label>{season.developerSkipMain && <><div className="p2-preview"><p>暗线验收会切换为独立测试夜，发放 4 枚测试匹斯。仍须手动拼图、解题；成功会写入本机档案。</p><button className="button" onClick={() => startNightPreview(true)}>P2 验收 · 隔离测试夜</button><button className="button" onClick={() => startNightPreview(false)}>P2 验收 · 常规测试夜</button></div><div className="p2-preview"><p>P3 验收会替换当前赛季，模拟第 3 天冠军并发放 24 枚测试匹斯。覆写入口会补齐本机四档案与闭合密钥；仍须实际击败镜像 Boss，所得徽章会保存。</p><button className="button" onClick={() => startEndingPreview('NORMAL')}>P3 验收 · 常规结局</button><button className="button" onClick={() => startEndingPreview('OVERRIDE')}>模拟满足真结局条件 · 直达 Day 4</button></div></>}</details>}
+        <button className="button primary stage-button" onClick={enterMain}>{season.developerSkipMain ? '结束密谋，进入主赛调试' : `结束密谋，进入${getMainGameTitle(season.day)}`}</button>
+      </section>}
+
+      {season.phase === 'MAIN_MATCH' && !season.developerSkipMain && <MainMatch
+        key={season.mainMatchId}
+        matchId={season.mainMatchId}
+        players={alive}
+        contracts={visibleContracts}
+        secretContracts={season.contracts}
+        relationships={season.relationships}
+        socialSignals={season.socialSignals}
+        day={season.day}
+        onBurnPiece={(playerId, reason) => burnMain(playerId, reason, season.sessionId, season.mainMatchId)}
+        onComplete={(result) => completeMain(result, season.sessionId, season.mainMatchId)}
+      />}
+
+      {season.phase === 'MAIN_MATCH' && season.developerSkipMain && <section className="season-section debug-panel">
+        <span className="debug-tag">P1-A 调试入口 · 非正式主赛</span><h2>验证流程，先决定排名。</h2><p className="season-copy">仅生成调试排名和结算，不包含竞拍或投票玩法。第一名获 2 匹斯及本轮豁免，第二名获 1 匹斯；倒数第二名进入隔离候选，垫底者必须进入淘汰赛。</p>
+        <label className="season-field">手选本轮垫底者<select aria-label="主赛垫底者" value={alive.some((player) => player.id === manualLoser && !player.hasImmunity) ? manualLoser : ''} onChange={(event) => setManualLoser(event.target.value)}><option value="">快速模拟（随机生成合法排名）</option>{alive.filter((player) => !player.hasImmunity).map((player) => <option key={player.id} value={player.id}>{player.name} #{player.codename}</option>)}</select></label>
+        <p className="season-note">已购买豁免的参赛者不会成为垫底或被指定对手。此面板仅用于本阶段流程验收。</p>
+        <button className="button primary stage-button" onClick={() => simulateMain(alive.some((player) => player.id === manualLoser && !player.hasImmunity) ? manualLoser : undefined)}>结算调试主赛</button>
+      </section>}
+
+      {season.phase === 'ELIMINATION_PICK' && <section className="season-section">
+        <h2>{bottom?.name}必须进入淘汰赛。</h2><p className="season-copy">从存活且无本轮豁免的参赛者中指定一名对手。互不攻击契约会影响 NPC 决策，违约将损害信任并积累仇恨。</p>
+        {season.mainResult?.gameId && <p className="season-note">以下保留主赛原始排名。购买的豁免优先，垫底者有豁免时，淘汰资格按排名向前顺延。</p>}
+        {season.mainResult && <div className="ranking-list">{season.mainResult.rankingIds.map((id, index) => {const player = season.players.find((entry) => entry.id === id)!; return <div key={id}><span>{index + 1}</span><b>{player.name}</b><small>{player.hasImmunity ? '豁免' : id === bottom?.id ? '强制淘汰赛' : player.isDetained ? '隔离候选' : '安全'}</small><span className="gold">◇{player.pieces.length}</span></div>;})}</div>}
+        {bottom?.isHuman ? <><label className="season-field">指定对手<select aria-label="淘汰赛对手" value={nominationTargets.some((player) => player.id === pickedOpponent) ? pickedOpponent : nominationTargets[0]?.id ?? ''} onChange={(event) => setPickedOpponent(event.target.value)}>{nominationTargets.map((player) => <option key={player.id} value={player.id}>{player.name} · ◇{player.pieces.length}</option>)}</select></label><button className="button primary stage-button" disabled={!nominationTargets.length} onClick={() => nominate(nominationTargets.some((player) => player.id === pickedOpponent) ? pickedOpponent : nominationTargets[0]?.id)}>锁定对手，进入黑与白</button></> : <><p className="season-note">{bottom?.name}将依据性格、信任、仇恨与契约作出选择。</p><button className="button primary stage-button" onClick={() => nominate()}>让 {bottom?.name} 指定对手</button></>}
+      </section>}
+
+      {season.phase === 'DEATH_MATCH' && <NpcDuel key={`${season.sessionId}-${season.duelId}`} />}
+
+      {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === 3 ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : '三天结束后剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。决赛签重新开放所有人的淘汰资格。' : human.isDetained ? '你未参加今日淘汰赛，将进入隔离室。次日行动点减为 2。' : '你未受隔离惩罚。下一个密谋期恢复 3 AP。'}</p><button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === 3 ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></section>}
+
+      <section className="relationship-panel"><button className="relationship-toggle" onClick={() => setShowMatrix(!showMatrix)} aria-expanded={showMatrix}>关系与秘密契约 <span>{showMatrix ? '收起' : '查看'}</span></button>{showMatrix && <div><p className="season-note">以下为对你的定向关系；其他人之间的秘密契约及未执行的背叛计划不公开。</p><table><caption>参赛者对你的关系</caption><thead><tr><th scope="col">参赛者</th><th scope="col">信任</th><th scope="col">仇恨</th><th scope="col">与你的今日契约</th></tr></thead><tbody>{season.players.filter((player) => !player.isHuman).map((player) => { const edge = season.relationships[player.id][human.id]; return <tr key={player.id}><th scope="row">{player.name}</th><td>{edge.trust}</td><td>{edge.grudge}</td><td>{visibleContracts.filter((contract) => contract.members.includes(player.id) && contract.dayCreated === season.day).map((contract) => `${scopes[contract.scope]}${contract.isBroken ? '（已违约）' : ''}`).join('、') || '无'}</td></tr>;})}</tbody></table></div>}</section>
+      {terminalAttempt && <NightTerminal key={terminalAttempt.id} open={terminalOpen} code={overrideCode} detained={terminalAttempt.detained}
+        attemptId={terminalAttempt.id} deadlineAt={terminalAttempt.deadlineAt} isClaimed={terminalAttempt.status === 'CLAIMED'}
+        isFailed={terminalAttempt.status === 'FAILED'} onClose={() => setTerminalOpen(false)} onFailure={failTerminal}
+        onSuccess={claimTerminal} developerMode={season.developerSkipMain} />}
+    </section>
+  </div>;
+}

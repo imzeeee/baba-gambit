@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { lockOverrideCard } from '../src/override/engine';
+import { useSeasonStore } from '../src/store/useSeasonStore';
+import { useMetaStore } from '../src/store/useMetaStore';
+
+test('the real season host enables the announced self-check and pays the raised price atomically', () => {
+  useMetaStore.getState().resetAllProgress();
+  useSeasonStore.getState().restart();
+  useSeasonStore.getState().setDeveloperSkipMain(true);
+  useSeasonStore.getState().startEndingPreview('OVERRIDE');
+  const id = useSeasonStore.getState().season.sessionId;
+  useSeasonStore.getState().beginOverride(id);
+  assert.deepEqual(useSeasonStore.getState().overrideBattle!.selfCheck, {triggered: false, surchargeRound: null});
+  useSeasonStore.getState().dispatchOverride({kind: 'PURCHASE', rule: 'DOUBLE'}, id, 0);
+  let battle = useSeasonStore.getState().overrideBattle!;
+  battle = lockOverrideCard(lockOverrideCard(battle, 'human', 8), 'ai', 0);
+  useSeasonStore.setState({overrideBattle: battle});
+  useSeasonStore.getState().dispatchOverride({kind: 'REVEAL'}, id, battle.revision);
+  let current = useSeasonStore.getState();
+  assert.equal(current.overrideBattle!.match.scores.human, 2);
+  assert.ok(current.season.log.some((line) => line.includes('系统自检') && line.includes('第 2 回合')));
+  current.dispatchOverride({kind: 'ADVANCE'}, id, current.overrideBattle!.revision);
+  current = useSeasonStore.getState();
+  const revision = current.overrideBattle!.revision;
+  current.dispatchOverride({kind: 'PURCHASE', rule: 'DOUBLE'}, id, revision);
+  const paid = useSeasonStore.getState();
+  assert.equal(paid.overrideBattle!.pieces.length, 19, '24 minus the first 2 and the announced next-round 3.');
+  assert.equal(paid.overrideBattle!.purchases.at(-1)!.cost, 3);
+  assert.equal(paid.overrideBattle!.profileDelta.piecesBurned, 5);
+  assert.equal(paid.season.players.find((player) => player.isHuman)!.pieces.length, 19);
+  paid.dispatchOverride({kind: 'PURCHASE', rule: 'DOUBLE'}, id, revision);
+  assert.strictEqual(useSeasonStore.getState().overrideBattle, paid.overrideBattle);
+});

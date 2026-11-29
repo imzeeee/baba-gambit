@@ -1,0 +1,62 @@
+import type { DayPhase, GlyphId, Player } from './game';
+import type { MinigameResult } from './minigame';
+import type { MainGameId } from './mainMatch';
+import type { MainSocialSignal, RelationshipMatrix, SecretContract } from './social';
+import type { PlayerProfile } from './meta';
+
+/** A temporary ranking fixture, not an implementation of either main minigame. */
+export interface DebugMainResult {
+  rankingIds: string[];
+  winnerId: string;
+  loserId: string;
+  detainedPlayerId: string;
+  /** Present on a formal plugin result. rankingIds always preserves its original standings. */
+  winnerIds?: string[];
+  gameId?: MainGameId;
+  originalLoserId?: string;
+  immunityWinnerIds?: string[];
+  lowResourceComeback?: boolean;
+}
+
+export interface SeasonState {
+  sessionId: string;
+  day: number;
+  phase: DayPhase;
+  players: Player[];
+  relationships: RelationshipMatrix;
+  contracts: SecretContract[];
+  actionPoints: number;
+  socialSignals: MainSocialSignal[];
+  developerSkipMain: boolean;
+  mainMatchId: string;
+  settledMainMatchIds: string[];
+  mainBurnCounts: Record<string, Record<string, number>>;
+  mainResult: DebugMainResult | null;
+  eliminationPair: [string, string] | null;
+  duelId: number;
+  settledDuelIds: number[];
+  burnedPlayerIds: string[];
+  log: string[];
+  championId: string | null;
+  endReason: 'HUMAN_ELIMINATED' | 'CHAMPION' | null;
+  finalStage: 'NONE' | 'SEMIFINAL' | 'FINAL';
+  finalByeId: string | null;
+  lastDuelResult: MinigameResult | null;
+  /** P3 lives after the three-day champion, never changes earlier daily scheduling. */
+  overrideEligibleAtFinal?: boolean;
+  overrideStage?: 'HIJACK' | 'BATTLE' | 'COMPLETE';
+  ending?: 'NORMAL' | 'TRUE' | 'MIRROR_DEFEAT';
+  runProfile?: Partial<PlayerProfile>;
+  mirrorScores?: { human: number; ai: number };
+  developerOverridePreview?: boolean;
+  /** P2 metadata is optional so all P0/P1 rule snapshots remain valid. */
+  pendingGlyphs?: Exclude<GlyphId, 'NONE'>[];
+  metaProcessedEventIds?: string[];
+  wasDetainedToday?: boolean;
+  blackBoxCards?: {
+    id: string;
+    kind: 'RESOURCE_CACHE';
+    claimedNightId: string;
+    isUsed: boolean;
+  }[];
+}

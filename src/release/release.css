@@ -1,0 +1,52 @@
+.version-trigger { font: inherit; padding: 4px 3px; color: inherit; border: 0; background: transparent; }
+.version-trigger:hover { color: #a4d9c3; }
+.release-version { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.release-version small { font-size: 9px; color: #d2b174; margin-left: 9px; }
+.narrow-screen-note { display: none; }
+.archive-storage-settings { margin-top: 26px; padding-top: 16px; border-top: 1px dashed #43535b; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+.archive-storage-settings p { font-size: 11px; color: #80939b; }
+.archive-storage-settings small { width: 100%; color: #72888f; font-size: 10px; line-height: 1.8; }
+.danger-text { color: #c68d85; }
+.erase-backdrop { z-index: 110; padding: 18px; }
+.erase-save-dialog { width: min(580px, 100%); max-height: 92dvh; overflow: auto; border-color: #785854; }
+.erase-save-dialog>.muted { line-height: 2; }
+.erase-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 0; }
+.erase-actions .button { flex: 1; font-size: 12px; line-height: 1.8; }
+.danger-button { background: #472d30; color: #ecc1b6; border-color: #925d58; }
+.danger-button:hover:not(:disabled) { background: #634038; border-color: #c7846b; }
+.erase-confirmation { display: grid; gap: 12px; font-size: 13px; line-height: 1.8; color: #c4b8b0; margin-top: 22px; }
+.erase-confirmation input { width: 100%; border: 1px solid #7f6661; background: #171d26; padding: 12px; color: #ebd3c3; font: inherit; border-radius: 0; }
+@media (max-width: 480px) and (orientation: portrait) {
+  .narrow-screen-note { display: flex; flex-direction: column; gap: 8px; color: #aebea8; background: #242e2c; border: 1px dashed #627360; padding: 12px; margin-bottom: 12px; font-size: 11px; line-height: 1.8; }
+  .narrow-screen-note b { font-size: 12px; font-weight: 400; color: #cfcc91; letter-spacing: 1px; }
+}
+@media (max-width: 420px) {
+  html body { min-width: 0; }
+  .app-shell { width: 100%; padding-inline: 8px; }
+  .masthead { flex-wrap: wrap; justify-content: space-between; gap: 14px 8px; padding: 18px 6px; }
+  .header-actions { flex-wrap: wrap; gap: 8px 18px; margin-left: 0; max-width: 100%; }
+  .console,.season-workspace,.ov-workspace,.rule-dialog,.meta-modal { min-width: 0; max-width: 100%; }
+  .protocol-bar { flex-wrap: wrap; justify-content: space-between; padding: 9px; gap: 9px 6px; }
+  .phase-track { min-width: 0; flex: 1; justify-content: center; }
+  .season-heading h1 { font-size: 21px; letter-spacing: 1px; }
+  .social-actions { grid-template-columns: 1fr; }
+  .ranking-list>div { grid-template-columns: 18px minmax(0,1fr) 65px 27px; padding: 9px 6px; gap: 4px; }
+  .relationship-panel>div { overflow-x: auto; }
+  .relationship-panel table { min-width: 290px; }
+  .roster-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .season-observer,.main-upcoming,.season-copy,.main-help { overflow-wrap: anywhere; }
+  .season-console .active-phase { max-width: 92px; font-size: 9px; }
+  .npc-pair { gap: 13px; }
+  .npc-pair>div { width: 100px; min-width: 0; }
+  .main-actions { flex-wrap: wrap; }
+  .main-actions .button { min-width: 0; flex: 1 1 80px; }
+  .ov-rule-grid { grid-template-columns: 1fr; }
+  .ov-rule>button { min-height: 70px; }
+  .ov-rule>p { min-height: 0; }
+  .ov-model-rates { grid-template-columns: 1fr; }
+  .ov-model-rates>span { flex-direction: row; }
+  .console-footer { align-items: start; flex-wrap: wrap; gap: 6px; }
+  .console-footer>.release-version { font-size: 8px; }
+  .release-version .version-trigger { font-size: 11px; min-height: 28px; min-width: 36px; }
+  .erase-actions { flex-direction: column; }
+}

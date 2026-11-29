@@ -1,0 +1,435 @@
+import { createSeasonPlayers } from '../data/npcs';
+import { createRelationshipMatrix, breakContract } from '../ai/relationships';
+import { executeSocialAction } from '../ai/socialEngine';
+import { sampleSoftmax } from '../ai/utilityCore';
+import { chooseCard } from '../minigames/blackAndWhite/ai';
+import { getMainGameId, getMainGameTitle } from '../minigames/schedule';
+import {
+  advanceRound, buildAiObservation, createMatch, lockCard, resolveRound, resolveTiebreak,
+} from '../minigames/blackAndWhite/engine';
+import type { Player, PieceItem } from '../types/game';
+import type { MinigameResult } from '../types/minigame';
+import type { MainMatchResult } from '../types/mainMatch';
+import type { SeasonState } from '../types/season';
+import type { SocialAction } from '../types/social';
+import { shuffle, type RandomSource } from '../utils/rng';
+
+function assertPhase(state: SeasonState, phase: SeasonState['phase']): void {
+  if (state.phase !== phase) throw new Error(`当前阶段不能执行此操作（需要 ${phase}）。`);
+}
+
+function alivePlayer(state: SeasonState, id: string): Player {
+  const player = state.players.find((entry) => entry.id === id && entry.isAlive);
+  if (!player) throw new Error('参赛者不存在或已被淘汰。');
+  return player;
+}
+
+export function createSeason(sessionId = 'season'): SeasonState {
+  const players = createSeasonPlayers();
+  return {
+    sessionId, day: 1, phase: 'PRE_MATCH_SOCIAL', players,
+    relationships: createRelationshipMatrix(players), contracts: [], actionPoints: 3,
+    socialSignals: [], developerSkipMain: false, mainMatchId: '', settledMainMatchIds: [], mainBurnCounts: {},
+    mainResult: null, eliminationPair: null, duelId: 0, settledDuelIds: [],
+    burnedPlayerIds: [], log: ['第 1 天。六名参赛者已入场，全员 0 匹斯。'],
+    championId: null, endReason: null, finalStage: 'NONE', finalByeId: null, lastDuelResult: null,
+  };
+}
+
+export function social(state: SeasonState, action: SocialAction, rng: RandomSource = Math.random): SeasonState {
+  assertPhase(state, 'PRE_MATCH_SOCIAL');
+  if (action.actorId && action.actorId !== 'human') throw new Error('玩家只能发起自己的密谋行动。');
+  const outcome = executeSocialAction(state, action, rng);
+  // The private AI decision (especially DECEIVE) never enters the public log/state.
+  return {
+    ...state, players: outcome.players, relationships: outcome.relationships,
+    contracts: outcome.contracts, actionPoints: outcome.actionPoints,
+    socialSignals: outcome.socialSignals ?? state.socialSignals,
+    log: [...state.log, outcome.publicLog],
+  };
+}
+
+/** The old ranking fixture stays available for development, but normal play always mounts a plugin. */
+export function setDeveloperSkipMain(state: SeasonState, enabled: boolean): SeasonState {
+  assertPhase(state, 'PRE_MATCH_SOCIAL');
+  if (typeof enabled !== 'boolean') throw new Error('开发者跳过开关无效。');
+  return { ...state, developerSkipMain: enabled };
+}
+
+export function buyImmunity(state: SeasonState, playerId = 'human'): SeasonState {
+  assertPhase(state, 'PRE_MATCH_SOCIAL');
+  const player = alivePlayer(state, playerId);
+  if (player.hasImmunity) throw new Error('本轮已有豁免权，不能重复购买。');
+  if (player.pieces.length < 2) throw new Error('购买本轮豁免权需要 2 枚匹斯。');
+  const unprotected = state.players.filter((entry) => entry.isAlive && !entry.hasImmunity);
+  if (unprotected.length <= 2) throw new Error('必须保留至少两名无豁免参赛者进行淘汰赛。');
+  return {
+    ...state,
+    players: state.players.map((entry) => entry.id === playerId
+      ? { ...entry, hasImmunity: true, pieces: entry.pieces.slice(2) } : entry),
+    log: [...state.log, `${player.name}支付 2 枚匹斯，获得本轮淘汰赛豁免权。`],
+  };
+}
+
+/** NPCs make one private proposal each, using their own relations and personality. */
+export function enterMainMatch(state: SeasonState, rng: RandomSource = Math.random): SeasonState {
+  assertPhase(state, 'PRE_MATCH_SOCIAL');
+  let next = state;
+  const npcs = state.players.filter((player) => player.isAlive && !player.isHuman);
+  let privateConversations = 0;
+  for (const actor of npcs) {
+    const targets = npcs.filter((target) => target.id !== actor.id && !next.contracts.some((contract) =>
+      contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK'
+      && contract.members.includes(actor.id) && contract.members.includes(target.id)));
+    if (targets.length === 0) continue;
+    const targetId = sampleSoftmax(targets.map((target) => ({
+      action: target.id,
+      utility: 40 + next.relationships[actor.id]![target.id]!.trust * 0.35
+        - next.relationships[actor.id]![target.id]!.grudge * 0.4
+        + target.pieces.length * 2 + actor.personality.loyalty * 15,
+    })), actor.personality.logic, rng);
+    const outcome = executeSocialAction({ ...next, actionPoints: 1 }, {
+      kind: 'ALLIANCE', actorId: actor.id, targetId, scope: 'NO_ATTACK',
+    }, rng);
+    next = { ...next, players: outcome.players, relationships: outcome.relationships, contracts: outcome.contracts };
+    privateConversations++;
+  }
+  return {
+    ...next, phase: 'MAIN_MATCH', actionPoints: 0,
+    mainMatchId: `${state.sessionId}-main-${state.day}`, mainBurnCounts: {},
+    players: next.players.map((player) => ({ ...player, tempChips: player.isAlive && getMainGameId(state.day) === 'blindAuction' ? 30 : 0 })),
+    log: [...next.log, ...(privateConversations ? ['休息室传来私语，其他参赛者结束了各自的秘密交涉。'] : []),
+      state.developerSkipMain ? '密谋期结束。开发者跳过已开启，进入主赛调试面板。' : `密谋期结束。进入正式主赛《${getMainGameTitle(state.day)}》。`],
+  };
+}
+
+function prize(state: SeasonState, playerId: string, index: number): PieceItem {
+  return { id: `${state.sessionId}-day${state.day}-${playerId}-prize${index}`, source: 'MAIN_MATCH', glyphId: 'NONE', isFlipped: false, rotation: 0 };
+}
+
+/** Currency is authorized here; the plugin applies its corresponding local temporary benefit. */
+export function burnMainPiece(state: SeasonState, playerId: string, reason: string, matchId: string): SeasonState {
+  assertPhase(state, 'MAIN_MATCH');
+  if (!matchId || matchId !== state.mainMatchId || state.settledMainMatchIds.includes(matchId)) {
+    throw new Error('这场主赛已失效，不能继续烧匹斯。');
+  }
+  if (state.developerSkipMain) throw new Error('开发者跳过模式不开放主赛特权。');
+  const gameId = getMainGameId(state.day);
+  const limits: Record<string, number> = gameId === 'blindAuction'
+    ? { AUCTION_CHIPS: 2, AUCTION_PEEK: 1 } : { MINORITY_GHOST: 1 };
+  const limit = Object.hasOwn(limits, reason) ? limits[reason] : undefined;
+  if (!limit) throw new Error('本轮主赛不支持此匹斯特权。');
+  const player = alivePlayer(state, playerId);
+  if (player.pieces.length === 0) throw new Error('匹斯不足，无法支付主赛特权。');
+  const used = state.mainBurnCounts[playerId]?.[reason] ?? 0;
+  if (used >= limit) throw new Error('本场主赛的该特权次数已用完。');
+  const descriptions: Record<string, string> = {
+    AUCTION_CHIPS: '兑换 10 枚本场临时筹码', AUCTION_PEEK: '建立本轮出价区间透视', MINORITY_GHOST: '投放一张匿名幽灵票',
+  };
+  return {
+    ...state,
+    players: state.players.map((entry) => entry.id === playerId ? { ...entry, pieces: entry.pieces.slice(1) } : entry),
+    mainBurnCounts: { ...state.mainBurnCounts, [playerId]: { ...state.mainBurnCounts[playerId], [reason]: used + 1 } },
+    // Ghost ownership and its selected side must remain secret even in the season's public log.
+    log: reason === 'MINORITY_GHOST' ? state.log
+      : [...state.log, `${player.name}烧毁 1 枚匹斯，${descriptions[reason]}。`],
+  };
+}
+
+function validateMainResult(state: SeasonState, result: MainMatchResult): void {
+  const gameId = getMainGameId(state.day);
+  const survivorIds = state.players.filter((player) => player.isAlive).map((player) => player.id);
+  if (result.gameId !== gameId || result.matchId !== state.mainMatchId) throw new Error('主赛插件或会话不匹配。');
+  if (!Array.isArray(result.rankingIds) || result.rankingIds.length !== survivorIds.length
+    || new Set(result.rankingIds).size !== survivorIds.length
+    || result.rankingIds.some((id) => !survivorIds.includes(id))) throw new Error('主赛排名必须恰好包含全部存活参赛者。');
+  if (!Array.isArray(result.winnerIds) || result.winnerIds.length < 1 || result.winnerIds.length > (gameId === 'blindAuction' ? 1 : 2)
+    || new Set(result.winnerIds).size !== result.winnerIds.length
+    || result.winnerIds.some((id) => !result.rankingIds.slice(0, result.winnerIds.length).includes(id))) {
+    throw new Error('主赛胜者名单与原始排名不一致。');
+  }
+  if (result.loserId !== result.rankingIds.at(-1)
+    || result.detainedPlayerId !== undefined && result.detainedPlayerId !== result.rankingIds.at(-2)) {
+    throw new Error('垫底与隔离候选必须来自原始排名末位。');
+  }
+  if (!Array.isArray(result.summaryLog) || result.summaryLog.some((line) => typeof line !== 'string')
+    || !result.playerStatsDelta || Object.values(result.playerStatsDelta).some((value) => !Number.isInteger(value) || value < 0)) {
+    throw new Error('主赛记录或玩家统计无效。');
+  }
+  if (!Array.isArray(result.breaches)) throw new Error('主赛违约事件无效。');
+  const recorded = new Map<string, string>();
+  for (const breach of result.breaches) {
+    const contract = state.contracts.find((entry) => entry.id === breach.contractId);
+    if (!contract || contract.isBroken || contract.dayCreated !== state.day || contract.scope !== (gameId === 'blindAuction' ? 'NO_ATTACK' : 'COOP_VOTE')
+      || !contract.members.includes(breach.betrayerId) || contract.members.some((id) => !survivorIds.includes(id))
+      || !Number.isInteger(breach.round) || breach.round < 1 || breach.round > (gameId === 'blindAuction' ? 5 : 100)) {
+      throw new Error('主赛违约事件不属于当前有效契约。');
+    }
+    if (recorded.has(contract.id) && recorded.get(contract.id) !== breach.betrayerId) throw new Error('同一契约存在冲突的违约记录。');
+    recorded.set(contract.id, breach.betrayerId);
+  }
+}
+
+/** Converts the formal plugin's facts into authoritative season rewards, relations and nomination. */
+export function completeMainMatch(state: SeasonState, result: MainMatchResult, matchId: string): SeasonState {
+  if (matchId !== state.mainMatchId || state.settledMainMatchIds.includes(matchId)) return state;
+  assertPhase(state, 'MAIN_MATCH');
+  if (!matchId || state.developerSkipMain) throw new Error('本轮尚未开放正式主赛结算。');
+  validateMainResult(state, result);
+  let next = state;
+  const breached = new Set<string>();
+  for (const event of result.breaches) {
+    if (breached.has(event.contractId)) continue;
+    breached.add(event.contractId);
+    next = breakContract(next, event.contractId, event.betrayerId);
+  }
+
+  const immunityWinnerIds: string[] = [];
+  let unprotectedCount = next.players.filter((player) => player.isAlive && !player.hasImmunity).length;
+  // Purchased immunity is never revoked. Excess shared winner immunity must not strand nomination.
+  for (const id of result.rankingIds.filter((entry) => result.winnerIds.includes(entry))) {
+    if (next.players.find((player) => player.id === id)!.hasImmunity || unprotectedCount > 2) {
+      immunityWinnerIds.push(id);
+      if (!next.players.find((player) => player.id === id)!.hasImmunity) unprotectedCount--;
+    }
+  }
+  const protectedIds = new Set([...next.players.filter((player) => player.hasImmunity).map((player) => player.id), ...immunityWinnerIds]);
+  const unprotectedFromBottom = [...result.rankingIds].reverse().filter((id) => !protectedIds.has(id));
+  if (unprotectedFromBottom.length < 2) throw new Error('主赛结算后没有足够的无豁免参赛者。');
+  const loserId = unprotectedFromBottom.find((id) => !result.winnerIds.includes(id)) ?? unprotectedFromBottom[0]!;
+  const detainedId = [...result.rankingIds].reverse().find((id) => id !== loserId)!;
+  const winnerId = result.rankingIds[0]!;
+  const winners = result.winnerIds.map((id) => next.players.find((player) => player.id === id)!);
+  const actualLoser = next.players.find((player) => player.id === loserId)!;
+  const adjusted = result.winnerIds.some((id) => !immunityWinnerIds.includes(id));
+  const players = next.players.map((player): Player => {
+    const reward = result.gameId === 'blindAuction'
+      ? player.id === winnerId ? 2 : player.id === result.rankingIds[1] ? 1 : 0
+      : result.winnerIds.includes(player.id) ? 2 : 0;
+    return {
+      ...player, hasImmunity: protectedIds.has(player.id), isDetained: player.id === detainedId,
+      tempChips: 0,
+      pieces: [...player.pieces, ...Array.from({ length: reward }, (_, index) => prize(state, player.id, index + 1))],
+      emotion: player.isTilted ? 'tilt' : result.winnerIds.includes(player.id) ? 'smirk' : player.id === loserId ? 'sweat' : player.emotion,
+    };
+  });
+  const breachLog = [...breached].map((id) => {
+    const event = result.breaches.find((entry) => entry.contractId === id)!;
+    const contract = state.contracts.find((entry) => entry.id === id)!;
+    const victimId = contract.members.find((member) => member !== event.betrayerId)!;
+    return `${state.players.find((player) => player.id === event.betrayerId)!.name}在主赛违背了与${state.players.find((player) => player.id === victimId)!.name}的${contract.scope === 'NO_ATTACK' ? '互不攻击' : '联合投票'}契约，信任与仇恨已更新。`;
+  });
+  return {
+    ...next, phase: 'ELIMINATION_PICK', players,
+    settledMainMatchIds: [...state.settledMainMatchIds, matchId],
+    mainResult: {
+      rankingIds: [...result.rankingIds], winnerId, winnerIds: [...result.winnerIds], gameId: result.gameId,
+      loserId, originalLoserId: result.loserId, detainedPlayerId: detainedId, immunityWinnerIds,
+      ...(result.metaFacts?.lowResourceComeback === true ? { lowResourceComeback: true } : {}),
+    },
+    log: [...state.log, ...result.summaryLog, ...breachLog,
+      `正式主赛《${getMainGameTitle(state.day)}》结算：${winners.map((player) => player.name).join('、')}获胜，匹斯奖励已发放；${actualLoser.name}须指定淘汰赛对手。`,
+      ...(adjusted ? ['候选保护规则生效：保留已购买豁免，按原始排名依次发放有限主赛豁免，所有胜者匹斯奖励照常发放。'] : []),
+      ...(loserId !== result.loserId ? [`${state.players.find((player) => player.id === result.loserId)!.name}受豁免保护，淘汰赛垫底顺延至${actualLoser.name}。`] : [])],
+  };
+}
+
+/** Only creates a ranking/reward fixture. Real auction/voting rules belong to P1-B. */
+export function debugMainMatch(
+  state: SeasonState,
+  options: { loserId?: string } = {},
+  rng: RandomSource = Math.random,
+): SeasonState {
+  assertPhase(state, 'MAIN_MATCH');
+  const survivors = state.players.filter((player) => player.isAlive);
+  if (survivors.length < 4) throw new Error('常规主赛至少需要四名存活参赛者。');
+  const unprotected = survivors.filter((player) => !player.hasImmunity);
+  if (unprotected.length < 2) throw new Error('无豁免参赛者不足两人。');
+  if (options.loserId && !unprotected.some((player) => player.id === options.loserId)) {
+    throw new Error('垫底者必须是存活且无豁免的参赛者。');
+  }
+  const loser = options.loserId ? alivePlayer(state, options.loserId) : shuffle(unprotected, rng)[0]!;
+  const others = shuffle(survivors.filter((player) => player.id !== loser.id), rng);
+  // With just two unprotected entrants, crown an already protected entrant so a pair remains.
+  const winner = unprotected.length === 2 ? others.find((player) => player.hasImmunity)! : others[0]!;
+  const ranking = [winner, ...others.filter((player) => player.id !== winner.id), loser];
+  const runnerUp = ranking[1]!;
+  const detained = ranking[ranking.length - 2]!;
+  return {
+    ...state, phase: 'ELIMINATION_PICK',
+    settledMainMatchIds: state.mainMatchId ? [...state.settledMainMatchIds, state.mainMatchId] : state.settledMainMatchIds,
+    players: state.players.map((player) => ({
+      ...player,
+      hasImmunity: player.hasImmunity || player.id === winner.id,
+      isDetained: player.id === detained.id,
+      tempChips: 0,
+      pieces: player.id === winner.id ? [...player.pieces, prize(state, player.id, 1), prize(state, player.id, 2)]
+        : player.id === runnerUp.id ? [...player.pieces, prize(state, player.id, 1)] : player.pieces,
+    })),
+    mainResult: { rankingIds: ranking.map((player) => player.id), winnerId: winner.id, loserId: loser.id, detainedPlayerId: detained.id },
+    log: [...state.log, `[主赛调试] ${winner.name}获 2 匹斯与豁免，${runnerUp.name}获 1 匹斯；${loser.name}垫底，须指定淘汰赛对手。`],
+  };
+}
+
+export function getEligibleOpponents(state: SeasonState): Player[] {
+  if (state.phase !== 'ELIMINATION_PICK' || !state.mainResult) return [];
+  return state.players.filter((player) => player.isAlive && !player.hasImmunity && player.id !== state.mainResult!.loserId);
+}
+
+function nomination(state: SeasonState, rng: RandomSource): string {
+  const loser = alivePlayer(state, state.mainResult!.loserId);
+  const candidates = getEligibleOpponents(state);
+  if (candidates.length === 0) throw new Error('没有合法的淘汰赛对手。');
+  const protects = (targetId: string) => state.contracts.filter((contract) =>
+    contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK'
+    && contract.members.includes(loser.id) && contract.members.includes(targetId));
+  const honestAllies = (targetId: string) => protects(targetId).some((contract) => !contract.plannedBetrayerIds.includes(loser.id));
+  const alternatives = candidates.filter((target) => !honestAllies(target.id));
+  // A contract-minded actor cannot voluntarily attack an honest ally when an alternative exists.
+  const pool = loser.personality.loyalty >= 0.9 && alternatives.length ? alternatives : candidates;
+  return sampleSoftmax(pool.map((target) => {
+    const relationship = state.relationships[loser.id]![target.id]!;
+    const promised = protects(target.id);
+    const plannedBetrayal = promised.some((contract) => contract.plannedBetrayerIds.includes(loser.id));
+    return {
+      action: target.id,
+      utility: 45 + relationship.grudge * loser.personality.vengeance * 0.6 - relationship.trust * 0.3
+        + target.pieces.length * 3 + loser.personality.risk * 12
+        + (plannedBetrayal ? 25 : promised.length ? -65 * loser.personality.loyalty : 0),
+    };
+  }), loser.personality.logic, rng);
+}
+
+export function pickEliminationOpponent(
+  state: SeasonState,
+  targetId?: string,
+  rng: RandomSource = Math.random,
+): SeasonState {
+  assertPhase(state, 'ELIMINATION_PICK');
+  if (!state.mainResult) throw new Error('主赛尚未结算。');
+  const loser = alivePlayer(state, state.mainResult.loserId);
+  if (loser.isHuman && !targetId) throw new Error('请选择一名无豁免对手。');
+  if (!loser.isHuman && targetId) throw new Error('NPC 垫底者将自行决定提名。');
+  const selectedId = targetId ?? nomination(state, rng);
+  if (!getEligibleOpponents(state).some((player) => player.id === selectedId)) throw new Error('不能指定自己、淘汰者或有豁免的参赛者。');
+  let next = state;
+  const broken = state.contracts.filter((contract) => contract.dayCreated === state.day && !contract.isBroken
+    && contract.scope === 'NO_ATTACK' && contract.members.includes(loser.id) && contract.members.includes(selectedId));
+  for (const contract of broken) {
+    const context = breakContract(next, contract.id, loser.id);
+    next = { ...next, players: context.players, relationships: context.relationships, contracts: context.contracts };
+  }
+  const selected = alivePlayer(next, selectedId);
+  return {
+    ...next, phase: 'DEATH_MATCH', eliminationPair: [loser.id, selectedId],
+    duelId: state.duelId + 1, burnedPlayerIds: [], lastDuelResult: null,
+    players: next.players.map((player) => ({ ...player, isDetained: player.isDetained && player.id !== loser.id && player.id !== selectedId })),
+    log: [...next.log, `${loser.name}指定 ${selected.name}进入《黑与白》。`, ...(broken.length ? [`${loser.name}违背了互不攻击契约，信任破裂。`] : [])],
+  };
+}
+
+export function burnSeasonPiece(state: SeasonState, playerId: string, reason: string): SeasonState {
+  assertPhase(state, 'DEATH_MATCH');
+  const player = alivePlayer(state, playerId);
+  if (!state.eliminationPair?.includes(playerId) || state.burnedPlayerIds.includes(playerId)) throw new Error('本局不允许再次烧匹斯。');
+  if (!reason.trim() || player.pieces.length === 0) throw new Error('匹斯不足或用途无效。');
+  return {
+    ...state, burnedPlayerIds: [...state.burnedPlayerIds, playerId],
+    players: state.players.map((entry) => entry.id === playerId ? { ...entry, pieces: entry.pieces.slice(1) } : entry),
+    log: [...state.log, `${player.name}烧毁 1 枚匹斯，启用本局透视。`],
+  };
+}
+
+/** duelId is an explicit stale-callback token, not merely a reward idempotency hint. */
+export function completeSeasonDuel(state: SeasonState, result: MinigameResult, duelId: number): SeasonState {
+  if (duelId !== state.duelId || state.settledDuelIds.includes(duelId)) return state;
+  assertPhase(state, 'DEATH_MATCH');
+  if (!state.eliminationPair || result.winnerIds.length !== 1) throw new Error('淘汰赛结果不合法。');
+  const winnerId = result.winnerIds[0]!;
+  const [first, second] = state.eliminationPair;
+  if (![first, second].includes(winnerId) || ![first, second].includes(result.loserId) || winnerId === result.loserId) {
+    throw new Error('结果必须来自本场两名参赛者。');
+  }
+  const winner = alivePlayer(state, winnerId);
+  const loser = alivePlayer(state, result.loserId);
+  const players = state.players.map((player): Player => {
+    if (player.id === loser.id) return { ...player, isAlive: false, hasImmunity: false, isDetained: false, pieces: [], tempChips: 0, emotion: 'tilt' };
+    if (player.id === winner.id) return { ...player, pieces: [...player.pieces, ...loser.pieces], tempChips: 0, emotion: 'smirk' };
+    return player;
+  });
+  const humanEliminated = players.some((player) => player.isHuman && !player.isAlive);
+  const championship = state.finalStage === 'FINAL' || players.filter((player) => player.isAlive).length === 1;
+  return {
+    ...state, players, phase: humanEliminated || championship ? 'SEASON_END' : 'NIGHT_SHIFT',
+    settledDuelIds: [...state.settledDuelIds, duelId],
+    championId: championship ? winner.id : null,
+    endReason: championship ? 'CHAMPION' : humanEliminated ? 'HUMAN_ELIMINATED' : null,
+    lastDuelResult: result,
+    log: [...state.log, `${loser.name}被淘汰，${winner.name}收缴其全部剩余 ${loser.pieces.length} 枚匹斯。`,
+      ...(championship ? [`${winner.name}赢得本届赛季冠军。`] : humanEliminated ? ['你被淘汰，本次赛季结束。'] : ['夜间休整。存活状态与战报已更新。'])],
+  };
+}
+
+function startFinals(state: SeasonState): SeasonState {
+  const survivors = state.players.filter((player) => player.isAlive);
+  if (survivors.length !== 3 && survivors.length !== 2) throw new Error('决赛签需要两名或三名存活者。');
+  const ranked = [...survivors].sort((a, b) => b.pieces.length - a.pieces.length || a.codename.localeCompare(b.codename));
+  const semifinal = survivors.length === 3;
+  const bye = semifinal ? ranked[0]! : null;
+  const pair = semifinal ? ranked.slice(1) : ranked;
+  return {
+    ...state, phase: 'DEATH_MATCH', finalStage: semifinal ? 'SEMIFINAL' : 'FINAL',
+    finalByeId: bye?.id ?? state.finalByeId, eliminationPair: [pair[0]!.id, pair[1]!.id],
+    duelId: state.duelId + 1, burnedPlayerIds: [], lastDuelResult: null,
+    actionPoints: 0,
+    players: state.players.map((player) => ({ ...player, hasImmunity: false, isDetained: false, tempChips: 0 })),
+    log: [...state.log, semifinal
+      ? `第 3 天决赛签：${bye!.name}凭匹斯数轮空（同分按参赛编号）；${pair[0]!.name}与 ${pair[1]!.name}进行半决赛。`
+      : `最终决赛：${pair[0]!.name}对阵 ${pair[1]!.name}，胜者成为唯一冠军。`],
+  };
+}
+
+export function nextDay(state: SeasonState): SeasonState {
+  assertPhase(state, 'NIGHT_SHIFT');
+  if (state.day >= 3) return startFinals(state);
+  const human = state.players.find((player) => player.isHuman)!;
+  const day = state.day + 1;
+  return {
+    ...state, day, phase: 'PRE_MATCH_SOCIAL', actionPoints: human.isDetained ? 2 : 3,
+    wasDetainedToday: human.isDetained,
+    players: state.players.map((player) => ({ ...player, hasImmunity: false, isDetained: false, tempChips: 0, emotion: 'calm', isTilted: false })),
+    mainResult: null, eliminationPair: null, burnedPlayerIds: [], lastDuelResult: null,
+    mainMatchId: '', mainBurnCounts: {}, socialSignals: [],
+    log: [...state.log, `第 ${day} 天。豁免权重置，${human.isDetained ? '昨日隔离惩罚生效：你本轮有 2 AP。' : '你本轮有 3 AP。'}`],
+  };
+}
+
+/** Both NPC seats use exactly the P0 rule engine and sanitized observations. */
+export function simulateSeasonDuel(state: SeasonState, rng: RandomSource = Math.random): MinigameResult {
+  assertPhase(state, 'DEATH_MATCH');
+  if (!state.eliminationPair) throw new Error('缺少淘汰赛参赛名单。');
+  const actors = { human: alivePlayer(state, state.eliminationPair[0]), ai: alivePlayer(state, state.eliminationPair[1]) };
+  if (actors.human.isHuman || actors.ai.isHuman) throw new Error('人类参赛时须实际游玩《黑与白》。');
+  let duel = createMatch('human');
+  for (let step = 0; step < 10000 && duel.status !== 'FINISHED'; step++) {
+    if (duel.status === 'PLAYING') {
+      const seat = duel.turn!;
+      const decision = chooseCard(buildAiObservation(duel, seat), actors[seat], state.day, rng);
+      duel = lockCard(duel, seat, decision.card);
+    } else if (duel.status === 'AWAITING_REVEAL') duel = resolveRound(duel);
+    else if (duel.status === 'ROUND_RESULT') duel = advanceRound(duel);
+    else duel = resolveTiebreak(duel, rng);
+  }
+  if (!duel.winner) throw new Error('抽牌加赛未能结束，请使用有效的随机数源重试。');
+  const winner = actors[duel.winner];
+  const loser = actors[duel.winner === 'human' ? 'ai' : 'human'];
+  return {
+    winnerIds: [winner.id], loserId: loser.id, pieceRewards: {},
+    playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0, betrayalsCommitted: 0, piecesBurned: 0 },
+    summaryLog: [
+      ...duel.history.map((record) => `R${record.round}：${actors.human.name}·${record.colors.human === 'black' ? '黑' : '白'} / ${actors.ai.name}·${record.colors.ai === 'black' ? '黑' : '白'}，${record.winner ? `${actors[record.winner].name}得分` : '平局'}。`),
+      ...(duel.tiebreakCount ? [`抽牌加赛 ${duel.tiebreakCount} 次。`] : []),
+      `${winner.name}以 ${duel.scores[duel.winner]}:${duel.scores[duel.winner === 'human' ? 'ai' : 'human']} 赢下《黑与白》。`,
+    ],
+  };
+}

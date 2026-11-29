@@ -1,0 +1,85 @@
+import { clamp, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
+import type { RandomSource } from '../../utils/rng';
+import type { MinorityObservation, VoteSide } from './engine';
+
+const opposite = (side: VoteSide): VoteSide => side === 'A' ? 'B' : 'A';
+
+export function chooseMinorityDeclaration(observation: MinorityObservation, rng: RandomSource = Math.random): VoteSide {
+  const coop = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE');
+  if (coop && (observation.actor.personality.loyalty >= 0.75 || coop.plannedBetrayal)) return coop.assignedSide;
+  return sampleSoftmax([
+    { action: 'A' as const, utility: 45 + observation.actor.personality.risk * 15 },
+    { action: 'B' as const, utility: 45 + observation.actor.personality.logic * 15 },
+  ], observation.actor.personality.logic, rng);
+}
+
+/** Uses declarations and the actor's own beliefs; secret ballots/ghost ownership are absent from the type. */
+export function scoreMinorityVotes(observation: MinorityObservation) {
+  const effective = evaluateTilt(observation.actor.personality, {
+    day: observation.day, pieceCount: observation.actor.pieces.length,
+    betrayedThisRound: observation.actor.isTilted,
+  });
+  const { logic, risk, loyalty, vengeance } = effective.personality;
+  const others = observation.participants.filter((player) => player.id !== observation.actor.id);
+  const probabilityA = new Map(others.map((other) => {
+    const relation = observation.relations[other.id] ?? { trust: 0, grudge: 0 };
+    const signals = observation.signals.filter((signal) => signal.subjectId === other.id);
+    const deception = signals.reduce((sum, signal) => sum + (signal.stance === 'DECEPTIVE' ? signal.weight : 0), 0);
+    const caution = signals.reduce((sum, signal) => sum + (signal.stance === 'CAUTIOUS' || signal.stance === 'COOPERATIVE' ? signal.weight : 0), 0);
+    const aggression = signals.reduce((sum, signal) => sum + (signal.stance === 'AGGRESSIVE' ? signal.weight : 0), 0);
+    const truthChance = clamp(0.45 + other.personality.loyalty * 0.35 + relation.trust * 0.002
+      - relation.grudge * 0.0015 - deception * 0.35 + caution * 0.2 - aggression * 0.1, 0.1, 0.95);
+    const declared = observation.declarations[other.id] ?? 'A';
+    let probability = declared === 'A' ? truthChance : 1 - truthChance;
+    // Rational actors account for others anticipating the apparent public majority.
+    const publicA = Object.values(observation.declarations).filter((side) => side === 'A').length;
+    if (logic >= 0.7 && Math.abs(publicA - observation.participants.length / 2) >= 1) {
+      probability = probability * 0.72 + (publicA > observation.participants.length / 2 ? 0.18 : 0.82) * 0.28;
+    }
+    return [other.id, probability] as const;
+  }));
+  const expectedA = [...probabilityA.values()].reduce((sum, value) => sum + value, 0);
+  const allSignals = observation.signals.reduce((sum, signal) => sum + signal.weight, 0);
+  const candidates = (['A', 'B'] as VoteSide[]).map((vote) => {
+    const same = vote === 'A' ? expectedA : others.length - expectedA;
+    let utility = 48 + (others.length - 2 * same) * (6 + logic * 5) + risk * 6;
+    for (const other of others) {
+      const grudge = observation.relations[other.id]?.grudge ?? 0;
+      if (observation.declarations[other.id] === vote) utility += grudge * vengeance * 0.38;
+    }
+    for (const signal of observation.signals) {
+      const declared = observation.declarations[signal.subjectId];
+      if (!declared) continue;
+      const follows = declared === vote;
+      // Beliefs alter both prediction above and the cost of following potentially false claims.
+      utility += signal.weight * (signal.stance === 'DECEPTIVE' ? follows ? -18 : 12
+        : signal.stance === 'AGGRESSIVE' ? follows ? -10 : 8 : follows ? -7 : 5);
+    }
+    for (const contract of observation.contracts) {
+      if (contract.scope === 'COOP_VOTE') {
+        const partnerDeclaration = observation.declarations[contract.partnerId] ?? opposite(contract.assignedSide);
+        const partnerSuspicion = observation.signals.filter((signal) => signal.subjectId === contract.partnerId && signal.stance === 'DECEPTIVE')
+          .reduce((sum, signal) => sum + signal.weight, 0);
+        if (contract.plannedBetrayal) utility += vote === partnerDeclaration ? 60 + risk * 12 + partnerSuspicion * 20 : -35;
+        else utility += vote === contract.assignedSide ? loyalty * 60 - partnerSuspicion * 15 : (1 - loyalty) * 12 + partnerSuspicion * 25 - loyalty * 22;
+      } else if (contract.scope === 'SHARE_INFO' && !contract.plannedBetrayal) {
+        utility += vote === observation.declarations[observation.actor.id] ? loyalty * 18 : -loyalty * 10;
+      }
+    }
+    // Being probed makes a low-loyalty actor more prone to changing a public stance.
+    if (observation.declarations[observation.actor.id] !== vote) utility += allSignals * (1 - loyalty) * 4;
+    return { action: vote, utility };
+  });
+  const faithful = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE'
+    && !contract.plannedBetrayal && loyalty >= 0.9);
+  return { effective, candidates: faithful ? candidates.filter((candidate) => candidate.action === faithful.assignedSide) : candidates };
+}
+
+export function chooseMinorityVote(observation: MinorityObservation, rng: RandomSource = Math.random) {
+  const { effective, candidates } = scoreMinorityVotes(observation);
+  return {
+    vote: sampleSoftmax(candidates, effective.personality.logic, rng),
+    probabilities: softmax(candidates, effective.personality.logic),
+    effective,
+  };
+}

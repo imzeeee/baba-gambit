@@ -1,0 +1,98 @@
+import { bluffCatchBonus, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
+import type { EffectivePersonality, UtilityCandidate, WeightedCandidate } from '../../types/ai';
+import type { Player } from '../../types/game';
+import type { RandomSource } from '../../utils/rng';
+import {
+  ALL_CARDS,
+  cardColor,
+  oppositeSeat,
+  type AiObservation,
+  type CardValue,
+} from './engine';
+
+export type CardStrategy = 'SACRIFICE' | 'PRECISION' | 'DOMINATE' | 'BLUFF';
+
+export interface CardDecision {
+  card: CardValue;
+  strategy: CardStrategy;
+  expectedOpponent: number;
+  effective: EffectivePersonality;
+  probabilities: WeightedCandidate<{ card: CardValue; strategy: CardStrategy }>[];
+}
+
+/** Maximum-entropy estimate: spent colors remove parity mass, never reveal spent values. */
+export function estimateOpponent(observation: AiObservation): number {
+  const peek = observation.peekInfo;
+  if (peek?.kind === 'committed' && peek.round === observation.round) return peek.value;
+  const pool = opponentDistribution(observation);
+  return pool.reduce((total, entry) => total + entry.card * entry.weight, 0);
+}
+
+function opponentDistribution(observation: AiObservation): { card: CardValue; weight: number }[] {
+  const known = observation.peekInfo;
+  if (known?.kind === 'committed' && known.round === observation.round) {
+    return [{ card: known.value, weight: 1 }];
+  }
+  const blackRemaining = Math.max(0, 4 - observation.opponentPlayedColors.black);
+  const whiteRemaining = Math.max(0, 5 - observation.opponentPlayedColors.white);
+  const color = observation.currentOpponentColor;
+  const candidates = ALL_CARDS.filter((card) => (!color || cardColor(card) === color)
+    && (cardColor(card) === 'black' ? blackRemaining > 0 : whiteRemaining > 0)
+    && (known?.kind !== 'maximum' || known.round !== observation.round || card <= known.value));
+  const weighted = candidates.map((card) => ({
+    card,
+    weight: cardColor(card) === 'black' ? blackRemaining / 4 : whiteRemaining / 5,
+  }));
+  const total = weighted.reduce((sum, entry) => sum + entry.weight, 0);
+  if (total === 0) throw new Error('对手公开颜色记录与牌池不一致。');
+  return weighted.map(({ card, weight }) => ({ card, weight: weight / total }));
+}
+
+/** No private opponent fields are accepted by this decision function. */
+export function chooseCard(
+  observation: AiObservation,
+  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'>>,
+  day: number,
+  rng: RandomSource = Math.random,
+): CardDecision {
+  if (observation.ownHand.length === 0) throw new Error('AI 没有可用手牌。');
+  const effective = evaluateTilt(player.personality, { day, pieceCount: player.pieces.length, betrayedThisRound: player.isTilted });
+  const { logic, risk } = effective.personality;
+  const distribution = opponentDistribution(observation);
+  const expectedOpponent = estimateOpponent(observation);
+  const ownScore = observation.scores[observation.ownSeat];
+  const opponentScore = observation.scores[oppositeSeat(observation.ownSeat)];
+  const deficit = opponentScore - ownScore;
+  const leading = observation.leader === observation.ownSeat;
+  const catchBonus = !leading && observation.currentOpponentColor !== null
+    ? bluffCatchBonus(player.memory)
+    : 0;
+  const maxOwn = Math.max(...observation.ownHand);
+  const emergency = ownScore === 4 || opponentScore === 4;
+
+  const candidates: UtilityCandidate<{ card: CardValue; strategy: CardStrategy }>[] = observation.ownHand.map((card) => {
+    const winProbability = distribution.reduce((sum, entry) => sum + (card > entry.card ? entry.weight : 0), 0);
+    const tieProbability = distribution.reduce((sum, entry) => sum + (card === entry.card ? entry.weight : 0), 0);
+    const precision = card > expectedOpponent && card <= expectedOpponent + 2;
+    let strategy: CardStrategy;
+    if (leading && card <= 1) strategy = 'BLUFF';
+    else if (card <= 2) strategy = 'SACRIFICE';
+    else if (precision) strategy = 'PRECISION';
+    else strategy = card >= 7 ? 'DOMINATE' : 'PRECISION';
+
+    // Winning matters, but conserving a high card matters before the final stretch.
+    const conservation = (card / 8) * Math.max(0, 9 - observation.round) * (1 - risk) * 4.2;
+    let utility = 16 + winProbability * (58 + risk * 16) + tieProbability * 12 - conservation;
+    if (strategy === 'SACRIFICE') utility += (1 - risk) * 17 + Math.max(0, -deficit) * 5;
+    if (strategy === 'PRECISION' && precision) utility += 10 + logic * 10;
+    if (strategy === 'DOMINATE') utility += risk * 14 + Math.max(0, deficit) * 7;
+    if (strategy === 'BLUFF') utility += risk * 30 + (1 - logic) * 12;
+    if (card > expectedOpponent) utility += catchBonus;
+    if (emergency) utility += winProbability * 18 - (1 - winProbability - tieProbability) * 12;
+    if (observation.round >= 7 && card === maxOwn && deficit > 0) utility += 8;
+    return { action: { card, strategy }, utility };
+  });
+  const probabilities = softmax(candidates, logic);
+  const action = sampleSoftmax(candidates, logic, rng);
+  return { ...action, expectedOpponent, effective, probabilities };
+}
