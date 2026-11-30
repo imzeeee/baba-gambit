@@ -95,6 +95,7 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
     }
     // Being probed makes a low-loyalty actor more prone to changing a public stance.
     if (observation.declarations[observation.actor.id] !== vote) utility += allSignals * (1 - loyalty) * 4;
+    if(observation.control?.bias?.side===vote)utility+=observation.control.bias.weight;
     return { action: vote, utility };
   });
   const faithful = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE'
@@ -105,7 +106,7 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
 export function chooseMinorityVote(observation: MinorityObservation, rng: RandomSource = Math.random) {
   const { effective, candidates } = scoreMinorityVotes(observation);
   const command=resolveIntelDirective(observation.actor,'minorityGame',observation.matchId??'')?.command;
-  const forced=command?.kind==='VOTE_A'?'A':command?.kind==='VOTE_B'?'B':null;
+  const forced=observation.control?.lockedSide??observation.control?.hedgeSide??(command?.kind==='VOTE_A'?'A':command?.kind==='VOTE_B'?'B':null);
   if(forced)return {vote:forced as VoteSide,probabilities:[{action:forced as VoteSide,utility:100,probability:1}],effective};
   return {
     vote: sampleSoftmax(candidates, effective.personality.logic, rng),

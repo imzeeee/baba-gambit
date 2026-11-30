@@ -36,7 +36,7 @@ export function readPsyche(value:unknown,actor:PsycheActor,relation?:PsycheRelat
     memoryTags:memoryTags.slice(-256),lossStreak:integer(value.lossStreak),winStreak:integer(value.winStreak),observedTellNotes:notes,
     eventIds:Array.isArray(value.eventIds)?[...new Set(value.eventIds.filter((v):v is string=>typeof v==='string').map(v=>v.slice(0,500)))].slice(-1024):[],pressureBy,
     lastProvokedRound:typeof value.lastProvokedRound==='number'&&Number.isInteger(value.lastProvokedRound)&&value.lastProvokedRound>=0?value.lastProvokedRound:null,
-    caughtPlayerLying:value.caughtPlayerLying===true,dialogue:{cursor:integer(dialogue.cursor),recent:Array.isArray(dialogue.recent)?dialogue.recent.filter((v):v is string=>typeof v==='string').map(v=>v.slice(0,500)).slice(-12):[]},
+    caughtPlayerLying:value.caughtPlayerLying===true,dialogue:{cursor:integer(dialogue.cursor),recent:Array.isArray(dialogue.recent)?dialogue.recent.filter((v):v is string=>typeof v==='string').map(v=>v.slice(0,500)).slice(-12):[],...(Array.isArray(dialogue.spoken)?{spoken:[...new Set(dialogue.spoken.filter((v):v is string=>typeof v==='string'&&v.length>0&&v.length<=500))]}:{})},
     ...(Array.isArray(value.intelDirectives)?{intelDirectives:readIntelDirectives(value.intelDirectives)}:{})};
   return relation?syncPsycheFromRelationship(result,relation):result;
 }

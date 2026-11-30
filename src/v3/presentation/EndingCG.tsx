@@ -1,13 +1,21 @@
-import {useEffect,useId,useState,type ReactNode} from 'react';
+import {useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {ENDING_COPY,IMAGE_OVERRIDES,type EndingKind,type IllustrationSlot} from './visualData';
+import {advanceEnding,readComicStory,type ComicStoryState} from './comicState';
+import EndingEpilogue,{type EndingFacts} from './EndingEpilogue';
+import {playSfx} from '../../utils/sfx';
 
-export interface EndingCGProps {kind:EndingKind;reducedMotion?:boolean;children?:ReactNode}
+export interface EndingCGProps {kind:EndingKind;reducedMotion?:boolean;children?:ReactNode;story?:ComicStoryState;onStoryChange?:(story:ComicStoryState)=>void;facts?:EndingFacts;skipStory?:boolean}
 /** Three lightweight transform layers; complete without a single external bitmap. */
-export default function EndingCG({kind,reducedMotion=false,children}:EndingCGProps){
+export default function EndingCG({kind,reducedMotion=false,children,story,onStoryChange,facts,skipStory=false}:EndingCGProps){
+  const [comic,setComic]=useState(()=>readComicStory(story));
+  useEffect(()=>setComic(readComicStory(story)),[story]);
+  const read=skipStory||(comic.endings[kind]??0)>=3;
+  const dialog=useRef<HTMLElement>(null);
+  useEffect(()=>{if(read)return;const previous=document.activeElement instanceof HTMLElement?document.activeElement:null;dialog.current?.focus();const trap=(event:KeyboardEvent)=>{if(event.key!=='Tab')return;const nodes=dialog.current?.querySelectorAll<HTMLButtonElement>('.manual-ending-book button:not(:disabled)');if(!nodes?.length)return;const first=nodes[0]!,last=nodes[nodes.length-1]!;if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}};document.addEventListener('keydown',trap);return()=>{document.removeEventListener('keydown',trap);if(previous?.isConnected)previous.focus();};},[read]);
   const copy=ENDING_COPY[kind],slot:IllustrationSlot=kind==='TRUE'?'ending_true':kind==='MIRROR_DEFEAT'?'ending_mirror_defeat':'ending_normal';
   const source=IMAGE_OVERRIDES[slot],[failed,setFailed]=useState(false),pattern=useId().replaceAll(':',''),isTrue=kind==='TRUE',isRejected=kind==='MIRROR_DEFEAT';
   useEffect(()=>setFailed(false),[source]);
-  return <section className={`presentation-ending presentation-ending-${kind.toLowerCase()}${reducedMotion?' presentation-reduced':''}`} aria-label={`${copy.title}结局场景`} data-ending-cg={kind} data-reduced-motion={reducedMotion}>
+  return <section className={`presentation-ending presentation-ending-${kind.toLowerCase()}${reducedMotion?' presentation-reduced':''}`} ref={dialog} tabIndex={read?undefined:-1} role={read?undefined:'dialog'} aria-modal={read?undefined:true} data-ending-reading={!read} aria-label={`${copy.title}结局场景`} data-ending-cg={kind} data-reduced-motion={reducedMotion} onClick={event=>{if(read||event.target instanceof Element&&event.target.closest('button,input,select,a'))return;const next=advanceEnding(comic,kind);setComic(next);onStoryChange?.(next);playSfx('card');}} >
     <div className="presentation-ending-art" role="img" aria-label={isTrue?'破碎监控、断开的电缆与敞开的白色出口':isRejected?'红色终端封锁出口，镜像仍在观测':'债务清算单、参赛者剪影与仍在亮着的监控'}>
       <div className="presentation-ending-layer presentation-ending-background" data-layer="background">
         {source&&!failed?<img src={source} alt="" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 960 600" preserveAspectRatio="xMidYMid slice" aria-hidden="true" shapeRendering="crispEdges"><defs><pattern id={pattern} width="8" height="8" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill={isTrue?'#9cc8ab':'#6f8176'}/></pattern></defs><rect width="960" height="600" fill={isTrue?'#12251c':'#101815'}/><rect width="960" height="600" fill={`url(#${pattern})`} opacity=".2"/>
@@ -32,6 +40,7 @@ export default function EndingCG({kind,reducedMotion=false,children}:EndingCGPro
     </div>
     <div className="presentation-ending-vignette" aria-hidden="true"/>
     <div className="presentation-ending-copy"><span>{copy.label}</span><h2>{copy.title}</h2><blockquote>“{copy.monologue}”</blockquote><p>{copy.detail}</p></div>
-    {children&&<div className="presentation-ending-content">{children}</div>}
+    <EndingEpilogue kind={kind} story={comic} onStoryChange={next=>{setComic(next);onStoryChange?.(next);}} facts={facts} skipStory={skipStory}/>
+    {children&&<div className="presentation-ending-content" hidden={!read}>{children}</div>}
   </section>;
 }

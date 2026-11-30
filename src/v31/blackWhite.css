@@ -1,0 +1,47 @@
+/* The original board had five fixed rows. Its added dashboard and ledger must
+   not create implicit rows that push cards and decisions out of the frame. */
+.bw-focus-game{min-width:0}
+.bw-focus-layout .hand-card{min-width:0;position:relative}
+.bw-focus-layout .hand-card b{line-height:1.15}
+.bw-focus-layout .action-buttons .button{white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+@media(min-width:1000px){
+  .battle-stage .bw-focus-layout{display:block;height:100%;min-height:0}
+  .battle-stage .bw-focus-game{display:grid;height:100%;min-height:0;grid-template-rows:auto minmax(170px,1fr) auto auto;gap:8px;padding:8px 12px}
+  .battle-stage .bw-focus-game>.v3-death-panel{margin:0;padding:8px;gap:5px}
+  .battle-stage .bw-focus-game>.v3-death-panel>header{padding:0;margin:0}
+  .battle-stage .bw-focus-game .v3-bw-energy{margin:0;gap:5px}
+  .battle-stage .bw-focus-game .v3-public-caption{display:none}
+  .battle-stage .bw-focus-game .v3-bw-history:empty{display:none}
+  .battle-stage .bw-focus-game .card-table{min-height:0;padding:4px 0;display:flex;flex-direction:column;justify-content:center}
+  .battle-stage .bw-focus-game .table-cards{gap:26px;padding:6px 0}
+  .battle-stage .bw-focus-game .table-card{width:75px;height:100px}
+  .battle-stage .bw-focus-game .card-number{font-size:34px;line-height:1.15}
+  .battle-stage .bw-focus-game .seat-label{font-size:12px;line-height:1.5;margin:0 0 5px}
+  .battle-stage .bw-focus-game .table-caption{position:static;text-align:center;font-size:10px;line-height:1.5}
+  .battle-stage .bw-focus-game .round-message{min-height:0;padding-top:4px}
+  .battle-stage .bw-focus-game .round-message h2{font-size:17px;line-height:1.5}
+  .battle-stage .bw-focus-game .round-message p{font-size:12px;line-height:1.5;margin-top:2px}
+  .battle-stage .bw-focus-game .hand-section{padding:3px 0 0;margin:0}
+  .battle-stage .bw-focus-game .hand-header{font-size:12px;line-height:1.5;margin-bottom:5px}
+  .battle-stage .bw-focus-game .hand-cards{width:100%;max-width:690px;gap:7px}
+  .battle-stage .bw-focus-game .hand-card{height:65px;aspect-ratio:auto;transform:none}
+  .battle-stage .bw-focus-game .hand-card b{font-size:26px}
+  .battle-stage .bw-focus-game .mini-card-color{top:4px;left:5px;font-size:10px;line-height:1.2}
+  .battle-stage .bw-focus-game .card-under-label{bottom:4px;font-size:10px;line-height:1.2}
+  .battle-stage .bw-focus-game .hand-key{font-size:10px;line-height:1.5;margin-top:4px}
+  .battle-stage .bw-focus-game .action-area{margin:0}
+  .battle-stage .bw-focus-game .action-buttons{gap:10px}
+  .battle-stage .bw-focus-game .action-buttons .button{min-height:36px;font-size:12px;padding:6px 10px}
+  .battle-stage .bw-focus-game .action-hint{font-size:11px;line-height:1.5;min-height:0;padding-top:4px}
+}
+@media(max-width:999px){
+  .bw-focus-layout{display:block;height:auto}
+  .bw-focus-game{display:flex;flex-direction:column;gap:12px;height:auto;padding:12px;grid-template-rows:none}
+  .bw-focus-game .hand-cards{gap:4px}
+  .bw-focus-game .hand-card{height:74px;aspect-ratio:auto}
+  .bw-focus-game .hand-card b{font-size:22px}
+  .bw-focus-game .mini-card-color,.bw-focus-game .card-under-label{font-size:9px;line-height:1.2}
+  .bw-focus-game .table-cards{gap:20px}
+  .bw-focus-game .table-card{width:78px;height:110px}
+  .bw-focus-game .scoreboard{gap:14px}
+}

@@ -11,6 +11,7 @@ import {BlackWhiteDashboard} from '../../v3/DeathPanels';
 import {buildBlackWhiteDashboard,buildBlackWhiteLedgerFrame} from '../../v3/deathAdapters';
 import BehaviorLedger from '../../v3/BehaviorLedger';
 import {useRevealGate} from '../../v3/presentation/revealGate';
+import {MatchRegion} from '../../v31/BattleDock';
 import {
   advanceRound, buildAiObservation, canPeek, createMatch, getPublicView, lockCard,
   peekOpponent, resolveRound, resolveTiebreak,
@@ -308,8 +309,8 @@ export default function BlackAndWhiteView({
       : '你当前没有匹斯。此局无法使用透视。';
 
   return (
-    <div className="duel-layout">
-      <aside className="observer-panel">
+    <div className="duel-layout bw-focus-layout">
+      <MatchRegion target="records"><aside className="observer-panel">
         <div className="monitor-label">
           <span>CAM_{opponent.codename} / 对手观察</span><span className="rec"><i /> REC</span>
         </div>
@@ -361,10 +362,10 @@ export default function BlackAndWhiteView({
             {match.tiebreakCount > 0 && <p><span>EXT</span> 已进行 {match.tiebreakCount} 次抽牌加赛</p>}
           </div>
         </section></details>
-      </aside>
+      </aside></MatchRegion>
 
-      <section className="game-panel" aria-label="黑与白对局">
-        <div className="game-heading">
+      <section className="game-panel bw-focus-game" aria-label="黑与白对局">
+        <MatchRegion target="records"><div className="game-heading">
           <div>
             <div className="section-label">ELIMINATION GAME / 01</div>
             <h1>黑<span className="title-amp">与</span>白<span className="game-title-en">BLACK & WHITE</span></h1>
@@ -375,9 +376,9 @@ export default function BlackAndWhiteView({
               <i key={index} className={index < match.history.length ? 'played' : index === match.round - 1 && !finished ? 'current' : ''} />
             ))}</div>
           </div>
-        </div>
+        </div></MatchRegion>
         <BlackWhiteDashboard data={buildBlackWhiteDashboard(match)}/><BehaviorLedger frame={buildBlackWhiteLedgerFrame(match,players,matchId)}/>
-        <div className="scoreboard">
+        <MatchRegion target="records"><div className="scoreboard">
           <div className="score-side human-score">
             <span className="score-name">你 <small>#{human.codename}</small></span><b>{match.scores.human}</b>
             <div className="score-dots">{Array.from({ length: 5 }, (_, index) => <i key={index} className={index < match.scores.human ? 'filled' : ''} />)}</div>
@@ -387,7 +388,7 @@ export default function BlackAndWhiteView({
             <span className="score-name">{opponent.name} <small>#{opponent.codename}</small></span><b>{match.scores.ai}</b>
             <div className="score-dots">{Array.from({ length: 5 }, (_, index) => <i key={index} className={index < match.scores.ai ? 'filled' : ''} />)}</div>
           </div>
-        </div>
+        </div></MatchRegion>
 
         <div className={`card-table ${revealing || drawing ? 'is-revealing' : ''} ${match.status === 'ROUND_RESULT' || finished ? 'is-result' : ''}`}>
           <span className="table-caption">SEALED INFORMATION / 密封信息</span>
@@ -431,7 +432,7 @@ export default function BlackAndWhiteView({
           <div className="hand-key"><span><i className="black-key" /> 奇数 · 黑牌</span><span><i className="white-key" /> 偶数 · 白牌</span><span>用过即弃 · 点数保密</span></div>
         </div>
 
-        <div className="action-area">
+        <div className="action-area" data-core-actions="blackAndWhite">
           <div className="action-buttons">
             <button className="button burn-button" disabled={!canBurn || drawing} onClick={burnPiece}>
               <span aria-hidden="true">◇</span> {match.peekUsed.human ? '本局透视已使用' : '烧匹斯 · 透视'}<small>−1</small>

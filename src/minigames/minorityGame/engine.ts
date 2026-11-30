@@ -1,3 +1,5 @@
+import {createMinorityControl,minorityControl,ownMinorityControl,settleMinorityControl,type MinorityControl} from './control';
+import type {MatchModifier} from '../../v2/types';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {latestLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import { adjustRelationship, breakContract } from '../../ai/relationships';
@@ -17,6 +19,7 @@ export type VoteSide = 'A' | 'B';
 export type MinorityPhase = 'DECLARE' | 'VOTE' | 'REVEAL' | 'ROUND_RESULT' | 'FINISHED';
 
 export interface MinorityInput {
+  modifier?:MatchModifier;
   players: Player[];
   day: number;
   relationships: RelationshipMatrix;
@@ -39,6 +42,7 @@ export interface MinorityRoundRecord {
 }
 
 export interface MinorityState extends MinorityInput, WithLoopholes {
+  control?:MinorityControl;
   phase: MinorityPhase;
   round: number;
   activeIds: string[];
@@ -57,6 +61,7 @@ export interface MinorityState extends MinorityInput, WithLoopholes {
 }
 
 export interface MinorityObservation {
+  control?:ReturnType<typeof ownMinorityControl>;
   matchId?: string;
   m2Enabled?: boolean;
   difficulty?: DifficultyLevel;
@@ -88,7 +93,7 @@ export function createMinorityGame(input: MinorityInput): MinorityState {
     ...input, players, relationships: structuredClone(input.relationships), contracts: structuredClone(input.contracts),
     socialSignals: structuredClone(input.socialSignals), phase: 'DECLARE', round: 1,
     activeIds: players.map((player) => player.id), scores: Object.fromEntries(players.map((player) => [player.id, 0])),
-    declarations: {}, votes: {}, ghosts: {}, ghostUsed: [], tieStreak: 0,
+    declarations: {}, votes: {}, ghosts: {}, ghostUsed: [], tieStreak: 0, control:createMinorityControl(),
     history: [], eliminatedGroups: [], breaches: [], log: ['公开表态后匿名投票。只有严格少数且存在真实成员的一方晋级。'],
     ...(input.m2Enabled ? {keptPacts: []} : {}),
   };
@@ -120,7 +125,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
     scoreGap: state.scores[playerId] - Math.max(...Object.values(state.scores)),
   });
   return {
-    actor: adjusted, matchId:state.matchId, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    actor: adjusted, control:ownMinorityControl(state,playerId), matchId:state.matchId, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     participants: state.players.filter((player) => state.activeIds.includes(player.id)).map((player) => ({
       id: player.id, codename: player.codename, personality: { ...player.personality }, pieceCount: player.pieces.length,
@@ -168,6 +173,7 @@ export function lockMinorityVote(state: MinorityState, playerId: string, side: V
   const hedge=latestLoophole(state,'minorityGame',state.round);
   if(hedge?.side&&playerId===hedge.humanId)side=hedge.side;
   if(hedge?.side&&playerId===hedge.targetId)side=hedge.side==='A'?'B':'A';
+  const bought=minorityControl(state).locks[playerId];if(bought)side=bought;
   const votes = { ...state.votes, [playerId]: side };
   return { ...state, votes, phase: state.activeIds.every((id) => votes[id]) ? 'REVEAL' : 'VOTE' };
 }
@@ -228,7 +234,7 @@ function settleBreaches(state: MinorityState): MinorityState {
 
 export function resolveMinorityRound(state: MinorityState): MinorityState {
   if (state.phase !== 'REVEAL' || !state.activeIds.every((id) => validSide(state.votes[id]))) throw new Error('必须等待全部匿名投票锁定。');
-  let next = settleBreaches(state);
+  let next = settleMinorityControl(settleBreaches(state));
   const counts: Record<VoteSide, number> = { A: 0, B: 0 };
   const members: Record<VoteSide, string[]> = { A: [], B: [] };
   for (const id of state.activeIds) { counts[state.votes[id]]++; members[state.votes[id]].push(id); }
@@ -271,7 +277,7 @@ export function resolveMinorityRound(state: MinorityState): MinorityState {
 
 export function advanceMinorityRound(state: MinorityState): MinorityState {
   if (state.phase !== 'ROUND_RESULT') throw new Error('当前无法开始下一轮。');
-  return { ...state, phase: 'DECLARE', round: state.round + 1, declarations: {}, votes: {}, ghosts: {} };
+  return { ...state, phase: 'DECLARE', round: state.round + 1, declarations: {}, votes: {}, ghosts: {},control:{...createMinorityControl(state.round+1),hedges:minorityControl(state).hedges,events:minorityControl(state).events} };
 }
 
 /** Anonymous public projection deliberately excludes ballot ownership, hidden intentions and ghost owners. */

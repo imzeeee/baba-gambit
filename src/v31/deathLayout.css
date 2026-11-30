@@ -1,0 +1,50 @@
+/* Identity portraits live in the rail. Public histories remain in the records
+   drawer; the table keeps the cards/board and every current decision together. */
+@media(min-width:1000px){
+  .battle-stage>.m5-shogi{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;align-content:start;gap:10px}
+  .battle-stage>.m5-shogi>h2{grid-column:1/-1;grid-row:1;margin:0;font-size:15px;line-height:1.4}
+  .battle-stage>.m5-shogi>.shogi-board{grid-column:1;grid-row:2;width:min(100%,375px);max-height:none;margin:0 auto;align-self:center}
+  .battle-stage>.m5-shogi>.m3-duel-faces{grid-column:2;grid-row:2;grid-template-columns:minmax(0,1fr);gap:12px;margin:0;align-self:center}
+  .battle-stage .m5-shogi .m3-duel-faces article{padding:10px}
+  .battle-stage .m5-shogi .m3-duel-faces .pixel-avatar{width:42px;height:48px}
+  .battle-stage .m5-shogi .m3-duel-faces h2{margin:6px 0;font-size:13px}
+  .battle-stage .m5-shogi .shogi-captives{margin-top:6px;gap:4px}
+  .battle-stage .m5-shogi .shogi-captives .button{padding:6px;min-height:32px}
+  .battle-stage>.m5-shogi>.main-actions{grid-column:1/-1;grid-row:3;margin:0}
+  .battle-stage>.m5-shogi>.main-notice{grid-column:1/-1}
+  .battle-frame[data-game=indianPoker] .v3-death-panel{min-height:370px;flex:1 0 370px}
+  .battle-frame[data-game=indianPoker] .v3-poker-card{width:118px;min-height:136px;height:136px}
+  .battle-frame[data-game=indianPoker] .v3-poker-card>small{font-size:8px;line-height:1.4;letter-spacing:0;margin:4px}
+  .battle-frame[data-game=indianPoker] .v3-poker-card>span{font-size:9px;line-height:1.4;margin:4px}
+  .battle-frame[data-game=indianPoker] .v3-poker-card>b{font-size:44px}
+  .battle-frame[data-game=indianPoker] .v3-chip-pot{padding:8px 10px}
+  .battle-frame[data-game=indianPoker] .main-decision .season-field{display:inline-flex;align-items:center;gap:8px;margin:3px 9px 3px 0}
+  .battle-frame[data-game=indianPoker] .main-decision input{width:100px}
+  .battle-frame[data-game=limitedRps] .v3-death-panel{min-height:305px;flex:1 0 305px}
+  .battle-frame[data-game=limitedRps] .v3-rps-pool{margin:6px 0;gap:6px}
+  .battle-frame[data-game=limitedRps] .v3-rps-pool>div{padding:5px 2px;gap:4px}
+  .battle-frame[data-game=limitedRps] .m3-pot{padding:6px;font-size:11px}
+  .battle-frame[data-game=limitedRps] .m3-pot b{font-size:17px}
+  .battle-frame[data-game=limitedRps] .main-actions input{width:75px}
+  .battle-frame[data-game=dualCipher] .main-plugin>h2{font-size:15px;line-height:1.4;margin:0}
+  .battle-frame[data-game=dualCipher] .mastermind-row{margin:3px 0;gap:10px;flex:0 0 auto}
+  .battle-frame[data-game=dualCipher] .mastermind-row label{gap:3px}
+  .battle-frame[data-game=dualCipher] .mastermind-row select{font-size:19px;line-height:1.3;padding:4px 8px;height:36px}
+  .battle-frame[data-game=dualCipher] .main-plugin>.main-actions{flex:0 0 auto;margin:0}
+  .battle-frame[data-game=dualCipher] .v3-death-panel{min-height:362px;flex:1 0 362px}
+  .battle-frame[data-game=dualCipher] .v3-cipher-boards h3{margin:0 0 5px}
+  .battle-frame[data-game=dualCipher] .v3-candidate-notes h3{margin:0 0 5px}
+  .battle-frame[data-game=dualCipher] .v3-candidate-notes button{min-height:30px;padding:3px 8px;font-size:12px}
+  .battle-stage>.m5-flip{display:grid;grid-template-columns:minmax(250px,.9fr) minmax(0,1.25fr);grid-template-rows:auto auto auto minmax(0,1fr);gap:10px;align-content:start}
+  .battle-stage>.m5-flip>h2{grid-column:1/-1;grid-row:1;font-size:15px;line-height:1.4;margin:0}
+  .battle-stage>.m5-flip>.v3-death-panel{grid-column:2;grid-row:2;margin:0;min-height:0;align-self:start}
+  .battle-stage>.m5-flip>.m5-flip-board{grid-column:1;grid-row:2/5;width:100%;max-width:410px;align-self:start;margin:0 auto;gap:7px}
+  .battle-stage>.m5-flip>.main-decision{grid-column:2;align-self:start;padding:9px;margin:0;min-width:0}
+  .battle-stage>.m5-flip>.main-decision:has(.m5-flip-hand){grid-row:3}
+  .battle-stage>.m5-flip>.main-decision:not(:has(.m5-flip-hand)){grid-row:4}
+  .battle-stage>.m5-flip>.main-notice{grid-column:1/-1}
+  .battle-stage .m5-flip-hand{gap:6px;margin:9px 0 0}
+  .battle-stage .m5-flip-hand-card{padding:5px;max-width:none}
+  .battle-stage .m5-flip-hand .m5-flip-card{width:76px;height:82px}
+  .battle-stage .m5-flip-hand .m5-flip-card>b{font-size:20px}
+}

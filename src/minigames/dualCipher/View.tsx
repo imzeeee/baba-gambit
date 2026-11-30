@@ -1,3 +1,4 @@
+import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
 import {useState,useEffect,useRef} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -26,8 +27,8 @@ export default function DualCipherView(props:MinigamePluginProps){
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getCipherResult(s));}},[s,props.onComplete]);
   const reveal=()=>{if(!canRevealCipher(current.current,human.id))return;const stream=createTrackedRng(props.rngSeed??1,rng.getStep());try{const next=revealCipherSymbol(current.current,human.id,stream.next);if(!props.onBurnPiece(human.id,`DC_SYMBOL:${s.round}`)){setNotice('未支付成功，未揭示符号。');return;}rng.next();update(next);playSfx('chip');}catch(e){setNotice(String(e));}};
   const duplicate=s.attempts[human.id]!.some(a=>a.guess.join('')===input.join(''));
-  return <section className="main-plugin m3-death"><div className="main-header"><div><span className="section-label">DEATH MATCH / DUAL CIPHER</span><h1>双向密码战</h1></div><span>公平推理轮 {s.round} / 8</span></div><p className="main-help">从六种符号中设四个不重复的密码。双方同一轮各猜一次，Bull 为位置与符号全对，Cow 为仅符号对。先手破解仍给后手本轮追平机会；同轮皆解或八轮未分胜负，比较每步反馈累计排除的候选数量；完全相同才公开无放回抽牌加赛，不偏向座位。</p>
-    <div className="m3-cipher-opponent"><PixelAvatar seed={npc.avatarSeed} name={npc.name} emotion="calm" accent={getContestantPresentation(npc.id).accent}/><div><b>{npc.name}的密码</b><p>■ ■ ■ ■</p><small>AI 只使用自己的猜测反馈与合法符号提示，不读取你的密码。</small></div></div>
+  return <section className="main-plugin m3-death"><MatchRegion target="records"><div className="main-header"><div><span className="section-label">DEATH MATCH / DUAL CIPHER</span><h1>双向密码战</h1></div><span>公平推理轮 {s.round} / 8</span></div></MatchRegion><MatchRegion target="records"><p className="main-help">从六种符号中设四个不重复的密码。双方同一轮各猜一次，Bull 为位置与符号全对，Cow 为仅符号对。先手破解仍给后手本轮追平机会；同轮皆解或八轮未分胜负，比较每步反馈累计排除的候选数量；完全相同才公开无放回抽牌加赛，不偏向座位。</p></MatchRegion>
+    <MatchRegion target="records"><div className="m3-cipher-opponent"><PixelAvatar seed={npc.avatarSeed} name={npc.name} emotion="calm" accent={getContestantPresentation(npc.id).accent}/><div><b>{npc.name}的密码</b><p>■ ■ ■ ■</p><small>他的草稿上只有历次反馈。你的密码仍压在封条之下。</small></div></div></MatchRegion>
     {s.modifier&&<p className="main-notice">本场词条：{s.modifier.name}</p>}
     {s.status==='SETUP'&&<h2>设定你的四位密码</h2>}{s.status==='PLAYING'&&<h2>{humanTurn?'猜测对方密码':'对手正在筛选候选集…'}</h2>}
     {(s.status==='SETUP'||s.status==='PLAYING')&&<><div className="mastermind-row">{input.map((n,index)=><label key={index}>第{index+1}位<select aria-label={`对战密码第${index+1}位`} value={n} disabled={s.status==='PLAYING'&&!humanTurn} onChange={e=>setInput(old=>old.map((v,i)=>i===index?Number(e.target.value):v))}>{CIPHER_SYMBOLS.map((symbol,j)=><option value={j} key={symbol}>{symbol}</option>)}</select></label>)}</div>
@@ -38,6 +39,6 @@ export default function DualCipherView(props:MinigamePluginProps){
     {s.solvedAt[s.players[0]!.id]!==null&&s.status==='PLAYING'&&<p className="main-notice">先手已破解，后手保留本轮同等追平机会。</p>}
     {s.status==='TIEBREAK'&&<button className="button primary" onClick={()=>act(st=>resolveCipherTiebreak(st,rng.next))}>同轮平局，进行有效线索裁决</button>}
     <CipherDashboard data={buildCipherDashboard(s)} notes={notes} onNote={note}/><BehaviorLedger frame={buildCipherLedgerFrame(s)}/>
-    {props.difficulty==='rookie'&&s.status==='PLAYING'&&<p className="main-help">基于你已获得的信息，尚有 {cipherCandidates(buildCipherObservation(s,human.id)).length} 个合法候选。</p>}{notice&&<p role="status" className="main-notice">{notice}</p>}
+    {props.difficulty==='rookie'&&s.status==='PLAYING'&&<MatchRegion target="records"><p className="main-help">基于你已获得的信息，尚有 {cipherCandidates(buildCipherObservation(s,human.id)).length} 个合法候选。</p></MatchRegion>}{notice&&<p role="status" className="main-notice">{notice}</p>}
   </section>;
 }

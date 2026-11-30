@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import SeasonView from './components/social/SeasonView';
 import { useSeasonStore } from './store/useSeasonStore';
 import { useGameStore } from './store/useGameStore';
@@ -39,6 +39,15 @@ import {cancelAllReveals} from './v3/presentation/reveal';
 import './v3/presentation/presentation.css';
 import './v3/presentation/reveal.css';
 import './v3/presentation/audioSettings.css';
+import {getActiveBattle,subscribeActiveBattle} from './v31/focusState';
+import {quickLookPreferences} from './v31/quicklook';
+import './v31/quicklook.css';
+import './v31/focus.css';
+import './v31/mainLayout.css';
+import './v31/deathLayout.css';
+import './v31/blackWhite.css';
+import './v31/speech.css';
+import './minigames/minorityGame/control.css';
 import ReadbackProvider from './v3/psychology/ReadbackProvider';
 import './meta/meta.css';
 import './v2/menu.css';
@@ -82,6 +91,7 @@ export default function App() {
   const slots = useSaveStore((state) => state.slots);
   const sound = usePreferencesStore((state) => state.soundEnabled);
   const presentationSettings=usePreferencesStore();
+  const activeBattle=useSyncExternalStore(subscribeActiveBattle,getActiveBattle,()=>null);
   const honors=useProgressStore(s=>s.honors);
   const [screen, setScreen] = useState<Screen>('menu');
   const cinematic=screen==='season'?season.presentation?.queue[0]:undefined;
@@ -122,6 +132,7 @@ export default function App() {
   }, [rulesOpen, piecesOpen, archivesOpen, saveOpen]);
 
   const goMenu = () => {cancelAllReveals();if(screen === 'season') saveRun(); setScreen('menu'); setSaveOpen(false);};
+  useEffect(()=>{const navigate=(event:Event)=>{const kind=(event as CustomEvent<string>).detail;if(kind==='pieces'&&screen==='season'){setPiecesOpen(true);}else if(kind==='save'&&screen==='season'){saveRun();setSaveFeedback('');setSaveOpen(true);}else goMenu();};window.addEventListener('blackbox-table-navigation',navigate);return()=>window.removeEventListener('blackbox-table-navigation',navigate);},[screen]);
   const load = (slot: SaveSlotId) => {if(loadRun(slot)) {setScreen('season'); setSaveOpen(false); playSfx('click');}};
   const start = (mode: SeasonMode, difficulty: DifficultyLevel,modifiers=difficulty!=='rookie',options:NewSeasonOptions={}) => {
     const unlocked=useProgressStore.getState().pureUnlocked;
@@ -130,7 +141,7 @@ export default function App() {
   };
   const toggleSound = async () => {const enabled = !sound; usePreferencesStore.getState().setSoundEnabled(enabled); setSoundEnabled(enabled); if(enabled) {await unlockAudio(); playSfx('click');}};
   const erase = () => {
-    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
+    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); quickLookPreferences.reset(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
     setScreen('menu'); setEraseOpen(false); setArchivesOpen(false); setPiecesOpen(false); setSaveOpen(false); setSoundEnabled(true);
     setDebugState({count: 0, lastClickAt: null, unlocked: debugEnabledFromSearch(window.location.search)});
   };
@@ -146,22 +157,22 @@ export default function App() {
       <button className="text-button archive-entry" onClick={() => {setArchivesOpen(true);playSfx('click');}}>黑箱档案 {unlockedArchives.length}/4</button>
       {trueEndingUnlocked && <span className="permanent-badge" aria-label="永久徽章：打破黑箱">◇ 打破黑箱</span>}
       <button className="text-button" onClick={() => setRulesOpen(true)}>规则说明</button><button className={`text-button ${sound ? 'sound-on' : ''}`} aria-pressed={sound} onClick={() => void toggleSound()}>音效 {sound ? '开' : '关'}</button>
-      <AudioSettings/>
+      {!activeBattle&&<AudioSettings/>}
     </nav></header>
     <aside className="narrow-screen-note" aria-label="窄屏游玩提示"><b>▣ 窄幅信号接入</b><span>建议横屏或使用更宽的屏幕查看完整控制台。也可继续向下滚动游玩。</span></aside>
     <SkipStoryContext.Provider value={screen==='endless'||screen==='custom'||screen==='season'&&Boolean(season.config?.skipStory)}><main className={`console ${screen === 'season' ? 'season-console' : ''} ${getHonorFrameClass(honors)}`}>
-      {screen === 'season' && <><div className="protocol-bar"><div className="protocol-day"><span className="muted">DAY</span> {String(season.day).padStart(2,'0')} <span className="mode-tag">{season.config?.playMode === 'pure' ? '纯净锦标赛 / ' : ''}{season.config ? SEASON_MODE_LABELS[season.config.mode] : '经典赛季'}</span></div><div className="phase-track"><span className="active-phase">{phase}</span></div><button className="piece-balance piece-tray-entry" aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => setPiecesOpen(true)}>◇ 匹斯 <b>{human.pieces.length}</b></button></div><div className="v2-run-tools"><span>{DIFFICULTY_LABELS[season.config?.difficulty ?? 'pro']} · 种子 {season.rngSeed ?? '经典'}{season.config?.difficulty === 'god' ? ' · 铁人自动覆盖' : ''}</span><span>{auto?.runId === season.sessionId ? `自动保存 ${new Date(auto.savedAt).toLocaleTimeString('zh-CN',{hour12:false})}` : '正在建立存档'}</span><button className="text-button" onClick={() => {saveRun(); setSaveFeedback('');setSaveOpen(true);}}>存档管理</button></div><LedgerHistoryProvider frames={ledgerFrames}><ReadbackProvider runtimes={Object.values(runtimeSnapshots).filter(r=>r.matchId.startsWith(`${season.sessionId}-`))} players={season.players} scopeId={season.sessionId} difficulty={season.config?.difficulty}><SeasonView key={`${season.sessionId}-${loadEpoch}`} debugUnlocked={debugUnlocked} /></ReadbackProvider></LedgerHistoryProvider></>}
+      {screen === 'season' && <><div className="protocol-bar"><div className="protocol-day"><span className="muted">DAY</span> {String(season.day).padStart(2,'0')} <span className="mode-tag">{season.config?.playMode === 'pure' ? '纯净锦标赛 / ' : ''}{season.config ? SEASON_MODE_LABELS[season.config.mode] : '经典赛季'}</span></div><div className="phase-track"><span className="active-phase">{phase}</span></div><button className="piece-balance piece-tray-entry" aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => setPiecesOpen(true)}>◇ 匹斯 <b>{human.pieces.length}</b></button></div><div className="v2-run-tools"><span>{DIFFICULTY_LABELS[season.config?.difficulty ?? 'pro']} · 协议编号 {season.rngSeed ?? '经典'}{season.config?.difficulty === 'god' ? ' · 铁人自动覆盖' : ''}</span><span>{auto?.runId === season.sessionId ? `自动保存 ${new Date(auto.savedAt).toLocaleTimeString('zh-CN',{hour12:false})}` : '正在建立存档'}</span><button className="text-button" onClick={() => {saveRun(); setSaveFeedback('');setSaveOpen(true);}}>存档管理</button></div><LedgerHistoryProvider frames={ledgerFrames}><ReadbackProvider runtimes={Object.values(runtimeSnapshots).filter(r=>r.matchId.startsWith(`${season.sessionId}-`))} players={season.players} scopeId={season.sessionId} difficulty={season.config?.difficulty}><SeasonView key={`${season.sessionId}-${loadEpoch}`} debugUnlocked={debugUnlocked} /></ReadbackProvider></LedgerHistoryProvider></>}
       {screen === 'menu' && <MainMenu onStart={start} onLoad={load} onPractice={() => setScreen('practice')} onCollection={() => setScreen('collection')} onEndless={()=>{if(useProgressStore.getState().pureUnlocked)setScreen('endless');}} onCustom={()=>{if(useProgressStore.getState().pureUnlocked)setScreen('custom');}} debugUnlocked={debugUnlocked}/>}
       {screen === 'practice' && <PracticeRoom onBack={goMenu} />}
       {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}
       {(screen==='endless'||screen==='custom')&&<ModesHub mode={screen} onBack={goMenu}/>}
       {screen !== 'season' && error && <p className="season-error" role="status">{error}</p>}
-      <footer className="console-footer"><span><span className="live-dot" /> 全程本地运行 / 无需联网</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v3.0.0" onClick={() => setDebugState((state) => registerVersionClick(state,Date.now()))}>v3.0.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
+      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v3.1.0" onClick={() => setDebugState((state) => registerVersionClick(state,Date.now()))}>v3.1.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
     </main></SkipStoryContext.Provider>
     <div className="below-console"><span>每一条规则，都有它的代价。</span>{hasRun && screen === 'menu' && <button className="text-button" onClick={() => load('autosave')}>恢复当前赛季</button>}</div>
     <PresentationDirector screen={screen} phase={screen==='season'?season.phase:undefined} event={cinematic} archive={archivesOpen||screen==='collection'} settings={presentationSettings} skipStory={screen==='endless'||screen==='custom'||Boolean(season.config?.skipStory&&screen==='season')}/>
     <RevealCurtain/>
-    {cinematic&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen&&<CinematicOverlay key={cinematic.id} event={cinematic} reducedMotion={presentationSettings.reducedMotion} onComplete={id=>useSeasonStore.getState().finishPresentation(id,loadEpoch)} onCue={cue=>playSfx(cue==='paper'?'card':cue==='collar'?'collar':cue==='impact'?'impact':'alarm')}/>}
+    {cinematic&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen&&<CinematicOverlay key={cinematic.id} event={cinematic} story={season.presentation?.comic} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,loadEpoch)} reducedMotion={presentationSettings.reducedMotion} onComplete={id=>useSeasonStore.getState().finishPresentation(id,loadEpoch)} onCue={cue=>playSfx(cue==='paper'?'card':cue==='collar'?'collar':cue==='impact'?'impact':'alarm')}/>}
     {rulesOpen && <RuleDialog close={() => setRulesOpen(false)} hidden={debugUnlocked || trueEndingUnlocked || season.phase === 'OVERRIDE'} />}
     {piecesOpen && <PieceTrayModal pieces={human.pieces} onClose={() => setPiecesOpen(false)} onPieceChange={(piece) => inspectPiece(piece.id)} />}
     {archivesOpen && <ArchiveReader onClose={() => setArchivesOpen(false)} onResetAll={() => {setArchivesOpen(false);setEraseOpen(true);}} />}

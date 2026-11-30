@@ -1,9 +1,9 @@
 import type {Player} from '../../types/game';
 import type {RelationshipMatrix} from '../../types/social';
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
-import {readPsyche,evolvePsyche,getBehaviorPolicy,recordTellObservation,psycheRelationship,emotionBand,GAME_NAMES} from './engine';
-import {generateModularDialogue} from './dialogue';
-import type {NpcPsyche,PsycheEvent,DialogueSituation} from './types';
+import {readPsyche,evolvePsyche,getBehaviorPolicy,recordTellObservation,psycheRelationship,GAME_NAMES} from './engine';
+import {readTableLog,selectTableDialogue,type TableEvent} from './tableDialogue';
+import type {NpcPsyche,PsycheEvent} from './types';
 import type {MindActor} from './mindReading';
 
 const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
@@ -61,16 +61,17 @@ export function publicPsychFacts(runtime:PluginRuntimeSnapshot,players:readonly 
 export function matchPlayers(runtime:PluginRuntimeSnapshot|undefined,context:PsychMatchContext):Player[]{
   return preparePsychPlayers(runtimePsychPlayers(runtime,context),context.relationships);
 }
-function visibleLog(runtime:PluginRuntimeSnapshot):PsychLog[]{return rows(runtime.ui?.psycheLog).filter(r=>typeof r.id==='string'&&typeof r.actorId==='string'&&typeof r.line==='string').map(r=>({id:String(r.id),actorId:String(r.actorId),round:num(r.round),line:String(r.line),emotion:String(r.emotion??'CALM')})).slice(-40);}
+function visibleLog(runtime:PluginRuntimeSnapshot):PsychLog[]{return readTableLog(runtime.ui?.psycheLog);}
 /** The opaque game snapshot is retained privately; only the allowlisted psyche and dialogue are changed. */
 export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchContext,previous?:PluginRuntimeSnapshot):PluginRuntimeSnapshot{
   const s=object(raw.state),oldPlayers=runtimePsychPlayers(previous,context),source=Array.isArray(s.players)?s.players as Player[]:[...context.players],round=num(s.round,1);
-  let players=source.map(p=>({...p,psyche:readPsyche(previous?oldPlayers.find(a=>a.id===p.id)?.psyche??p.psyche:p.psyche??oldPlayers.find(a=>a.id===p.id)?.psyche,p)}));
-  const log=previous?visibleLog(previous):visibleLog(raw),facts=publicPsychFacts(raw,players),gameName=GAME_NAMES[context.gameId]??context.gameId;
-  const emit=(id:string,event:PsycheEvent,situation?:DialogueSituation)=>{
+  let players:Player[]=source.map(p=>({...p,psyche:readPsyche(previous?oldPlayers.find(a=>a.id===p.id)?.psyche??p.psyche:p.psyche??oldPlayers.find(a=>a.id===p.id)?.psyche,p)}));
+  const log=previous?visibleLog(previous):visibleLog(raw),events:TableEvent[]=[],facts=publicPsychFacts(raw,players),gameName=GAME_NAMES[context.gameId]??context.gameId;
+  const emit=(id:string,event:PsycheEvent)=>{
     players=players.map(p=>{if(p.id!==id||p.isHuman)return p;const before=p.psyche!;if(before.eventIds.includes(event.id))return p;
       let psyche=evolvePsyche(before,p,event);
-      if(situation){const spoken=generateModularDialogue({...p,psyche},emotionBand(psyche),situation,psyche.memoryTags,{day:context.day,round:event.round??round,gameId:context.gameId,gameName,seed:context.seed});psyche=spoken.psyche;log.push({id:event.id,actorId:id,round:event.round??round,line:spoken.line,emotion:spoken.emotion});}
+      if(before.panic<=80&&psyche.panic>80)events.push({id:`${event.id}:collapse`,actorId:id,round:event.round??round,kind:'COLLAPSE',priority:100});
+      if(event.kind==='WIN'&&psyche.winStreak===2)events.push({id:`${event.id}:rising`,actorId:id,round:event.round??round,kind:'RISING',priority:50});
       return {...p,psyche};});
   };
   for(const fact of facts)for(const actor of players.filter(p=>!p.isHuman)){
@@ -78,8 +79,8 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
     if(actor.psyche!.eventIds.includes(observedId))continue;
     const policy=getBehaviorPolicy(actor,{round:fact.round,gameId:context.gameId,leading:fact.wins.includes(actor.id)});
     const base={day:context.day,round:fact.round,gameId:context.gameId,gameName};
-    if(fact.losses.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:loss:${actor.id}`,kind:'LOSS'},'TRAILING');
-    else if(fact.wins.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:win:${actor.id}`,kind:'WIN'},'LEADING');
+    if(fact.losses.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:loss:${actor.id}`,kind:'LOSS'});
+    else if(fact.wins.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:win:${actor.id}`,kind:'WIN'});
     if((fact.profit[actor.id]??0)>=4)emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:profit:${actor.id}`,kind:'PROFIT',amount:fact.profit[actor.id]});
     const pressers=[...new Set(fact.heavy.filter(id=>id!==actor.id))];
     if(actor.id==='gu-an'&&pressers.length>=2){emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:public-pressure:${actor.id}`,kind:'PRESSURE',pressureActorIds:pressers,severity:55});players=players.map(p=>p.id===actor.id?{...p,psyche:recordTellObservation(p.psyche!,p,{id:'gu-pressure',day:context.day,gameId:context.gameId,eventId:`${raw.matchId}:${fact.round}:public-pressure`})}:p);}
@@ -91,7 +92,8 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
   for(const breach of rows(s.breaches)){
     const contract=rows(s.contracts).find(c=>c.id===breach.contractId),members=ids(contract?.members),betrayer=String(breach.betrayerId),victim=members.find(id=>id!==betrayer);
     if(!victim)continue;const base={day:context.day,round:num(breach.round,round),gameId:context.gameId,gameName,targetId:betrayer,severity:breach.severity==='severe'?90:65};
-    emit(victim,{...base,id:`${raw.matchId}:betrayed:${String(breach.contractId)}:${base.round}:${victim}`,kind:betrayer===human?'BETRAYED':'BROKEN_ALLIANCE'},members.includes(human)?'BETRAYED':undefined);
+    emit(victim,{...base,id:`${raw.matchId}:betrayed:${String(breach.contractId)}:${base.round}:${victim}`,kind:betrayer===human?'BETRAYED':'BROKEN_ALLIANCE'});
+    if(!previous||!rows(object(previous.state).breaches).some(b=>b.contractId===breach.contractId&&b.round===breach.round&&b.betrayerId===breach.betrayerId))events.push({id:`${raw.matchId}:betrayal-line:${String(breach.contractId)}:${base.round}`,actorId:players.find(p=>p.id===victim&&!p.isHuman)?.id??betrayer,round:base.round,kind:players.find(p=>p.id===victim)?.isHuman?'BETRAYER':'BETRAYED',priority:95,day:context.day});
     if(betrayer==='human')emit(victim,{...base,id:`${raw.matchId}:broken:${String(breach.contractId)}:${base.round}:${victim}`,kind:'BROKEN_ALLIANCE',severity:50});
   }
   for(const p of players.filter(p=>!p.isHuman)){
@@ -99,10 +101,29 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
     if(p.pieces.length<=1)emit(p.id,{id:`${raw.matchId}:${round}:resource:${p.id}`,kind:'LOW_RESOURCE',day:context.day,round,gameId:context.gameId,gameName,severity:30});
     if(hasChips&&chips<=4)emit(p.id,{id:`${raw.matchId}:${round}:chip-critical:${p.id}`,kind:'LOW_RESOURCE',day:context.day,round,gameId:context.gameId,gameName,severity:70});
   }
+  // A close bid is a public completed result, never a preview of an unopened quote.
+  if(context.gameId==='minorityGame'){
+    const control=object(s.control),past=rows(object(object(previous?.state).control).events);
+    for(const e of rows(control.events)){
+      if(past.some(old=>old.id===e.id)||typeof e.id!=='string')continue;
+      if(typeof e.targetId==='string'&&e.kind==='BROKEN'&&e.betrayerId===human)emit(e.targetId,{id:`${e.id}:player-betrayal`,kind:'BETRAYED',targetId:human,day:context.day,round:num(e.round,round),gameId:context.gameId,gameName,severity:65});
+      if(typeof e.targetId==='string'&&e.kind==='KEPT')emit(e.targetId,{id:`${e.id}:kept`,kind:'SAVED',targetId:human,day:context.day,round:num(e.round,round),gameId:context.gameId,gameName,severity:20});
+      const actorId=e.kind==='BLUFF'?players.find(p=>!p.isHuman&&object(control.indications)[p.id]==='SWAYING')?.id:typeof e.targetId==='string'?e.targetId:undefined;
+      if(!actorId||!['BRIBE','BLUFF','BROKEN'].includes(String(e.kind)))continue;
+      events.push({id:`${e.id}:response`,actorId,round:num(e.round,round),kind:e.kind==='BROKEN'?(e.betrayerId===human?'BETRAYED':'BETRAYER'):'PRESSURED',priority:e.kind==='BROKEN'?95:80,day:context.day});
+    }
+  }
+  if(context.gameId==='blindAuction')for(const h of rows(s.history)){
+    const r=num(h.round,1),winner=typeof h.winnerId==='string'?h.winnerId:'',bids=object(h.bids),price=num(bids[winner],-1);
+    if(!winner||rows(object(previous?.state).history).some(old=>old.round===h.round))continue;
+    const close=players.find(p=>!p.isHuman&&p.id!==winner&&num(bids[p.id],-3)===price-1);
+    if(close)events.push({id:`${raw.matchId}:${r}:outbid:${close.id}`,actorId:close.id,round:r,kind:'OUTBID',priority:75});
+  }
+  const spoken=selectTableDialogue(players,events,log,context.seed);players=spoken.players;
   let relationships=s.relationships as RelationshipMatrix|undefined??context.relationships;
   if(relationships){relationships={...relationships};for(const p of players.filter(p=>!p.isHuman))if(relationships[p.id]?.[human])relationships[p.id]={...relationships[p.id],[human]:{...relationships[p.id]![human]!,...psycheRelationship(p.psyche!)}};}
   const state=Array.isArray(s.players)?{...s,players,...(s.relationships&&relationships?{relationships}:{})}:raw.state;
-  return {...raw,state,ui:{...previous?.ui,...raw.ui,psychologyVersion:1,psycheActors:players.map(p=>({id:p.id,psyche:p.psyche})),psycheLog:log.slice(-40)}};
+  return {...raw,state,ui:{...previous?.ui,...raw.ui,psychologyVersion:1,psycheActors:players.map(p=>({id:p.id,psyche:p.psyche})),psycheLog:spoken.logs}};
 }
 export function runtimePsychPlayers(runtime:PluginRuntimeSnapshot|undefined,context:PsychMatchContext):Player[]{
   const saved=rows(runtime?.ui?.psycheActors);

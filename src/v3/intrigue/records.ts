@@ -55,7 +55,7 @@ export function createLoopholeRecordStore(options:{storage?:StateStorage|null;st
     unlock:(gameId,evidence)=>{
       const before=readLoopholeProgress(get()),next=recordLoopholeBenefit(before,gameId,evidence);
       if(JSON.stringify(before)===JSON.stringify(next))return;
-      set({...next,...(persist(next)?{}:{notice:'盲区记录暂未能写入本机，已保留在当前会话。'})});
+      set({...next,...(persist(next)?{}:{notice:'盲区记录归档失败，离席前请重试。'})});
     },
     resetAllProgress:()=>{try{const result=storage?.removeItem(key);if(result)void Promise.resolve(result).catch(()=>undefined);}catch{/* Only this owned namespace is removed. */}set({...emptyLoopholeProgress(),notice:null});},
   }));

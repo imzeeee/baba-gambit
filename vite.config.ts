@@ -1,14 +1,28 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import {mkdirSync,writeFileSync} from 'node:fs';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
+    if(!process.env.QA_CHUNKS)return;
+    mkdirSync('artifacts/v3.1-b-qa',{recursive:true});
+    writeFileSync('artifacts/v3.1-b-qa/chunks.json',JSON.stringify(Object.values(bundle).filter(c=>c.type==='chunk').map(c=>({file:c.fileName,imports:c.imports,bindings:c.importedBindings,modules:Object.keys(c.modules)})),null,2));
+  }}],
   base: './',
   build: {
     rollupOptions: {
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/v3\/presentation\/(comicState|comicData)\.ts$/.test(path))return 'comic-script';
+        if(/\/src\/v3\/presentation\/(ManualIntro|ComicArt|EndingEpilogue|IntroIllustration)\.tsx$/.test(path))return 'comic-book';
+        if(path.endsWith('/src/v3/psychology/eventDialogueData.ts'))return 'table-voices';
+        if(path.endsWith('/src/v3/presentation/comicAudio.ts'))return 'audio-engine';
+        if(path.endsWith('/src/minigames/minorityGame/control.ts'))return 'game-engines';
+        if(path.endsWith('/src/m2/persistence.ts'))return 'game-engines';
+        if(/\/src\/minigames\/[^/]+\/View\.tsx$/.test(path)||path.endsWith('/src/m3/MainGameView.tsx'))return 'game-tables';
+        if(/\/src\/v31\/(quicklookData|quicklook|drawerState|focusState|seats)\.ts$/.test(path))return 'table-guide-data';
+        if(/\/src\/v31\/(BattleDrawer|BattleDock|QuickLookPanel)\.tsx$/.test(path))return 'table-drawers';
         if(/\/src\/v3\/presentation\/audio(Types|Synth|Director)\.ts$/.test(path)||path.endsWith('/src/utils/sfx.ts')||path.endsWith('/src/v3/presentation/reveal.ts'))return 'audio-engine';
         if(path.endsWith('/src/v3/presentation/visualData.ts'))return 'cinematic-art';
         if(/\/src\/v3\/presentation\/(visualState|campaign|atmosphere)\.ts$/.test(path))return 'cinematic-state';

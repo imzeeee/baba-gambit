@@ -1,3 +1,4 @@
+import {MatchRegion} from '../../v31/BattleDock';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
 import type {TableSignalKind} from '../../m2/types';
@@ -31,20 +32,20 @@ export default function DarkHorseView(props:MainMatchPluginProps){
   useEffect(()=>{if(s.status==='FINISHED'&&!ui.highlight.length&&!done.current){done.current=true;props.onComplete(getDarkHorseResult(s));}},[s,ui.highlight.length,props.onComplete]);
   function burn(){try{const next=burnHorseIntel(live.current,human.id,peekId);if(!props.onBurnPiece(human.id,`HORSE_INTEL:${s.round}`)){setNotice('支付失败，未读取情报。');return;}update(next);playSfx('chip');setNotice('已烧1匹斯。秘密读取的事件已加入你的情报册，本轮不可再次付费。');}catch(e){setNotice(String(e));}}
   const patchOrder=(patch:Partial<HorseOrder>)=>setOrder(old=>({...old,...patch}));
-  return <div className="main-plugin m4-horse"><div className="main-header"><div><span className="section-label">MAIN MATCH / DARK HORSE RACE</span><h1>暗股赛马</h1></div><span>第 {s.round} / 5 轮</span></div>
-    <details className="sv3-rule-summary"><summary>交易与兑付规则速览</summary>
+  return <div className="main-plugin m4-horse"><MatchRegion target="records"><div className="main-header"><div><span className="section-label">MAIN MATCH / DARK HORSE RACE</span><h1>暗股赛马</h1></div><span>第 {s.round} / 5 轮</span></div></MatchRegion>
+    <MatchRegion target="records"><details className="sv3-rule-summary"><summary>交易与兑付规则速览</summary>
     <p className="main-help">四轨五轮，基础推进2＋本轮隐藏事件（−2～＋4）＋所有推马筹码。每人每轮仅一笔买／卖／持有指令；交易每笔手续费1，统一成交价＝上轮价＋净买盘（最多±3、底价2）。不能同轮反向或重复交易。</p>
     <p className="main-help">终局按距离排名，每股兑付 {HORSE_PAYOUTS.join(' / ')}，赛道同距按轨号。最终现金＋持股兑付排名，同分按参赛编号。烧1匹斯每轮限一次，仅自己获得指定未知事件；赛季币与临时现金独立。</p>
-    </details>
+    </details></MatchRegion>
     <HorseDashboardPanel data={buildHorseDashboard(s,human.id)}/>
     <BehaviorLedger frame={buildHorseLedgerFrame(s,human.id)}/>
     {props.m2Enabled&&<TacticalSignals allies={signalAllies(s)} players={s.players} ui={ui} enabled={canSendSignal(s,ui)} onSignal={send} onDismiss={()=>dismiss()} onDismissAll={()=>dismiss(true)}/>}
-    <section className="main-decision" aria-label="你的私密赛道情报"><details className="sv3-report"><summary>你的私密情报册 · 赛道上已挂载合法标记</summary><p className="main-help">只有“系统发放／付费核验”为确定消息。其他来源仅为对方声称；相应轮次揭晓前无法核实。</p>
+    <section className="main-decision" aria-label="你的私密赛道情报"><MatchRegion target="records"><details className="sv3-report"><summary>你的私密情报册 · 赛道上已挂载合法标记</summary><p className="main-help">只有“系统发放／付费核验”为确定消息。其他来源仅为对方声称；相应轮次揭晓前无法核实。</p>
       {s.intel[human.id]!.map((item,index)=><p key={`${item.id}-${index}`} className="main-notice">R{item.round} · {HORSE_TRACKS[item.trackIndex]} · {item.delta>=0?'+':''}{item.delta}格 · 来源：{item.sourceId==='SYSTEM'?'系统发放':item.sourceId==='BURN'?'付费核验':s.players.find(p=>p.id===item.sourceId)?.name??'赛前传闻'}</p>)}
-      </details>
+      </details></MatchRegion>
       {s.status==='DECLARE'&&s.round===1&&s.contracts.some(c=>c.members.includes(human.id)&&c.tactical?.type==='horse_intel')&&<label><input type="checkbox" checked={s.shareModes[human.id]==='LIE'} onChange={e=>act(st=>setHorseShareMode(st,human.id,e.target.checked?'LIE':'TRUTH'))}/>向情报互换盟友谎报本条消息（揭晓时将构成背刺）</label>}
     </section>
-    {s.status==='DECLARE'&&<section className="main-decision"><h2>盘口准备</h2><p>暗语在封存前有效。首轮准备时执行情报互换，随后所有NPC仅根据各自已获情报独立封存。</p><button className="button primary" onClick={()=>act(st=>prepareHorseOrders(st,rng.next))}>准备本轮盘口</button></section>}
+    {s.status==='DECLARE'&&<section className="main-decision"><h2>盘口准备</h2><p>封存前仍可递暗语。首轮先交换约定的消息，之后各自落单。</p><button className="button primary" onClick={()=>act(st=>prepareHorseOrders(st,rng.next))}>准备本轮盘口</button></section>}
     {s.status==='CHOOSING'&&<section className="main-decision"><h2>锁定唯一一笔交易与推马</h2><p className="main-notice">现金 {s.cash[human.id]} · 赛季匹斯 ◇{human.pieces.length} · 买入需预留最高涨3的成交价及手续费，卖出仅限此前已有持股。</p>
       <div className="main-actions"><label>交易<select aria-label="赛马交易方向" value={order.trade} onChange={e=>patchOrder({trade:e.target.value as HorseOrder['trade'],quantity:e.target.value==='HOLD'?0:1})}><option value="HOLD">持有／不交易</option><option value="BUY">买入</option><option value="SELL">卖出／砸盘</option></select></label>
         <label>股份赛道<select aria-label="赛马交易赛道" value={order.trackIndex} onChange={e=>patchOrder({trackIndex:Number(e.target.value)})}>{HORSE_TRACKS.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>
@@ -54,8 +55,8 @@ export default function DarkHorseView(props:MainMatchPluginProps){
       {!isHorseOrderLegal(s,human.id,order)&&<p className="main-notice">请检查股数、已有持股及现金；买入需预留最坏成交价和手续费，每轮仅能提交一次。</p>}
     </section>}
     {s.status==='AWAITING_REVEAL'&&<p className="main-notice">交易均已封存，等待统一清算与事件揭晓…</p>}
-    {last&&['ROUND_RESULT','FINISHED'].includes(s.status)&&<section className="main-round-result"><details className="sv3-report"><summary>第{last.round}轮盘口已揭晓 · 展开精简战报</summary><p>{last.summary}</p>{last.events.map(e=><p key={e.id}>{HORSE_TRACKS[e.trackIndex]} 实际事件：{e.delta>=0?'+':''}{e.delta}</p>)}<p className="main-help">持股、交易与现金已公开，后续事件继续保密。</p></details>{s.status==='ROUND_RESULT'&&<button className="button primary" disabled={ui.highlight.length>0} onClick={()=>{setOrder({trade:'HOLD',trackIndex:0,quantity:0,pushTrack:0,push:0});act(advanceHorseRound);}}>进入下一轮赛马</button>}</section>}
-    <details className="sv3-report"><summary>参赛者公开持仓明细</summary><div className="main-roster">{s.players.map(p=><div className="main-player" key={p.id}><PixelAvatar seed={p.avatarSeed} emotion={p.emotion} name={p.name} accent={getContestantPresentation(p.id).accent}/><b>{p.name}</b><span>现金 {s.cash[p.id]} · 净值 {s.scores[p.id]}</span><small>持股 {s.shares[p.id]!.join(' / ')}</small></div>)}</div></details>
+    {last&&['ROUND_RESULT','FINISHED'].includes(s.status)&&<section className="main-round-result"><MatchRegion target="records"><details className="sv3-report"><summary>第{last.round}轮盘口已揭晓 · 展开精简战报</summary><p>{last.summary}</p>{last.events.map(e=><p key={e.id}>{HORSE_TRACKS[e.trackIndex]} 实际事件：{e.delta>=0?'+':''}{e.delta}</p>)}<p className="main-help">持股、交易与现金已公开，后续事件继续保密。</p></details></MatchRegion>{s.status==='ROUND_RESULT'&&<button className="button primary" disabled={ui.highlight.length>0} onClick={()=>{setOrder({trade:'HOLD',trackIndex:0,quantity:0,pushTrack:0,push:0});act(advanceHorseRound);}}>进入下一轮赛马</button>}</section>}
+    <MatchRegion target="records"><details className="sv3-report"><summary>参赛者公开持仓明细</summary><div className="main-roster">{s.players.map(p=><div className="main-player" key={p.id}><PixelAvatar seed={p.avatarSeed} emotion={p.emotion} name={p.name} accent={getContestantPresentation(p.id).accent}/><b>{p.name}</b><span>现金 {s.cash[p.id]} · 净值 {s.scores[p.id]}</span><small>持股 {s.shares[p.id]!.join(' / ')}</small></div>)}</div></details></MatchRegion>
     {notice&&<p className="main-notice" role="status">{notice}</p>}
   </div>;
 }

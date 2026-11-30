@@ -20,14 +20,14 @@ export function createDossierStore(options: DossierStoreOptions = {}): UseBoundS
   try {
     storage = options.storage === undefined ? typeof window === 'undefined' ? null : window.localStorage : options.storage;
     const raw = storage?.getItem(storageKey);
-    if (raw && typeof raw !== 'string') { void Promise.resolve(raw).catch(() => undefined); notice = '角色档案存储不可用，当前会话仍可继续收集。'; }
+    if (raw && typeof raw !== 'string') { void Promise.resolve(raw).catch(() => undefined); notice = '人物档案归档通道暂不可用，仍可继续收集。'; }
     else if (typeof raw === 'string' && raw) {
       if (raw.length > 1_000_000) throw new Error('角色档案超出大小限制。');
       const saved: unknown = JSON.parse(raw);
       if (saved && typeof saved === 'object' && 'version' in saved && saved.version === 1 && 'state' in saved) initial = sanitizeDossierProgress(saved.state);
       else notice = '角色档案格式无法识别，已保留其他存档并使用空白图鉴。';
     }
-  } catch { notice = '角色档案读取失败，当前会话仍可继续收集；其他存档不受影响。'; }
+  } catch { notice = '人物档案读取失败，其他档案保持原样；仍可继续收集。'; }
   const persist = (progress: DossierProgress): boolean => {
     try {
       const result = storage?.setItem(storageKey, JSON.stringify({version: 1, state: progress}));
@@ -40,7 +40,7 @@ export function createDossierStore(options: DossierStoreOptions = {}): UseBoundS
     unlock: (events) => {
       const before = get(), next = applyDossierUnlocks(before, events);
       if (JSON.stringify({entries: before.entries, processedEventIds: before.processedEventIds}) === JSON.stringify(next)) return;
-      set({...next, ...(persist(next) ? {} : {notice: '角色档案未能写入本机，已保留在当前会话。'})});
+      set({...next, ...(persist(next) ? {} : {notice: '人物档案归档失败，离席前请重试。'})});
     },
     observe: (previous, next) => get().unlock(processDossierTransition(previous, next)),
     resetAllProgress: () => {

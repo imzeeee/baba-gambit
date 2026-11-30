@@ -7,6 +7,7 @@ import {restoreLedgerHistory} from '../v3/ledgerPersistence';
 import {readMindReceipts,readPsycheRoster} from '../v3/psychology/persistence';
 import {createV2SeasonPlayers} from '../data/npcs';
 import {createSeededRng} from '../utils/rng';
+import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 
 export const MODE_STORAGE_KEY='black-box-protocol-modes-v2';
 export interface ModeStorage {getItem:(key:string)=>string|null;setItem:(key:string,value:string)=>void;removeItem:(key:string)=>void}
@@ -22,6 +23,10 @@ function restoreEndlessLedger(value:unknown):unknown{
   return {...value,publicLedgerHistory:restoreLedgerHistory(value.publicLedgerHistory,matches),
     ...(value.mindHistory!==undefined?{mindHistory:readMindReceipts(value.mindHistory,matches,diff(value.initialDifficulty)?value.initialDifficulty as 'rookie'|'pro'|'god':'pro')}:{ }),
     ...(value.psycheByActor!==undefined?{psycheByActor:readPsycheRoster(value.psycheByActor,createV2SeasonPlayers(8,createSeededRng(0)))}:{})};
+}
+function repairCurrentRuntime(value:unknown):unknown {
+  if(!record(value)||!record(value.current)||!record(value.current.runtime)||!value.current.runtime.state)return value;
+  const round=value.current;return {...value,current:{...round,runtime:upgradeTableRuntime(round.runtime as unknown as import('../v2/pluginTypes').PluginRuntimeSnapshot)}};
 }
 function jsonSafe(value:unknown):boolean {
   let count=0;const ancestors=new Set<object>();const visit=(v:unknown,depth:number):boolean=>{
@@ -62,13 +67,13 @@ export function parseModeSaves(raw:string|null):{state:ModeSaves;notice:string|n
   if(!raw)return {state:emptyModeSaves(),notice:null};
   try{const v:unknown=JSON.parse(raw);if(!record(v)||v.version!==1)throw new Error('版本无效');
     const leaderboard=Array.isArray(v.leaderboard)?v.leaderboard.filter((e):e is StreakRecord=>record(e)&&str(e.runId)&&int(e.seed,0xffffffff)&&int(e.streak)&&diff(e.difficulty)&&typeof e.updatedAt==='string'&&Number.isFinite(Date.parse(e.updatedAt))).slice(0,100).reduce<StreakRecord[]>((b,e)=>upsertStreak(b,e),[]):[];
-    const restored=restoreEndlessLedger(v.endless);
-    const endless=v.endless===null?null:isEndlessRun(restored)?restored:null,arena=v.arena===null?null:isArenaRun(v.arena)?v.arena:null;
+    const restored=repairCurrentRuntime(restoreEndlessLedger(v.endless)),arenaRestored=repairCurrentRuntime(v.arena);
+    const endless=v.endless===null?null:isEndlessRun(restored)?restored:null,arena=v.arena===null?null:isArenaRun(arenaRestored)?arenaRestored:null;
     return {state:{version:1,endless,arena,leaderboard},notice:v.endless!==null&&!endless||v.arena!==null&&!arena?'一份模式快照损坏，已隔离；其他存档与连胜榜保持可用。':null};
   }catch{return {state:emptyModeSaves(),notice:'无法读取纯玩模式存档，已回退空白；原赛季与永久档案不受影响。'};}
 }
 export function serializeModeSaves(state:ModeSaves):string {const normalized={...state,endless:restoreEndlessLedger(state.endless)};if(!jsonSafe(normalized)||normalized.endless!==null&&!isEndlessRun(normalized.endless)||state.arena!==null&&!isArenaRun(state.arena))throw new Error('模式存档状态无效。');return JSON.stringify(normalized);}
 export function browserModeStorage():ModeStorage|undefined{try{return typeof localStorage!=='undefined'?localStorage:undefined;}catch{return undefined;}}
-export function readModeSaves(storage=browserModeStorage()):{state:ModeSaves;notice:string|null}{try{return parseModeSaves(storage?.getItem(MODE_STORAGE_KEY)??null);}catch{return {state:emptyModeSaves(),notice:'浏览器存储不可用，本次纯玩进度仅保留在当前会话。'};}}
+export function readModeSaves(storage=browserModeStorage()):{state:ModeSaves;notice:string|null}{try{return parseModeSaves(storage?.getItem(MODE_STORAGE_KEY)??null);}catch{return {state:emptyModeSaves(),notice:'战绩归档通道暂不可用，离席前请重试。'};}}
 export function writeModeSaves(state:ModeSaves,storage=browserModeStorage()):boolean{try{const raw=serializeModeSaves(state);if(!storage)return false;storage.setItem(MODE_STORAGE_KEY,raw);return true;}catch{return false;}}
 export function clearModeSaves(storage=browserModeStorage()):void{try{storage?.removeItem(MODE_STORAGE_KEY);}catch{/* Other namespaces and session progress remain untouched. */}}

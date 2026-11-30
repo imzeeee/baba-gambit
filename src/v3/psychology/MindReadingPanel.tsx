@@ -3,9 +3,9 @@ import type {DifficultyLevel} from '../../v2/types';
 import {performMindAction,type InsightRuntime,type MindActor,type MindChange,type VerbalProbeType} from './mindReading';
 
 const probes:Record<VerbalProbeType,{title:string;line:string}>={question_hand:{title:'质疑牌力',line:'你真的有把握撑到揭晓吗？'},warn_betrayal:{title:'敲打盟约',line:'别告诉我，你准备把承诺留在上一轮。'},taunt_ego:{title:'激将施压',line:'只剩这点胆量，也敢继续跟庄？'}};
-export interface MindReadingPanelProps {matchId:string;round:number;day:number;gameId:string;gameName?:string;seed:number|string;difficulty:DifficultyLevel;actors:readonly MindActor[];runtime:InsightRuntime;betweenRounds:boolean;onChange:(change:MindChange)=>void}
+export interface MindReadingPanelProps {initialTargetId?:string;matchId:string;round:number;day:number;gameId:string;gameName?:string;seed:number|string;difficulty:DifficultyLevel;actors:readonly MindActor[];runtime:InsightRuntime;betweenRounds:boolean;onChange:(change:MindChange)=>void}
 export default function MindReadingPanel(props:MindReadingPanelProps){
-  const {actors,runtime,betweenRounds}=props,[target,setTarget]=useState(actors[0]?.id??''),[probe,setProbe]=useState<VerbalProbeType>('question_hand'),[notice,setNotice]=useState('');
+  const {actors,runtime,betweenRounds}=props,[target,setTarget]=useState(props.initialTargetId??actors[0]?.id??''),[probe,setProbe]=useState<VerbalProbeType>('question_hand'),[notice,setNotice]=useState('');
   const live=useRef(runtime);live.current=runtime;
   const replyTimer=useRef<number|null>(null);
   const actor=actors.find(a=>a.id===target)??actors[0],latest=runtime.clues.at(-1),[shown,setShown]=useState(0);

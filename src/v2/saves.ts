@@ -20,6 +20,7 @@ import {validateNineGridFlipRuntime} from '../minigames/nineGridFlip/engine';
 import {validateCrossGameCounter} from '../m6/crossGameProfile';
 import {getModifier,isCompatibleModifier} from '../m6/modifiers';
 import { listDeathMetadata, listMainMetadata } from '../minigames/catalog';
+import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -240,7 +241,11 @@ export function isRunSnapshot(value: unknown): value is RunSnapshot {
 }
 
 export function emptySaveSlots(): SaveSlots { return { autosave: null, slot_1: null, slot_2: null, slot_3: null }; }
-export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot { return JSON.parse(JSON.stringify(snapshot)) as RunSnapshot; }
+export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
+  const next=JSON.parse(JSON.stringify(snapshot)) as RunSnapshot;
+  next.runtimeSnapshots=Object.fromEntries(Object.entries(next.runtimeSnapshots).map(([id,runtime])=>[id,upgradeTableRuntime(runtime)]));
+  return next;
+}
 
 export function createSaveRecord(slotId: SaveSlotId, snapshot: RunSnapshot, savedAt = new Date().toISOString()): SaveRecord {
   if (!SAVE_SLOT_IDS.includes(slotId) || !isRunSnapshot(snapshot) || !Number.isFinite(Date.parse(savedAt))) throw new Error('存档数据不完整或包含无效字段。');

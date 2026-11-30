@@ -8,7 +8,7 @@ export interface NpcPsyche {
   memoryTags:MemoryTag[];lossStreak:number;winStreak:number;
   observedTellNotes:TellObservation[];eventIds:string[];pressureBy:Record<string,number>;
   lastProvokedRound:number|null;caughtPlayerLying:boolean;
-  dialogue:{cursor:number;recent:string[]};
+  dialogue:{cursor:number;recent:string[];spoken?:string[]};
   /** Current-match coercion/targeting is private and expires when its match id stops matching. */
   intelDirectives?:IntelDirective[];
 }

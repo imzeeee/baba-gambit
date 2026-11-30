@@ -4,6 +4,7 @@ import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {NpcPsyche,PsycheEvent} from './types';
 import {readPsyche,evolvePsyche,psycheRelationship,GAME_NAMES,recordTellObservation} from './engine';
 import {runtimePsychPlayers} from './runtime';
+import {seasonSpoken,stampSpoken} from './tableDialogue';
 
 export interface CampaignPsychAction {kind:string;targetId?:string}
 const currentGame=(s:SeasonState)=>s.mainSchedule?.[s.day-1]??(s.day===2?'minorityGame':'blindAuction');
@@ -19,7 +20,7 @@ export function writeCampaignPsyches(s:SeasonState,updates:readonly Player[]):Se
     const psyche=readPsyche(saved,p);
     if(!p.isHuman&&relationships[p.id]?.[human])relationships[p.id]={...relationships[p.id],[human]:{...relationships[p.id]![human]!,...psycheRelationship(psyche)}};
     return {...p,psyche,memory:{...p.memory,...(!p.isHuman?{trustTowardPlayer:psyche.trust*2-100,grudgeByTarget:{...p.memory.grudgeByTarget,[human]:psyche.grudge}}:{})}};});
-  return {...s,players,relationships};
+  return {...s,players:stampSpoken(players,seasonSpoken([...s.players,...updates])),relationships};
 }
 export function takeRuntimePsychology(s:SeasonState,runtime:PluginRuntimeSnapshot):SeasonState{
   if(runtime.ui?.psychologyVersion!==1)return s;

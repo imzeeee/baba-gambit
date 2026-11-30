@@ -31,7 +31,7 @@ export function createSaveStore(options: SaveStoreOptions = {}): UseBoundStore<S
       const raw = target.getItem(key);
       if (raw !== null && typeof raw !== 'string') { void Promise.resolve(raw).catch(() => undefined); throw new Error('async'); }
       memory = raw;
-    } catch { storageNotice = '浏览器存储不可用，本次进度仅保留在当前会话。'; memoryOnly = true; }
+    } catch { storageNotice = '归档通道暂不可用，离席前请重试。'; memoryOnly = true; }
     return memory;
   };
   const write = (raw: string | null) => {
@@ -40,7 +40,7 @@ export function createSaveStore(options: SaveStoreOptions = {}): UseBoundStore<S
       const target = storage();
       const result = raw === null ? target?.removeItem(key) : target?.setItem(key, raw);
       if (result instanceof Promise) void result.catch(() => undefined);
-    } catch { storageNotice = '浏览器无法写入存档，本次进度仅保留在当前会话。'; memoryOnly = true; }
+    } catch { storageNotice = '进度归档失败，离席前请重试。'; memoryOnly = true; }
   };
   const initial = parseSaveSlots(read());
   return create<SaveStore>((set, get) => ({

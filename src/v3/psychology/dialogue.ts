@@ -1,9 +1,9 @@
-import {CHARACTER_VOICES,EMOTION_FRAGMENTS,SITUATION_FRAGMENTS} from './dialogueData';
+import {INTERACTION_LINES} from './eventDialogueData';
 import {GAME_NAMES,readPsyche} from './engine';
 import type {DialogueContext,DialogueSituation,EmotionBand,MemoryTag,ModularDialogue,PsycheActor} from './types';
 
 function hash(value:string){let h=2166136261;for(const c of value)h=Math.imul(h^c.charCodeAt(0),16777619);return h>>>0;}
-function memoryLine(memory:MemoryTag|undefined):string{
+export function memoryLine(memory:MemoryTag|undefined):string{
   if(!memory)return '';
   const where=`第${memory.day}天《${memory.gameName}》`;
   switch(memory.kind){
@@ -21,14 +21,12 @@ function memoryLine(memory:MemoryTag|undefined):string{
 }
 /** Seeded language only; it neither receives nor reads any card, die, secret or sealed choice. */
 export function generateModularDialogue(actor:PsycheActor,emotion:EmotionBand,situation:DialogueSituation,memoryTags:readonly MemoryTag[]=actor.psyche?.memoryTags??[],context:DialogueContext={day:1,round:0,seed:0}):ModularDialogue{
-  const p=readPsyche(actor.psyche,actor),voice=CHARACTER_VOICES[actor.id]??{name:'参赛者',prefix:['先看眼前这一步。','话先说到这里。','我听着。']};
-  const moods=EMOTION_FRAGMENTS[emotion],scenes=SITUATION_FRAGMENTS[situation],count=voice.prefix.length*moods.length*scenes.length;
-  const start=hash(`${context.seed}:${actor.id}:${emotion}:${situation}:${context.gameId??'social'}:${context.round}:${p.dialogue.cursor}`)%count;
-  let index=start,key='';
-  for(let i=0;i<count;i++){index=(start+i)%count;key=`${actor.id}:${emotion}:${situation}:${index}`;if(!p.dialogue.recent.includes(key))break;}
-  const prefix=voice.prefix[Math.floor(index/(moods.length*scenes.length))]!,mood=moods[Math.floor(index/scenes.length)%moods.length]!,scene=scenes[index%scenes.length]!;
+  const p=readPsyche(actor.psyche,actor);
   const memory=['NEGOTIATION','BETRAYED','PROBE'].includes(situation)?[...memoryTags].filter(m=>m.day<=context.day&&m.targetId===(context.targetId??'human')).sort((a,b)=>b.severity-a.severity||b.day-a.day||a.id.localeCompare(b.id))[0]:undefined;
-  const game=context.gameName??GAME_NAMES[context.gameId??'']??'这一局';
-  const line=`${prefix}${mood}在《${game}》，${scene}${memoryLine(memory)}`;
-  return {line,key,emotion,psyche:{...p,dialogue:{cursor:p.dialogue.cursor+1,recent:[...p.dialogue.recent,key].slice(-12)}}};
+  const game=context.gameName??GAME_NAMES[context.gameId??'']??'这一局',bank=INTERACTION_LINES[situation];
+  const start=hash(`${context.seed}:${actor.id}:${emotion}:${situation}:${context.round}:${p.dialogue.cursor}`)%bank.length;
+  const candidates=[...(memory?[memoryLine(memory)]:[]),...Array.from({length:bank.length},(_,i)=>bank[(start+i)%bank.length]!.replaceAll('{game}',game))];
+  const line=candidates.find(text=>!p.dialogue.spoken?.includes(text))??'';
+  const key=`${actor.id}:${situation}:${hash(line)}`;
+  return {line,key,emotion,psyche:{...p,dialogue:{cursor:p.dialogue.cursor+1,recent:[...p.dialogue.recent,key].slice(-12),spoken:[...new Set([...(p.dialogue.spoken??[]),...(line?[line]:[])])]}}};
 }

@@ -1,3 +1,7 @@
+import {getMinorityControlHedges} from '../minigames/minorityGame/control';
+import {canPayMinorityBribe} from '../minigames/minorityGame/control';
+import type {MinorityState} from '../minigames/minorityGame/engine';
+import {transferMinorityBribe,shareNewHedgeRewards} from '../v31/minorityPayments';
 import {createV2SeasonPlayers} from '../data/npcs';
 import {listMainMetadata,listDeathMetadata,getMainMetadata,getDeathMetadata} from '../minigames/catalog';
 import {createSeededRng,shuffle} from '../utils/rng';
@@ -111,11 +115,18 @@ export function settleEndless(run:EndlessRun,result:MinigameResult,matchId:strin
   const award=pieces(`${run.current.matchId}-reward`,reward,run.current.kind==='MAIN_MATCH'?'MAIN_MATCH':'DEATH_MATCH');
   const random=createSeededRng(deriveRngSeed(run.seed,`card-${run.round}`));
   const card:ModeCard={id:`${run.current.matchId}-card`,kind:random()<.75?'RESOURCE_CACHE':'RESERVE_CACHE',used:false};
-  return {...run,stage:'REWARD',streak:run.streak+1,pieces:[...run.pieces,...award],cards:[...run.cards,card],settledRounds:[...run.settledRounds,run.round],publicLedgerHistory,lastResult:{...structuredClone(result),summaryLog:[...result.summaryLog,`晋级奖励${reward}匹斯与${CARD_LABELS[card.kind].name}。`]}};
+  const pooled=run.current.gameId==='minorityGame'&&run.current.runtime?shareNewHedgeRewards(run.current.players,run.current.players.map(p=>p.isHuman?{...p,pieces:[...p.pieces,...award]}:p),getMinorityControlHedges(run.current.runtime.state as MinorityState)):null;
+  const wallet=pooled?.find(p=>p.isHuman)?.pieces??[...run.pieces,...award];
+  return {...run,...(pooled?{current:{...run.current,players:pooled}}:{}),stage:'REWARD',streak:run.streak+1,pieces:wallet,cards:[...run.cards,card],settledRounds:[...run.settledRounds,run.round],publicLedgerHistory,lastResult:{...structuredClone(result),summaryLog:[...result.summaryLog,`晋级奖励${reward}匹斯与${CARD_LABELS[card.kind].name}。`]}};
 }
 export function modifierOf(round:ModeRound):MatchModifier|undefined{return round.modifierId?getModifier(round.modifierId):undefined;}
 export function burnModePiece(round:ModeRound,id:string,reason:string):ModeRound {
   const player=round.players.find(p=>p.id===id);if(modifierOf(round)?.disablePieceBurn||!player?.pieces.length)throw new Error('词条禁止烧匹斯或余额不足。');
+  if(reason.startsWith('MINORITY_BRIBE:')){
+    if(round.gameId!=='minorityGame'||round.burnLedger[`${id}:${reason}`]||!round.runtime||!canPayMinorityBribe(round.runtime.state as MinorityState,id,reason))throw new Error('本轮报价已失效。');
+    const players=transferMinorityBribe(round.players,id,reason);if(!players)throw new Error('付款未生效。');
+    return {...round,players,burnLedger:{...round.burnLedger,[`${id}:${reason}`]:1}};
+  }
   const main=round.kind==='MAIN_MATCH',metadata=main?getMainMetadata(round.gameId):getDeathMetadata(round.gameId);
   const [kind,text]=reason.split(':'),entry=metadata.privileges&&Object.hasOwn(metadata.privileges,kind!)?metadata.privileges[kind!]:undefined;
   const limit=entry?.limit??(round.gameId==='blackAndWhite'&&reason==='BLACK_AND_WHITE_PEEK'?1:0);
@@ -143,6 +154,7 @@ export function settleArena(run:ArenaRun,result:MinigameResult,matchId:string):A
   }
   const amounts=applyModifierRewards(base,result.winnerIds,modifierOf(run.current)),rewards=Object.fromEntries(Object.entries(amounts).map(([id,n])=>[id,pieces(`${run.id}-${id}-award`,n,run.current.kind==='MAIN_MATCH'?'MAIN_MATCH':'DEATH_MATCH')]));
   const loot=run.current.kind==='DEATH_MATCH'?run.current.players.find(p=>p.id===result.loserId)!.pieces:[];
-  const players=run.current.players.map(p=>({...p,pieces:run.current.kind==='DEATH_MATCH'&&p.id===result.loserId?[]:[...p.pieces,...(rewards[p.id]??[]),...(run.current.kind==='DEATH_MATCH'&&result.winnerIds.includes(p.id)?loot:[])]}));
+  let players=run.current.players.map(p=>({...p,pieces:run.current.kind==='DEATH_MATCH'&&p.id===result.loserId?[]:[...p.pieces,...(rewards[p.id]??[]),...(run.current.kind==='DEATH_MATCH'&&result.winnerIds.includes(p.id)?loot:[])]}));
+  if(run.current.gameId==='minorityGame'&&run.current.runtime)players=shareNewHedgeRewards(run.current.players,players,getMinorityControlHedges(run.current.runtime.state as MinorityState));
   return {...run,stage:'FINISHED',current:{...run.current,players},result:{...structuredClone(result),pieceRewards:rewards,summaryLog:[...result.summaryLog,`擂台结算：${players.map(p=>`${p.name} ◇${p.pieces.length}`).join(' / ')}。仅影响本擂台库存。`]}};
 }

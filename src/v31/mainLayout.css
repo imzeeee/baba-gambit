@@ -1,0 +1,67 @@
+/* Keep decision rows in the same visual plane as their board, without hiding content. */
+@media(max-width:999px){.console:has(.battle-frame)>.protocol-bar{display:none}}
+@media(min-width:1000px){
+  .battle-stage .m4-horse>.sv3-horse-dashboard{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(200px,1fr) auto auto;gap:6px 12px;min-height:410px;overflow:visible}
+  .battle-stage .sv3-horse-dashboard>.sv3-panel-title:first-child{grid-column:1;grid-row:1}
+  .battle-stage .sv3-horse-dashboard>.sv3-track-list{grid-column:1;grid-row:2;gap:5px;align-content:start}
+  .battle-stage .sv3-horse-dashboard>.sv3-panel-title:nth-of-type(3){grid-column:2;grid-row:1}
+  .battle-stage .sv3-horse-dashboard>.sv3-price-chart{grid-column:2;grid-row:2;display:grid;grid-template-rows:minmax(0,1fr) auto auto;height:auto;min-height:0;padding:6px}
+  .battle-stage .sv3-horse-dashboard>.sv3-price-chart>svg{height:100%;min-height:0;width:100%}
+  .battle-stage .sv3-horse-dashboard>.sv3-panel-title:nth-of-type(5){grid-column:1/-1;grid-row:3}
+  .battle-stage .sv3-horse-dashboard>.sv3-market-grid{grid-column:1/-1;grid-row:4;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .battle-stage .sv3-horse-dashboard .sv3-track{height:auto;min-height:40px}
+  .battle-stage .sv3-horse-dashboard .sv3-race-lane{height:22px;min-height:22px;padding:0;margin:2px 10px 0 0}
+  .battle-stage .sv3-horse-dashboard .sv3-track-intel{min-height:0}
+  .battle-stage .sv3-horse-dashboard .sv3-panel-title{margin:0;padding-bottom:4px}
+  .battle-stage .sv3-horse-dashboard .sv3-panel-title h2{font-size:12px!important}
+  .battle-stage .sv3-horse-dashboard .sv3-panel-title>span{font-size:9px}
+  .battle-stage .sv3-horse-dashboard .sv3-market-card{padding:6px;font-size:10px}
+  .battle-stage .sv3-horse-dashboard .sv3-quote{margin:3px 0}
+  .battle-stage .sv3-horse-dashboard .sv3-quote strong{font-size:20px}
+  .battle-stage .sv3-horse-dashboard .sv3-market-card dl{gap:3px}
+  .battle-stage .sv3-horse-dashboard .sv3-market-card dl div{gap:2px}
+  .battle-stage .m4-horse>.main-decision:empty{display:none}
+  .battle-stage .m4-horse>.main-decision{padding:6px 10px}
+  .battle-stage .m4-horse .main-actions{margin:3px 0;gap:7px}
+  .battle-stage .m4-horse .main-actions label{display:inline-flex;align-items:center;gap:5px}
+  .battle-stage .m4-horse input{width:65px}
+  .battle-stage .m4-horse>.main-decision h2{margin:0 0 4px;font-size:13px}
+}
+@media(min-width:1000px){
+  .battle-frame[data-game="blindAuction"] .auction-plugin{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(335px,1fr);grid-auto-rows:min-content;gap:7px}
+  .battle-frame[data-game="blindAuction"] .auction-plugin>.v3-main-panel{display:flex;flex-direction:column;min-height:335px;overflow:visible;padding:8px}
+  .battle-frame[data-game="blindAuction"] .v3-lot-strip{flex:0 0 auto;margin-bottom:7px;gap:5px}
+  .battle-frame[data-game="blindAuction"] .v3-lot-strip button{padding:4px 7px;gap:3px;min-height:55px}
+  .battle-frame[data-game="blindAuction"] .v3-chart-pair{min-height:0;flex:1;align-items:start;gap:14px;margin:5px 0 0}
+  .battle-frame[data-game="blindAuction"] .v3-chart-pair svg{height:clamp(110px,18vh,162px);width:100%}
+  .battle-frame[data-game="blindAuction"] .v3-chart-pair figcaption{margin-bottom:3px}
+  .battle-frame[data-game="blindAuction"] .v3-chart-readout{font-size:9px;line-height:1.35;padding:4px;overflow-wrap:anywhere}
+  .battle-frame[data-game="blindAuction"] .main-controls{display:grid;grid-template-columns:minmax(140px,.7fr) minmax(210px,1fr) minmax(190px,.9fr);align-items:end;gap:8px;padding:8px 10px}
+  .battle-frame[data-game="blindAuction"] .main-controls>h3{grid-column:1/-1;margin:0;font-size:12px}
+  .battle-frame[data-game="blindAuction"] .main-controls>.season-field{margin:0;min-width:0}
+  .battle-frame[data-game="blindAuction"] .main-controls>.main-actions{margin:0;min-width:0;align-items:stretch;flex-wrap:nowrap}
+  .battle-frame[data-game="blindAuction"] .main-controls>.button{width:100%;margin:0;min-height:35px}
+  .battle-frame[data-game="blindAuction"] .main-privileges{flex-direction:row;font-size:10px;gap:6px;padding:6px 8px}
+  .battle-frame[data-game="blindAuction"] .main-privileges .button{min-height:30px;padding:6px 8px;font-size:10px}
+  .battle-frame[data-game="blindAuction"] .main-privileges .season-field{gap:5px;flex:1 1 200px}
+  .battle-frame[data-game="blindAuction"] .main-privileges select{min-width:100px}
+
+  .battle-frame[data-game="silentContact"] .battle-stage>.m4-contact{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(310px,1fr);grid-template-rows:repeat(5,min-content) minmax(0,1fr);gap:8px 12px;align-items:start}
+  .battle-frame[data-game="silentContact"] .m4-contact>*{grid-column:2;min-width:0}
+  .battle-frame[data-game="silentContact"] .m4-contact>.sv3-contact-dashboard{grid-column:1;grid-row:1/-1;align-self:stretch;display:flex;flex-direction:column;gap:8px;padding:9px;overflow:visible;min-height:0}
+  .battle-frame[data-game="silentContact"] .sv3-contact-layout{display:flex;flex-direction:column;gap:9px;align-items:stretch;min-height:0}
+  .battle-frame[data-game="silentContact"] .sv3-contact-map{height:clamp(270px,42vh,360px);max-height:none;width:100%;display:flex;flex-direction:column;min-width:0}
+  .battle-frame[data-game="silentContact"] .sv3-contact-map svg{height:calc(100% - 22px);width:100%;flex:none;overflow:visible}
+  .battle-frame[data-game="silentContact"] .sv3-contact-node text{font-size:12px!important}
+  .battle-frame[data-game="silentContact"] .sv3-contact-node .sv3-node-count{font-size:9px!important}
+  .battle-frame[data-game="silentContact"] .sv3-contact-legend{min-height:20px;gap:7px;font-size:9px;align-items:center;justify-content:center}
+  .battle-frame[data-game="silentContact"] .sv3-contact-notes{padding:8px;min-height:0}
+  .battle-frame[data-game="silentContact"] .sv3-contact-notes h3{font-size:12px;margin:0 0 8px}
+  .battle-frame[data-game="silentContact"] .sv3-contact-notes dl{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .battle-frame[data-game="silentContact"] .main-decision{padding:9px 10px}
+  .battle-frame[data-game="silentContact"] .main-decision h2{font-size:13px;margin:0 0 6px}
+  .battle-frame[data-game="silentContact"] .main-decision .season-field{margin:0 0 7px}
+  .battle-frame[data-game="silentContact"] .main-decision>.button{margin:6px 0 0}
+  .battle-frame[data-game="silentContact"] .main-actions{gap:5px}
+  .battle-frame[data-game="silentContact"] .main-actions .button{font-size:10px;padding:7px 8px}
+}

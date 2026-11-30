@@ -40,7 +40,7 @@ export function createObservationStore(options:{storage?:StateStorage|null;stora
     if(!changed)return;
     next.counters=Object.fromEntries(Object.entries(next.counters).slice(-2048));let failure=false;
     try{const result=storage?.setItem(key,JSON.stringify(next));if(result)void Promise.resolve(result).catch(()=>undefined);}catch{failure=true;}
-    set({...next,...(failure?{notice:'观察笔记未能写入本机，当前会话仍可查看。'}:{})});
+    set({...next,...(failure?{notice:'观察笔记归档失败，离席前请重试。'}:{})});
   },resetAll:()=>{try{const result=storage?.removeItem(key);if(result)void Promise.resolve(result).catch(()=>undefined);}catch{/* Keep other namespaces intact. */}set({...empty(),notice:null});}}));
 }
 export const useObservationStore=createObservationStore();

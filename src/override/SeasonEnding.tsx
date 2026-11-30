@@ -63,5 +63,5 @@ export default function SeasonEnding() {
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}
     <button className="button primary new-cycle-button" onClick={() => { restart(); playSfx('click'); }}>开启新周目 · 保留档案与徽章</button>
   </section>;
-  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion}>{content}</EndingCG>:content;
+  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion} story={season.presentation?.comic} facts={{pieces:human.pieces.length,survivors:season.players.filter(p=>p.isAlive).length,alive:human.isAlive}} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,useSeasonStore.getState().loadEpoch)}>{content}</EndingCG>:content;
 }

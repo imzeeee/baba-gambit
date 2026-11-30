@@ -41,12 +41,19 @@ import type {IntelAction} from '../v3/intrigue/intel';
 import {executeLoophole} from '../v3/intrigue/loopholes';
 import {readBookState,type BookState} from '../v3/intrigue/rulebook';
 import {startCampaignPresentation,syncCampaignPresentation,finishCampaignPresentation,readCampaignPresentation} from '../v3/presentation/campaign';
+import {canPayMinorityBribe} from '../minigames/minorityGame/control';
+import type {MinorityState} from '../minigames/minorityGame/engine';
+import {minorityBribeReceipt,transferMinorityBribe} from '../v31/minorityPayments';
+import {checkpointCampaignComic} from '../v31/comicCampaign';
+import {settleMinorityControlCampaign} from '../v31/minorityCampaign';
+import type {ComicStoryState} from '../v3/presentation/comicState';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
   useBlackBoxCard, getProfileDelta,
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  checkpointComic: (story:ComicStoryState,epoch:number) => void;
   finishPresentation: (id:string,epoch:number) => void;
   useIntel: (action:IntelAction) => void;
   markRulebook: (book:BookState,epoch:number) => void;
@@ -223,6 +230,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     act: (action) => transition((state, rng) => social(state, action, rng),action),
     useIntel: action=>transition(state=>applyCampaignIntel(state,action)),
     finishPresentation: (id,epoch)=>{if(epoch!==get().loadEpoch)return;const before=get().season,next=finishCampaignPresentation(before,id);if(next!==before)set({season:next});},
+    checkpointComic: (story,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const before=get().season,next=checkpointCampaignComic(before,story);if(next!==before)set({season:next});},
     markRulebook: (book,epoch)=>{
       if(epoch!==get().loadEpoch||!get().hasRun)return;
       const season=ensureCampaignIntrigue(get().season),previous=readBookState(season.intrigue?.book),next=readBookState(book);
@@ -275,6 +283,12 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     burnMain: (playerId, reason, sessionId, matchId) => {
       const state = get().season;
       if (state.sessionId !== sessionId || state.mainMatchId !== matchId) return false;
+      if(reason.startsWith('MINORITY_BRIBE:')){
+        const runtime=get().runtimeSnapshots[matchId],receipt=minorityBribeReceipt(reason);
+        if(state.phase!=='MAIN_MATCH'||state.developerSkipMain||state.activeModifier?.disablePieceBurn||runtime?.pluginId!=='minorityGame'||!receipt||state.mainBurnCounts[playerId]?.[reason]||!canPayMinorityBribe(runtime.state as MinorityState,playerId,reason))return false;
+        const players=transferMinorityBribe(state.players,playerId,reason);if(!players)return false;
+        commit(state,{...state,players,mainBurnCounts:{...state.mainBurnCounts,[playerId]:{...state.mainBurnCounts[playerId],[reason]:1}}});return true;
+      }
       if(reason.includes(':')) {
         const runtime=get().runtimeSnapshots[matchId];
         if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
@@ -285,7 +299,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     completeMain: (result, sessionId, matchId) => {
       if (get().season.sessionId !== sessionId) return;
       const before = get().season;
-      transition((state) => settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]));
+      transition((state) => settleMinorityControlCampaign(state,settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]),get().runtimeSnapshots[matchId]));
       if (before !== get().season && get().season.settledMainMatchIds.includes(matchId) && result.profileDelta) {
         useMetaStore.getState().recordProfile(result.profileDelta, `${sessionId}-${matchId}-profile`);
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });

@@ -1,3 +1,4 @@
+import {MatchRegion} from '../v31/BattleDock';
 import {useState} from 'react';
 import type {ContactDashboard,HorseDashboard} from './strategicAdapters';
 
@@ -24,7 +25,7 @@ export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
       </div>
       <div className="sv3-track-intel">{d.ownIntel.filter(i=>i.trackIndex===t.trackIndex).map((i,index)=><span key={index} className={`sv3-intel-chip ${i.certainty.toLowerCase()}`} title={`${i.source} · ${i.certainty==='CONFIRMED'?'合法确定情报':i.certainty==='DISPROVED'?'已被公开结果证伪':'尚未核实的传闻'}`}>R{i.round} {signed(i.delta)}格 {i.certainty==='CONFIRMED'?'◆':i.certainty==='DISPROVED'?'×':'?'}</span>)}</div>
     </div>)}</div>
-    <p className="sv3-caption">0—{d.markerEnd} 为公开身位的动态视觉标尺，标尺端不代表获胜阈值；第5轮按最终距离排名。◆ 你的确定情报　? 合法获取的未核实传闻　× 已证伪</p>
+    <MatchRegion target="records"><p className="sv3-caption">0—{d.markerEnd} 为公开身位的动态视觉标尺，标尺端不代表获胜阈值；第5轮按最终距离排名。◆ 你的确定情报　? 合法获取的未核实传闻　× 已证伪</p></MatchRegion>
 
     <div className="sv3-panel-title"><h2>股价终端</h2><span>第 {selected} 轮读数 · 仅已清算价格</span></div>
     <div className="sv3-price-chart">
@@ -46,7 +47,7 @@ export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
       <dl><div><dt>公开净买盘</dt><dd className={changeClass(t.netBuy)}>{signed(t.netBuy)} 股</dd></div><div><dt>你的持仓</dt><dd>{t.holding} 股</dd></div><div><dt>持仓均价</dt><dd>{t.averageCost===null?'—':number(t.averageCost)}</dd></div><div><dt>浮动盈亏</dt><dd className={changeClass(t.floatingPnl??0)}>{t.floatingPnl===null?'待补成交记录':signed(t.floatingPnl)}</dd></div></dl>
       <div className="sv3-order-heat" role="meter" aria-label={`${t.name}已结算净买盘`} aria-valuemin={-24} aria-valuemax={24} aria-valuenow={t.netBuy}><span style={{left:`${t.netBuy<0?50-Math.min(24,-t.netBuy)/24*50:50}%`,width:`${Math.min(24,Math.abs(t.netBuy))/24*50}%`}} className={t.netBuy<0?'negative':'positive'}/></div>
     </div>)}</div>
-    <details className="sv3-report"><summary>展开全场公开现金与当前市值</summary><div className="sv3-cash-bars">{d.actors.map(a=><div key={a.id}><span>{a.name}</span><div className="sv3-bar-track"><i style={{width:`${Math.max(0,a.cash)/cashMax*100}%`}}/></div><b>{a.cash}</b><small>市值 {a.marketValue} · ◇{a.pieces}</small></div>)}</div><p className="sv3-caption">市值按当前公开股价计算；终局兑付另按赛道名次。浮盈不含未来卖出手续费，卖出保留剩余持仓均价。</p></details>
+    <MatchRegion target="records"><details className="sv3-report"><summary>展开全场公开现金与当前市值</summary><div className="sv3-cash-bars">{d.actors.map(a=><div key={a.id}><span>{a.name}</span><div className="sv3-bar-track"><i style={{width:`${Math.max(0,a.cash)/cashMax*100}%`}}/></div><b>{a.cash}</b><small>市值 {a.marketValue} · ◇{a.pieces}</small></div>)}</div><p className="sv3-caption">市值按当前公开股价计算；终局兑付另按赛道名次。浮盈不含未来卖出手续费，卖出保留剩余持仓均价。</p></details></MatchRegion>
   </section>;
 }
 
@@ -72,7 +73,7 @@ export function ContactDashboardPanel({data:d}:{data:ContactDashboard}){
       </>:<p className="sv3-caption">已结算 {d.completedRounds} 轮。尚未揭晓的邀约与拒绝不会绘入监控网。点击角色可查看独处、轮空与已获检测。</p>}
       <button type="button" className="button" onClick={()=>setSelected(null)} disabled={!active}>显示全部公开路径</button>
     </div></div>
-    <div className="sv3-contact-cards">{d.nodes.map(n=><button type="button" key={n.id} className={`sv3-contact-card ${n.isViewer?'self':''}`} onClick={()=>setSelected(n.id)} aria-pressed={active?.id===n.id}><b>{n.name}{n.isViewer?' · 你':''}</b><span>{n.contacts} 次接触 · 独处 {n.aloneRounds.length}</span><small>{n.ownState?`私密回执：${n.ownState==='INFECTED'?'已感染':'健康'}`:n.test?`检测 R${n.test.round} · ${n.test.positive?'阳性':'当时阴性'}${n.test.stale?'（旧）':''}`:'感染状态：未确认'}</small></button>)}</div>
+    <MatchRegion target="records"><div className="sv3-contact-cards">{d.nodes.map(n=><button type="button" key={n.id} className={`sv3-contact-card ${n.isViewer?'self':''}`} onClick={()=>setSelected(n.id)} aria-pressed={active?.id===n.id}><b>{n.name}{n.isViewer?' · 你':''}</b><span>{n.contacts} 次接触 · 独处 {n.aloneRounds.length}</span><small>{n.ownState?`私密回执：${n.ownState==='INFECTED'?'已感染':'健康'}`:n.test?`检测 R${n.test.round} · ${n.test.positive?'阳性':'当时阴性'}${n.test.stale?'（旧）':''}`:'感染状态：未确认'}</small></button>)}</div></MatchRegion>
     <p className="sv3-caption">绿色连线只标记你的接触路径。节点外环仅来自你付费获得的检测；未确认角色统一中性显示，不能据此判定感染。</p>
   </section>;
 }

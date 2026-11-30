@@ -1,7 +1,7 @@
 /** Optional paths are relative to Vite's base. Empty slots require no network or image assets. */
 export type IntroPanelId='debt'|'invitation'|'transport'|'hall'|'wrist';
 export type EndingKind='NORMAL'|'TRUE'|'MIRROR_DEFEAT';
-export type IllustrationSlot=IntroPanelId|'ending_normal'|'ending_true'|'ending_mirror_defeat';
+export type IllustrationSlot=IntroPanelId|import('./comicData').ComicArtId|'ending_normal'|'ending_true'|'ending_mirror_defeat';
 export const IMAGE_OVERRIDES:Partial<Record<IllustrationSlot,string>>={};
 export const INTRO_PANELS:readonly {id:IntroPanelId;title:string;caption:string;detail:string}[]=[
   {id:'debt',title:'01 / 催款通知',caption:'医院的预约单，被催款通知盖住了。',detail:'催收日期不断提前。你可以推迟接电话，却不能推迟下一次治疗。'},
