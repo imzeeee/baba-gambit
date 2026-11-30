@@ -6,6 +6,7 @@ import type { DifficultyLevel } from '../../v2/types';
 import type { PlayerProfile } from '../../types/meta';
 import { difficultyPersonality } from '../../v2/difficulty';
 import { buildMirrorModel, chooseMirrorCard } from '../../override/mirror';
+import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
 import {
   ALL_CARDS,
   cardColor,
@@ -55,13 +56,27 @@ function opponentDistribution(observation: AiObservation): { card: CardValue; we
 /** No private opponent fields are accepted by this decision function. */
 export function chooseCard(
   observation: AiObservation,
-  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'>>,
+  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'|'id'|'psyche'>>,
   day: number,
   rng: RandomSource = Math.random,
   difficulty: DifficultyLevel = 'pro',
   profile: Partial<PlayerProfile> = {},
 ): CardDecision {
   if (observation.ownHand.length === 0) throw new Error('AI 没有可用手牌。');
+  const policy=mentalPolicy(player,{gameId:'blackAndWhite',round:observation.round,leading:observation.scores[observation.ownSeat]>observation.scores[oppositeSeat(observation.ownSeat)]});
+  if(policy){
+    if(forcedHeavy(policy)||policy.collapse==='FOLLOW'){
+      const card=(forcedHeavy(policy)?Math.max(...observation.ownHand):Math.min(...observation.ownHand)) as CardValue;
+      const strategy:CardStrategy=forcedHeavy(policy)?'DOMINATE':'SACRIFICE';
+      return {card,strategy,expectedOpponent:estimateOpponent(observation),effective:evaluateTilt(mentalPersonality(player),{day,pieceCount:player.pieces.length}),probabilities:[{action:{card,strategy},utility:100,probability:1}]};
+    }
+    if(policy.bluffBias<=-.5){
+      const expectedOpponent=estimateOpponent(observation),card=[...observation.ownHand].filter(c=>c>expectedOpponent).sort((a,b)=>a-b)[0]??Math.max(...observation.ownHand) as CardValue;
+      const strategy:CardStrategy=card>=7?'DOMINATE':'PRECISION';
+      return {card:card as CardValue,strategy,expectedOpponent,effective:evaluateTilt(mentalPersonality(player),{day,pieceCount:player.pieces.length}),probabilities:[{action:{card:card as CardValue,strategy},utility:100,probability:1}]};
+    }
+    player={...player,personality:mentalPersonality(player,{gameId:'blackAndWhite',round:observation.round,leading:observation.scores[observation.ownSeat]>observation.scores[oppositeSeat(observation.ownSeat)]})};
+  }
   if (difficulty === 'god') {
     const decision = chooseMirrorCard(observation, buildMirrorModel(profile), [], rng);
     const strategy = (card: CardValue): CardStrategy => card <= 1 ? 'BLUFF' : card >= 7 ? 'DOMINATE' : 'PRECISION';

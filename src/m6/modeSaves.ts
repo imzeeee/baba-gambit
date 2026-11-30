@@ -3,6 +3,10 @@ import {validM3Players,record} from '../m3/validation';
 import {runtimeValid} from '../v2/saves';
 import {listMainMetadata,listDeathMetadata} from '../minigames/catalog';
 import {getModifier,listCompatibleModifiers} from './modifiers';
+import {restoreLedgerHistory} from '../v3/ledgerPersistence';
+import {readMindReceipts,readPsycheRoster} from '../v3/psychology/persistence';
+import {createV2SeasonPlayers} from '../data/npcs';
+import {createSeededRng} from '../utils/rng';
 
 export const MODE_STORAGE_KEY='black-box-protocol-modes-v2';
 export interface ModeStorage {getItem:(key:string)=>string|null;setItem:(key:string,value:string)=>void;removeItem:(key:string)=>void}
@@ -12,6 +16,13 @@ export const emptyModeSaves=():ModeSaves=>({version:1,endless:null,arena:null,le
 const int=(x:unknown,max=Number.MAX_SAFE_INTEGER)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0&&x<=max;
 const str=(x:unknown)=>typeof x==='string'&&x.length>0&&x.length<=250;
 const diff=(x:unknown)=>['rookie','pro','god'].includes(String(x));
+function restoreEndlessLedger(value:unknown):unknown{
+  if(!record(value))return value;
+  const matches=new Set(Array.isArray(value.settledRounds)?value.settledRounds.filter(n=>int(n)&&Number(n)>0).map(n=>`${String(value.id)}-round-${n}`):[]);
+  return {...value,publicLedgerHistory:restoreLedgerHistory(value.publicLedgerHistory,matches),
+    ...(value.mindHistory!==undefined?{mindHistory:readMindReceipts(value.mindHistory,matches,diff(value.initialDifficulty)?value.initialDifficulty as 'rookie'|'pro'|'god':'pro')}:{ }),
+    ...(value.psycheByActor!==undefined?{psycheByActor:readPsycheRoster(value.psycheByActor,createV2SeasonPlayers(8,createSeededRng(0)))}:{})};
+}
 function jsonSafe(value:unknown):boolean {
   let count=0;const ancestors=new Set<object>();const visit=(v:unknown,depth:number):boolean=>{
     if(++count>500000||depth>80)return false;
@@ -51,11 +62,12 @@ export function parseModeSaves(raw:string|null):{state:ModeSaves;notice:string|n
   if(!raw)return {state:emptyModeSaves(),notice:null};
   try{const v:unknown=JSON.parse(raw);if(!record(v)||v.version!==1)throw new Error('版本无效');
     const leaderboard=Array.isArray(v.leaderboard)?v.leaderboard.filter((e):e is StreakRecord=>record(e)&&str(e.runId)&&int(e.seed,0xffffffff)&&int(e.streak)&&diff(e.difficulty)&&typeof e.updatedAt==='string'&&Number.isFinite(Date.parse(e.updatedAt))).slice(0,100).reduce<StreakRecord[]>((b,e)=>upsertStreak(b,e),[]):[];
-    const endless=v.endless===null?null:isEndlessRun(v.endless)?v.endless:null,arena=v.arena===null?null:isArenaRun(v.arena)?v.arena:null;
+    const restored=restoreEndlessLedger(v.endless);
+    const endless=v.endless===null?null:isEndlessRun(restored)?restored:null,arena=v.arena===null?null:isArenaRun(v.arena)?v.arena:null;
     return {state:{version:1,endless,arena,leaderboard},notice:v.endless!==null&&!endless||v.arena!==null&&!arena?'一份模式快照损坏，已隔离；其他存档与连胜榜保持可用。':null};
   }catch{return {state:emptyModeSaves(),notice:'无法读取纯玩模式存档，已回退空白；原赛季与永久档案不受影响。'};}
 }
-export function serializeModeSaves(state:ModeSaves):string {if(!jsonSafe(state)||state.endless!==null&&!isEndlessRun(state.endless)||state.arena!==null&&!isArenaRun(state.arena))throw new Error('模式存档状态无效。');return JSON.stringify(state);}
+export function serializeModeSaves(state:ModeSaves):string {const normalized={...state,endless:restoreEndlessLedger(state.endless)};if(!jsonSafe(normalized)||normalized.endless!==null&&!isEndlessRun(normalized.endless)||state.arena!==null&&!isArenaRun(state.arena))throw new Error('模式存档状态无效。');return JSON.stringify(normalized);}
 export function browserModeStorage():ModeStorage|undefined{try{return typeof localStorage!=='undefined'?localStorage:undefined;}catch{return undefined;}}
 export function readModeSaves(storage=browserModeStorage()):{state:ModeSaves;notice:string|null}{try{return parseModeSaves(storage?.getItem(MODE_STORAGE_KEY)??null);}catch{return {state:emptyModeSaves(),notice:'浏览器存储不可用，本次纯玩进度仅保留在当前会话。'};}}
 export function writeModeSaves(state:ModeSaves,storage=browserModeStorage()):boolean{try{const raw=serializeModeSaves(state);if(!storage)return false;storage.setItem(MODE_STORAGE_KEY,raw);return true;}catch{return false;}}

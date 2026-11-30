@@ -1,4 +1,5 @@
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
+import {mentalPolicy} from '../../v3/psychology/decision';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
 import {scoreMastermind} from '../../meta/puzzles';
@@ -23,7 +24,8 @@ export function setCipherSecret(s:DualCipherState,id:string,secret:number[]):Dua
 }
 export function buildCipherObservation(s:DualCipherState,id:string) {
   if(!s.players.some(p=>p.id===id))throw new Error('观察者无效。');
-  return {actorId:id,round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!),revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null};
+  const actor=s.players.find(p=>p.id===id)!;
+  return {actorId:id,round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!),revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
 }
 export type CipherObservation=ReturnType<typeof buildCipherObservation>;
 export const ALL_CIPHERS:number[][]=[];
@@ -32,9 +34,11 @@ export function cipherCandidates(o:CipherObservation):number[][] {
   return ALL_CIPHERS.filter(candidate=>o.revealed.every(n=>candidate.includes(n))&&o.attempts.every(a=>{const f=scoreMastermind(candidate,a.guess);return f.bulls===a.bulls&&f.cows===a.cows;}));
 }
 export function chooseCipherGuess(o:CipherObservation,rng:RandomSource):number[] {
+  const policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'dualCipher',round:o.round}):null;
   const unused=(pool:number[][])=>pool.filter(c=>!o.attempts.some(a=>a.guess.join('')===c.join('')));
   const candidates=unused(cipherCandidates(o));if(!candidates.length)throw new Error('反馈不一致，候选集为空。');
   if(candidates.length===1)return [...candidates[0]!];
+  if(policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))){const pool=unused(ALL_CIPHERS).filter(c=>o.revealed.every(n=>c.includes(n)));return [...pool[Math.floor(rng()*pool.length)]!];}
   if(o.difficulty==='rookie'&&rng()<.18){const pool=unused(ALL_CIPHERS).filter(c=>o.revealed.every(n=>c.includes(n)));return [...pool[Math.floor(rng()*pool.length)]!];}
   if(o.difficulty!=='god'||o.attempts.length===0)return [...candidates[Math.floor(rng()*candidates.length)]!];
   // At most 96 probes × 360 candidates; first-move symmetry avoids needless exhaustive work.

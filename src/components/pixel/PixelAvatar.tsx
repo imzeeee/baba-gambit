@@ -1,4 +1,5 @@
 import type { EmotionState } from '../../types/game';
+import {usePortraitCue} from '../../v3/psychology/context';
 
 export interface PixelAvatarProps {
   seed: string;
@@ -36,6 +37,7 @@ export function PixelAvatar({
   imageSrc,
   accent = '#2ec4b6',
 }: PixelAvatarProps) {
+  const mind=usePortraitCue(seed,name);
   const hash = hashSeed(seed);
   const palette = PALETTES[hash % PALETTES.length]!;
   const longHair = ((hash >>> 4) & 1) === 1;
@@ -48,9 +50,10 @@ export function PixelAvatar({
 
   return (
     <div
-      className={`pixel-avatar ${className}`.trim()}
+      className={`pixel-avatar ${className}${mind?` mind-${mind.cue.intensity}${mind.rookie?' mind-rookie':''}`:''}`.trim()}
       data-emotion={emotion}
       data-speaking={speaking}
+      data-mind-cue={mind?.cue.intensity}
       style={{ imageRendering: 'pixelated' }}
     >
       {imageSrc ? (
@@ -127,6 +130,10 @@ export function PixelAvatar({
             <path d="M36 38H47V45H36ZM51 38H62V45H51ZM47 40H51M33 39H36M62 39H65"
               stroke="#596875" strokeWidth="1" fill="none" />
           )}
+          {mind&&<g aria-hidden="true">
+            {mind.cue.glance&&<g className="mind-glance"><rect x="40" y="40" width="2" height="2" fill="#c4d5c5"/><rect x="54" y="40" width="2" height="2" fill="#c4d5c5"/></g>}
+            {mind.cue.sweat&&<g className="mind-sweat"><path d="M65 31h2v4h2v5h-6v-5h2z" fill="#80c7ce"/><rect x="64" y="36" width="2" height="2" fill="#d2f2df"/></g>}
+          </g>}
           <path d="M48 42H50V48H53V50H48Z" fill={palette.shade} />
           {/* Collared coat and accent stripe. */}
           <path d="M35 70L43 77H54L62 70H68V75H76V82H81V96H15V82H20V76H28V72Z" fill={palette.coat} />
@@ -137,6 +144,7 @@ export function PixelAvatar({
           <rect x="18" y="93" width="60" height="3" fill="#101522" opacity=".45" />
         </svg>
       )}
+      {mind?.cue.tremble&&<span className="mind-portrait-border" aria-hidden="true"/>}
     </div>
   );
 }

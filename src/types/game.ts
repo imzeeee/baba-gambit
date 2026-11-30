@@ -1,3 +1,4 @@
+import type {NpcPsyche} from '../v3/psychology/types';
 export type EmotionState = 'calm' | 'smirk' | 'sweat' | 'tilt';
 
 export type DayPhase =
@@ -54,6 +55,8 @@ export interface Player {
   avatarSeed: string;
   debtLabel?: string;
   profileStages?: {surface: string; weakness: string; relic: string};
+  /** Optional on legacy snapshots; exact cognition is never a public dashboard field. */
+  psyche?: NpcPsyche;
 }
 
 export interface AllianceContract {

@@ -2,10 +2,12 @@ import { useEffect } from 'react';
 import { useSeasonStore } from '../store/useSeasonStore';
 import { playSfx } from '../utils/sfx';
 import OverrideBattleView from './OverrideBattleView';
+import {useRevealGate} from '../v3/presentation/revealGate';
 import './override.css';
 import './ending.css';
 
 export default function OverrideFlow() {
+  const gate=useRevealGate();
   const { season, overrideBattle, mirrorModel, mirrorLog, beginOverride, dispatchOverride, restart, error, loadEpoch } = useSeasonStore();
   useEffect(() => {
     if (season.overrideStage !== 'HIJACK') return;
@@ -24,7 +26,8 @@ export default function OverrideFlow() {
   </section>;
   if (!overrideBattle || !mirrorModel) return <p className="season-error" role="alert">覆写连接异常。<button className="text-button" onClick={restart}>开启新周目</button></p>;
   const dispatch = (action: Parameters<typeof dispatchOverride>[0]) => {
-    if (useSeasonStore.getState().loadEpoch === loadEpoch) dispatchOverride(action, season.sessionId, overrideBattle.revision);
+    const apply=()=>{if (useSeasonStore.getState().loadEpoch === loadEpoch) dispatchOverride(action, season.sessionId, overrideBattle.revision);};
+    if(action.kind==='REVEAL'||action.kind==='TIEBREAK')gate.defer(`${overrideBattle.id}:${overrideBattle.revision}:${action.kind}`,'系统覆写终裁即将揭晓',apply);else if(!gate.pending())apply();
   };
   return <><OverrideBattleView battle={overrideBattle} model={mirrorModel} decisionLog={mirrorLog} day={season.day}
     developerMode={Boolean(season.developerOverridePreview)} onPurchase={(rule) => dispatch({kind: 'PURCHASE', rule})}

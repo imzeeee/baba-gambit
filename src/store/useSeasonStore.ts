@@ -35,12 +35,22 @@ import {profileLedgerEventId} from '../meta/profileEvents';
 import {mountCampaignModifier} from '../m6/seasonModifiers';
 import {skipCampaignStories} from '../m6/StoryPlayback';
 import {useProgressStore} from './useProgressStore';
+import {ensureCampaignPsychology,syncCampaignPsychology,takeRuntimePsychology,type CampaignPsychAction} from '../v3/psychology/campaign';
+import {ensureCampaignIntrigue,syncCampaignIntrigue,applyCampaignIntel,takeRuntimeBook,addCampaignClue,transferLoopholePiece,settleHedgePieces,type LoopholeCost} from '../v3/intrigue/campaign';
+import type {IntelAction} from '../v3/intrigue/intel';
+import {executeLoophole} from '../v3/intrigue/loopholes';
+import {readBookState,type BookState} from '../v3/intrigue/rulebook';
+import {startCampaignPresentation,syncCampaignPresentation,finishCampaignPresentation,readCampaignPresentation} from '../v3/presentation/campaign';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
   useBlackBoxCard, getProfileDelta,
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  finishPresentation: (id:string,epoch:number) => void;
+  useIntel: (action:IntelAction) => void;
+  markRulebook: (book:BookState,epoch:number) => void;
+  payLoophole: (cost:LoopholeCost,sessionId:string,matchId:string,epoch:number) => boolean;
   season: SeasonState;
   error: string | null;
   restart: () => void;
@@ -96,6 +106,7 @@ export type OverrideCommand = { kind: 'PURCHASE'; rule: OverrideRule } | { kind:
   | { kind: 'BOSS' | 'REVEAL' | 'ADVANCE' | 'TIEBREAK' };
 
 let sequence = 1;
+const knownWeaknessIds=()=>Object.entries(useDossierStore.getState().entries).filter(([,entry])=>entry.weakness).map(([id])=>id);
 const sessionPrefix = `season-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
 function appendStories(season: SeasonState, events: StoryEvent[]): SeasonState {
   if (!season.m2 || !events.length) return season;
@@ -105,20 +116,23 @@ function appendStories(season: SeasonState, events: StoryEvent[]): SeasonState {
 }
 function prepareCampaign(season: SeasonState): SeasonState {
   if (!season.config) return season;
-  const next = ensureM2(mountCampaignModifier(season));
+  const next = ensureM2(ensureCampaignPsychology(mountCampaignModifier(season)));
   useDossierStore.getState().observe(null, next);
-  return appendStories(next, deriveStoryEvents(null, next));
+  return startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)));
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
-  const commit = (previous: SeasonState, raw: SeasonState) => {
+  const commit = (previous: SeasonState, raw: SeasonState, action?:CampaignPsychAction) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
     let next = applySeasonMeta(previous, mountCampaignModifier(raw), meta.imprints.map((piece) => piece.glyphId));
     next = applyEndingProgression(previous, next, meta);
     if (next.config) {
+      next = syncCampaignPsychology(previous,next,action);
       next = refreshM2(previous, next);
       next = appendStories(next, next.phase === 'OVERRIDE' ? [] : deriveStoryEvents(previous, next));
       useDossierStore.getState().observe(previous, next);
+      next=syncCampaignIntrigue(previous,next,knownWeaknessIds());
+      next=syncCampaignPresentation(previous,next);
     }
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
@@ -129,12 +143,12 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       meta.recordProfile(delta, profileLedgerEventId(next));
     }
   };
-  const transition = (apply: (state: SeasonState, rng: RandomSource) => SeasonState) => {
+  const transition = (apply: (state: SeasonState, rng: RandomSource) => SeasonState, action?:CampaignPsychAction) => {
     try {
       const previous = get().season;
       const stream = previous.rngSeed === undefined ? null : createTrackedRng(previous.rngSeed, previous.rngStep ?? 0);
       const raw = apply(previous, stream?.next ?? Math.random);
-      commit(previous, raw !== previous && stream ? {...raw, rngStep: stream.getStep()} : raw);
+      commit(previous, raw !== previous && stream ? {...raw, rngStep: stream.getStep()} : raw,action);
     }
     catch (error) { set({ error: error instanceof Error ? error.message : '操作未完成。' }); }
   };
@@ -178,9 +192,11 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const loaded = useSaveStore.getState().load(slot);
       if (!loaded) { set({error: useSaveStore.getState().notice}); return false; }
       const revision = Math.max(get().saveRevision, loaded.saveRevision, useSaveStore.getState().slots.autosave?.meta.revision ?? 0) + 1;
-      const season = skipCampaignStories(ensureM2(loaded.season));
+      let season = skipCampaignStories(ensureM2(ensureCampaignPsychology(loaded.season)));
       useProgressStore.getState().recordSeasonHonor(season);
       useDossierStore.getState().observe(null, season);
+      season=ensureCampaignIntrigue(season,knownWeaknessIds());
+      if(season.presentation)season={...season,presentation:readCampaignPresentation(season.presentation)};
       set({...loaded, season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
     },
     checkpointRuntime: (runtime, epoch) => {
@@ -196,14 +212,31 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const seenStoryIds = finishedVignettes && Array.isArray(breaches) ? [...new Set([...(state.m2!.seenStoryIds ?? []),
         ...breaches.filter((event) => state.contracts.some((contract) => contract.id === event.contractId))
           .map((event) => `${state.sessionId}:story:betrayal:${event.contractId}`)])] : null;
+      const mental=takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime);
       set({runtimeSnapshots: {...get().runtimeSnapshots, [expected]: runtime},
-        ...(seenStoryIds ? {season: {...state, m2: {...state.m2!, seenStoryIds}}} : {})});
+        ...(seenStoryIds ? {season: {...mental, m2: {...mental.m2!, seenStoryIds}}} : mental!==state?{season:mental}:{})});
     },
     checkpointNight: (id, runtime, epoch) => {
       if (epoch !== get().loadEpoch || get().season.phase !== 'NIGHT_SHIFT' || !get().nightAttempts[id]) return;
       set({nightRuntimes: {...get().nightRuntimes, [id]: runtime}});
     },
-    act: (action) => transition((state, rng) => social(state, action, rng)),
+    act: (action) => transition((state, rng) => social(state, action, rng),action),
+    useIntel: action=>transition(state=>applyCampaignIntel(state,action)),
+    finishPresentation: (id,epoch)=>{if(epoch!==get().loadEpoch)return;const before=get().season,next=finishCampaignPresentation(before,id);if(next!==before)set({season:next});},
+    markRulebook: (book,epoch)=>{
+      if(epoch!==get().loadEpoch||!get().hasRun)return;
+      const season=ensureCampaignIntrigue(get().season),previous=readBookState(season.intrigue?.book),next=readBookState(book);
+      if(season.intrigue)set({season:{...season,intrigue:{...season.intrigue,book:readBookState({marks:[...previous.marks,...next.marks],clues:[...previous.clues,...next.clues]})}}});
+    },
+    payLoophole: (cost,sessionId,matchId,epoch)=>{
+      const state=get().season;
+      if(epoch!==get().loadEpoch||sessionId!==state.sessionId||state.phase!=='MAIN_MATCH'||state.mainMatchId!==matchId)return false;
+      const runtime=get().runtimeSnapshots[matchId];if(!runtime||runtime.pluginId!=='commonsPlunder')return false;
+      const candidate=executeLoophole(runtime,{humanId:state.players.find(p=>p.isHuman)!.id,day:state.day,seed:deriveRngSeed(state.rngSeed??1,`main-${state.day}`),difficulty:state.config?.difficulty??'pro'},{gameId:'commonsPlunder',targetId:cost.toId});
+      if(!candidate?.cost||JSON.stringify(candidate.cost)!==JSON.stringify(cost))return false;
+      const players=transferLoopholePiece(state.players,cost);if(!players)return false;
+      commit(state,{...state,players,log:[...state.log,`雇佣拆台：向${players.find(p=>p.id===cost.toId)!.name}转交1枚现有匹斯。`]});return true;
+    },
     visitRoom: (roomId) => transition((state) => enterRoom(state, roomId)),
     listenRoom: () => transition((state) => listenRoom(state)),
     roomAct: (action) => transition((state, rng) => {
@@ -211,7 +244,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       if (state.m2.pendingNegotiationId) throw new Error('请先回应正在进行的谈判。');
       const next = social(state, action, rng);
       return action.kind === 'PROBE' ? discoverTargetSquads(next, action.targetId) : next;
-    }),
+    },action),
     proposeTactic: (input) => transition((state) => proposeTactic(state, input)),
     respondNegotiation: (response) => transition((state) => respondNegotiation(state, response)),
     poach: (input) => transition((state) => poach(state, input)),
@@ -252,7 +285,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     completeMain: (result, sessionId, matchId) => {
       if (get().season.sessionId !== sessionId) return;
       const before = get().season;
-      transition((state) => completeMainMatch(state, result, matchId));
+      transition((state) => settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]));
       if (before !== get().season && get().season.settledMainMatchIds.includes(matchId) && result.profileDelta) {
         useMetaStore.getState().recordProfile(result.profileDelta, `${sessionId}-${matchId}-profile`);
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });
@@ -324,7 +357,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const detained = state.players.find((player) => player.isHuman)!.isDetained;
       const attempt: NightAttempt = { id: nightId, nightId, sessionId: state.sessionId, detained,
         deadlineAt: detained ? null : Date.now() + 60_000, status: 'ACTIVE' };
-      set({ nightAttempts: { ...get().nightAttempts, [nightId]: attempt }, error: null });
+      set({ nightAttempts: { ...get().nightAttempts, [nightId]: attempt }, error: null,
+        ...(state.config?{season:addCampaignClue(state,'night')}: {}) });
       return attempt;
     },
     failTerminal: (attemptId) => {
@@ -344,6 +378,12 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         commit(state, next);
         set({ nightAttempts: { ...get().nightAttempts, [attemptId]: { ...attempt, status: 'CLAIMED' } } });
         useMetaStore.getState().unlockNextArchive(attempt.nightId);
+        if(state.config){
+          const unknown=state.players.filter(p=>!p.isHuman&&!knownWeaknessIds().includes(p.id));
+          const npc=unknown[deriveRngSeed(state.rngSeed??1,`${attempt.nightId}:debt-file`)%Math.max(1,unknown.length)];
+          if(npc)useDossierStore.getState().unlock([{characterId:npc.id,stage:'weakness',reason:'ENCOUNTER',eventId:`${attempt.id}:night-debt:${npc.id}`}]);
+          set({season:ensureCampaignIntrigue(get().season,knownWeaknessIds())});
+        }
         return true;
       } catch (error) { set({ error: error instanceof Error ? error.message : '本次奖励已失效。' }); return false; }
     },

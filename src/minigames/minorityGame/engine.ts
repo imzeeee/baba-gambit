@@ -1,3 +1,5 @@
+import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
+import {latestLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
 import type { Player } from '../../types/game';
@@ -36,7 +38,7 @@ export interface MinorityRoundRecord {
   forcedId?: string;
 }
 
-export interface MinorityState extends MinorityInput {
+export interface MinorityState extends MinorityInput, WithLoopholes {
   phase: MinorityPhase;
   round: number;
   activeIds: string[];
@@ -55,6 +57,7 @@ export interface MinorityState extends MinorityInput {
 }
 
 export interface MinorityObservation {
+  matchId?: string;
   m2Enabled?: boolean;
   difficulty?: DifficultyLevel;
   profileSnapshot?: Partial<PlayerProfile>;
@@ -117,7 +120,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
     scoreGap: state.scores[playerId] - Math.max(...Object.values(state.scores)),
   });
   return {
-    actor: adjusted, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    actor: adjusted, matchId:state.matchId, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     participants: state.players.filter((player) => state.activeIds.includes(player.id)).map((player) => ({
       id: player.id, codename: player.codename, personality: { ...player.personality }, pieceCount: player.pieces.length,
@@ -162,6 +165,9 @@ export function lockMinorityVote(state: MinorityState, playerId: string, side: V
   if (state.phase !== 'VOTE' || !validSide(side)) throw new Error('当前不能提交匿名投票。');
   participant(state, playerId);
   if (state.votes[playerId]) throw new Error('本轮投票已锁定。');
+  const hedge=latestLoophole(state,'minorityGame',state.round);
+  if(hedge?.side&&playerId===hedge.humanId)side=hedge.side;
+  if(hedge?.side&&playerId===hedge.targetId)side=hedge.side==='A'?'B':'A';
   const votes = { ...state.votes, [playerId]: side };
   return { ...state, votes, phase: state.activeIds.every((id) => votes[id]) ? 'REVEAL' : 'VOTE' };
 }
@@ -173,7 +179,7 @@ export function lockMinorityVotes(state: MinorityState, humanSide?: VoteSide, rn
   if (human && !validSide(humanSide)) throw new Error('请选择匿名投票 A 或 B。');
   const choices = state.players.filter((entry) => state.activeIds.includes(entry.id)).map((player) => ({
     id: player.id,
-    side: player.isHuman ? humanSide! : chooseMinorityVote(buildMinorityObservation(state, player.id), rng).vote,
+    side: player.isHuman ? humanSide! : (():VoteSide=>{const d=resolveIntelDirective(player,'minorityGame',state.matchId),t=getIntelTarget(player,'minorityGame',state.matchId);return d?.command?.kind==='VOTE_A'?'A':d?.command?.kind==='VOTE_B'?'B':t&&validSide(state.declarations[t])?state.declarations[t] as VoteSide:chooseMinorityVote(buildMinorityObservation(state, player.id), rng).vote;})(),
   }));
   let next = state;
   for (const choice of choices) next = lockMinorityVote(next, choice.id, choice.side);

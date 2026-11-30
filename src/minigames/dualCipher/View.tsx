@@ -1,3 +1,4 @@
+import {useRevealGate} from '../../v3/presentation/revealGate';
 import {useState,useEffect,useRef} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
 import {acceptedRuntime} from '../../v2/pluginRuntime';
@@ -6,14 +7,20 @@ import {createDualCipher,validCipher,setCipherSecret,submitCipherGuess,resolveCi
 import PixelAvatar from '../../components/pixel/PixelAvatar';
 import {getContestantPresentation} from '../../data/npcs';
 import {playSfx} from '../../utils/sfx';
+import {CipherDashboard} from '../../v3/DeathPanels';
+import {buildCipherDashboard,buildCipherLedgerFrame} from '../../v3/deathAdapters';
+import BehaviorLedger from '../../v3/BehaviorLedger';
 export default function DualCipherView(props:MinigamePluginProps){
-  const id=props.matchId??'practice-cipher';const [saved]=useState(()=>acceptedRuntime(props.runtime,'dualCipher',id,v=>validateDualCipherRuntime(v,props.players,id)));
+  const gate=useRevealGate();const id=props.matchId??'practice-cipher';const [saved]=useState(()=>acceptedRuntime(props.runtime,'dualCipher',id,v=>validateDualCipherRuntime(v,props.players,id)));
   const [rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));const [s,set]=useState<DualCipherState>(()=>saved?structuredClone(saved.state) as DualCipherState:createDualCipher({...props,matchId:id},rng.next));
   const current=useRef(s),done=useRef(false),[input,setInput]=useState([0,1,2,3]),[notice,setNotice]=useState('');
+  const [notes,setNotes]=useState<number[]>(()=>Array.from({length:6},(_,i)=>{const note=Array.isArray(saved?.ui?.cipherNotes)?saved.ui.cipherNotes[i]:0;return note===1||note===2?note:0;}));
+  const noteRef=useRef(notes);
   const human=s.players.find(p=>p.isHuman)!,npc=s.players.find(p=>!p.isHuman)!;const humanTurn=s.status==='PLAYING'&&s.turn===human.id;
-  const checkpoint=(next:DualCipherState)=>props.onRuntimeChange?.({pluginId:'dualCipher',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{}});
-  function update(next:DualCipherState){current.current=next;checkpoint(next);set(next);}
-  function act(fn:(state:DualCipherState)=>DualCipherState){try{update(fn(current.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'输入无效。');}}
+  const checkpoint=(next:DualCipherState)=>props.onRuntimeChange?.({pluginId:'dualCipher',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{},ui:{cipherNotes:[...noteRef.current]}});
+  function note(index:number){const next=noteRef.current.map((value,i)=>i===index?(value+1)%3:value);noteRef.current=next;setNotes(next);checkpoint(current.current);}
+  function update(next:DualCipherState){const before=current.current;const publish=()=>{if(current.current!==before)return;current.current=next;checkpoint(next);set(next);};if(['FINISHED','TIEBREAK'].includes(next.status)&&next.status!==before.status)gate.defer(`${id}:cipher:${next.round}:${next.status}`,'密码竞速终裁即将揭晓',publish);else publish();}
+  function act(fn:(state:DualCipherState)=>DualCipherState){if(gate.pending())return;try{update(fn(current.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'输入无效。');}}
   useEffect(()=>{checkpoint(current.current);},[]);
   useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==s)return;act(st=>submitCipherGuess(st,npc.id,chooseCipherGuess(buildCipherObservation(st,npc.id),rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getCipherResult(s));}},[s,props.onComplete]);
@@ -30,7 +37,7 @@ export default function DualCipherView(props:MinigamePluginProps){
     {s.revealed[human.id]!.length>0&&<p className="main-notice">你已合法锁定的符号：{s.revealed[human.id]!.map(n=>CIPHER_SYMBOLS[n]).join(' / ')}（不含位置）</p>}
     {s.solvedAt[s.players[0]!.id]!==null&&s.status==='PLAYING'&&<p className="main-notice">先手已破解，后手保留本轮同等追平机会。</p>}
     {s.status==='TIEBREAK'&&<button className="button primary" onClick={()=>act(st=>resolveCipherTiebreak(st,rng.next))}>同轮平局，进行有效线索裁决</button>}
-    <div className="m3-cipher-history">{s.players.map(p=><section key={p.id}><h3>{p.name}的推理反馈</h3>{s.attempts[p.id]!.map((a,index)=><p key={index}>R{a.round} · {a.guess.map(n=>CIPHER_SYMBOLS[n]).join(' ')} <b>Bull {a.bulls} / Cow {a.cows}</b></p>)}</section>)}</div>
+    <CipherDashboard data={buildCipherDashboard(s)} notes={notes} onNote={note}/><BehaviorLedger frame={buildCipherLedgerFrame(s)}/>
     {props.difficulty==='rookie'&&s.status==='PLAYING'&&<p className="main-help">基于你已获得的信息，尚有 {cipherCandidates(buildCipherObservation(s,human.id)).length} 个合法候选。</p>}{notice&&<p role="status" className="main-notice">{notice}</p>}
   </section>;
 }

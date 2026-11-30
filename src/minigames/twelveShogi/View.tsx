@@ -1,3 +1,4 @@
+import {useRevealGate} from '../../v3/presentation/revealGate';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
 import {acceptedRuntime} from '../../v2/pluginRuntime';
@@ -5,19 +6,23 @@ import {createTrackedRng} from '../../v2/random';
 import PixelAvatar from '../../components/pixel/PixelAvatar';
 import {getContestantPresentation} from '../../data/npcs';
 import {playSfx} from '../../utils/sfx';
+import {ShogiDashboard} from '../../v3/DeathPanels';
+import {buildShogiDashboard,buildShogiLedgerFrame} from '../../v3/deathAdapters';
+import BehaviorLedger from '../../v3/BehaviorLedger';
 import {createTwelveShogi,validateTwelveShogiRuntime,legalShogiActions,applyShogiAction,buildShogiObservation,searchShogi,undoShogiMove,canUndoShogi,getShogiResult,SHOGI_LABELS,CAPTIVE_KINDS,shogiAdjudicationScores,type ShogiAction,type CaptiveKind,type TwelveShogiState,type ShogiSearchResult} from './engine';
 
 export default function TwelveShogiView(props:MinigamePluginProps){
-  const id=props.matchId??'practice-shogi';
+  const gate=useRevealGate();const id=props.matchId??'practice-shogi';
   const [saved]=useState(()=>acceptedRuntime(props.runtime,'twelveShogi',id,v=>validateTwelveShogiRuntime(v,props.players,id)));
   const [rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));
   const [s,set]=useState<TwelveShogiState>(()=>saved?structuredClone(saved.state) as TwelveShogiState:createTwelveShogi({...props,matchId:id}));
   const live=useRef(s),done=useRef(false);const [from,setFrom]=useState<number|null>(null),[drop,setDrop]=useState<CaptiveKind|null>(null),[pending,setPending]=useState<ShogiAction|null>(null),[notice,setNotice]=useState(''),[analysis,setAnalysis]=useState('');
   const humanSide=s.players.findIndex(p=>p.isHuman) as 0|1,human=s.players[humanSide]!,npc=s.players[humanSide===0?1:0]!,humanTurn=s.status==='PLAYING'&&s.players[s.turn]!.isHuman;
   const actions=humanTurn?legalShogiActions(s):[],targets=actions.filter(action=>action.kind==='MOVE'?action.from===from:action.piece===drop).map(action=>action.to),scores=shogiAdjudicationScores(s);
+  const dashboard=buildShogiDashboard(s);
   function checkpoint(next:TwelveShogiState){props.onRuntimeChange?.({pluginId:'twelveShogi',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{}});}
-  function update(next:TwelveShogiState){live.current=next;checkpoint(next);set(next);setFrom(null);setDrop(null);setPending(null);}
-  function act(action:ShogiAction){try{update(applyShogiAction(live.current,human.id,action));setNotice('');playSfx('card');}catch(error){setNotice(error instanceof Error?error.message:'此步无效。');}}
+  function update(next:TwelveShogiState){const before=live.current;const publish=()=>{if(live.current!==before)return;live.current=next;checkpoint(next);set(next);setFrom(null);setDrop(null);setPending(null);};if(next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:shogi:${next.round}`,'棋盘终裁即将揭晓',publish);else publish();}
+  function act(action:ShogiAction){if(gate.pending())return;try{update(applyShogiAction(live.current,human.id,action));setNotice('');if(!gate.pending())playSfx('card');}catch(error){setNotice(error instanceof Error?error.message:'此步无效。');}}
   useEffect(()=>{checkpoint(live.current);},[]);
   useEffect(()=>{
     if(s.status!=='PLAYING'||s.players[s.turn]!.isHuman)return;
@@ -25,7 +30,7 @@ export default function TwelveShogiView(props:MinigamePluginProps){
     const accept=(result:ShogiSearchResult&{step:number})=>{
       if(canceled||live.current!==s)return;
       while(rng.getStep()<result.step)rng.next();
-      try{setAnalysis(`对手完成 ${result.depth} 层搜索，访问 ${result.nodes} 节点。`);update(applyShogiAction(s,npc.id,result.action));playSfx('card');}
+      try{setAnalysis(`对手完成 ${result.depth} 层搜索，访问 ${result.nodes} 节点。`);update(applyShogiAction(s,npc.id,result.action));if(!gate.pending())playSfx('card');}
       catch(error){setNotice(error instanceof Error?error.message:'搜索结果无效。');}
       worker?.terminate();
     };
@@ -44,9 +49,10 @@ export default function TwelveShogiView(props:MinigamePluginProps){
   return <section className="main-plugin m3-death m5-shogi"><div className="main-header"><div><span className="section-label">DEATH MATCH / TWELVE SHOGI</span><h1>十二将棋</h1></div><span>第 {s.round} 手 / 80 手</span></div>
     <p className="main-help">将走八邻格；车走四正交，相走四斜，兵向前一步；兵走入敌方底线升侯（四正交＋前两斜）。俘虏可打入任意合法空格，侯被吃还原兵。吃将立即获胜；将安全踏入敌方底线即 Try 获胜。禁止令己将下一手可被吃的自陷着；无任何合法着时判负。</p>
     <p className="main-help">相同棋盘、俘虏和行动方第三次出现，或达到80手，以车相5／兵2／侯4及俘虏原值的战力裁决，战力优先、再比将推进格数；完全相同由开局种子签决定。当前裁决值 {scores[0]} : {scores[1]}，同值优先签为 {s.players[s.tiePriority]!.name}。</p>
-    <div className="m3-duel-faces">{s.players.map((p,side)=><article key={p.id}><PixelAvatar seed={p.avatarSeed} name={p.name} emotion={p.emotion} accent={getContestantPresentation(p.id).accent}/><h2>{p.name}</h2><span>{side===0?'下方 · 向上':'上方 · 向下'} · ◇{p.pieces.length}</span><div className="shogi-captives" aria-label={`${p.name}的俘虏`}>{CAPTIVE_KINDS.map(kind=><button className="button" key={kind} aria-pressed={humanSide===side&&drop===kind} disabled={!humanTurn||side!==humanSide||s.hands[side as 0|1][kind]===0} onClick={()=>{setDrop(kind);setFrom(null);setPending(null);}}>{SHOGI_LABELS[kind]} × {s.hands[side as 0|1][kind]}</button>)}</div></article>)}</div>
+    <div className="m3-duel-faces">{s.players.map((p,side)=><article key={p.id}><PixelAvatar seed={p.avatarSeed} name={p.name} emotion={p.emotion} accent={getContestantPresentation(p.id).accent}/><h2>{p.name}</h2><span>{side===0?'下方 · 向上':'上方 · 向下'} · ◇{p.pieces.length}</span><div className="shogi-captives" aria-label={`${p.name}的俘虏`}>{CAPTIVE_KINDS.map(kind=><button className="button" key={kind} aria-pressed={humanSide===side&&drop===kind} disabled={!humanTurn||side!==humanSide||s.hands[side as 0|1][kind]===0} onClick={()=>{setDrop(kind);setFrom(null);setPending(null);}}><span className="shogi-captive-icon" aria-hidden="true">{SHOGI_LABELS[kind]}</span>{SHOGI_LABELS[kind]} × {s.hands[side as 0|1][kind]}</button>)}</div></article>)}</div>
+    <ShogiDashboard data={dashboard}/><BehaviorLedger frame={buildShogiLedgerFrame(s)}/>
     <h2>{humanTurn?'轮到你落子':s.status==='PLAYING'?'对手正在工作线程中搜索…':'棋局已结束'}</h2>
-    <div className="shogi-board" role="group" aria-label="十二将棋3乘4棋盘">{s.board.map((piece,index)=><button key={index} className={`shogi-square ${piece?`seat-${piece.owner}`:'empty'} ${from===index?'selected':''} ${targets.includes(index)?'legal':''} ${pending?.to===index?'pending':''}`} disabled={!humanTurn} aria-label={`将棋格 ${Math.floor(index/3)+1}行${index%3+1}列 ${piece?`${s.players[piece.owner]!.name}的${SHOGI_LABELS[piece.kind]}`:'空格'}`} onClick={()=>chooseSquare(index)}><small>{index+1}</small><b>{piece?SHOGI_LABELS[piece.kind]:'·'}</b>{targets.includes(index)&&<i aria-hidden="true">＋</i>}</button>)}</div>
+    <div className="shogi-board" role="group" aria-label="十二将棋3乘4棋盘">{s.board.map((piece,index)=><button key={index} className={`shogi-square ${piece?`seat-${piece.owner}`:'empty'} ${from===index?'selected':''} ${targets.includes(index)?'legal':''} ${pending?.to===index?'pending':''} ${dashboard.lastMove?.from===index?'last-from':''} ${dashboard.lastMove?.to===index?'last-to':''} ${index<3||index>=9?'try-rank':''}`} disabled={!humanTurn} aria-label={`将棋格 ${Math.floor(index/3)+1}行${index%3+1}列 ${piece?`${s.players[piece.owner]!.name}的${SHOGI_LABELS[piece.kind]}`:'空格'}`} onClick={()=>chooseSquare(index)}><small>{index+1}</small><b>{piece?SHOGI_LABELS[piece.kind]:'·'}</b>{targets.includes(index)&&<i aria-hidden="true">＋</i>}{dashboard.lastMove?.to===index&&<em aria-hidden="true">落</em>}{dashboard.lastMove?.from===index&&<em aria-hidden="true">起</em>}</button>)}</div>
     <p className="main-help">选择己方棋子或俘虏，再点高亮格并确认。{pending?pending.kind==='MOVE'?` 已选 ${pending.from+1}→${pending.to+1}。`:` 已选打入${SHOGI_LABELS[pending.piece]}至${pending.to+1}。`:' 尚未选择落点。'}</p>
     <div className="main-actions"><button className="button primary" disabled={!humanTurn||!pending} onClick={()=>pending&&act(pending)}>确认落子</button><button className="button" disabled={!humanTurn} onClick={()=>{setFrom(null);setDrop(null);setPending(null);}}>重选棋子</button>{s.difficulty==='rookie'&&<button className="button" disabled={!humanTurn} onClick={suggest}>菜鸟辅助 · 建议一步公开走法</button>}<button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canUndoShogi(s,human.id)} onClick={undo}>烧1匹斯 · 重演上次落子</button></div>
     <p className="main-help">重演每局一次，仅己方回合且未分胜负时可用，需有自己的上次落子；不退回已付匹斯，也不回退随机游标。{s.undoUsedIds.includes(human.id)?'本局已经使用。':`现有匹斯 ${human.pieces.length}。`}</p>

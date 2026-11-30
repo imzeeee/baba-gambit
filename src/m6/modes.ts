@@ -8,6 +8,22 @@ import type {MinigameResult} from '../types/minigame';
 import type {MainMatchResult} from '../types/mainMatch';
 import type {Player,PersonalityVector,PieceItem} from '../types/game';
 import {drawModifier,getModifier,listCompatibleModifiers,applyModifierRewards} from './modifiers';
+import type {LedgerFrame} from '../v3/ledger';
+import {archiveRuntimeLedger} from '../v3/ledgerPersistence';
+import type {NpcPsyche} from '../v3/psychology/types';
+import {runtimePsychPlayers} from '../v3/psychology/runtime';
+import {readPsyche} from '../v3/psychology/engine';
+import {archiveMindReceipt} from '../v3/psychology/persistence';
+import {transferLoopholePiece,type LoopholeCost} from '../v3/intrigue/campaign';
+import {executeLoophole} from '../v3/intrigue/loopholes';
+
+export function payModeLoophole(round:ModeRound,cost:LoopholeCost):ModeRound {
+  if(!round.runtime||round.gameId!=='commonsPlunder')throw new Error('本场没有可支付的拆台委托。');
+  const result=executeLoophole(round.runtime,{humanId:round.players.find(p=>p.isHuman)!.id,day:1,seed:round.seed,difficulty:round.difficulty},{gameId:'commonsPlunder',targetId:cost.toId});
+  if(!result?.cost||JSON.stringify(result.cost)!==JSON.stringify(cost))throw new Error('委托已过期或付款凭证不匹配。');
+  const players=transferLoopholePiece(round.players,cost);if(!players)throw new Error('匹斯不足，委托未支付。');
+  return {...round,players};
+}
 
 export type MatchKind='MAIN_MATCH'|'DEATH_MATCH';
 export type BlackBoxBoost='RESOURCE_CACHE'|'RESERVE_CACHE';
@@ -20,6 +36,10 @@ export interface EndlessRun {
   id:string;seed:number;initialDifficulty:DifficultyLevel;modifiers:boolean;round:number;streak:number;
   stage:'READY'|'PLAYING'|'REWARD'|'FINISHED';pieces:PieceItem[];cards:ModeCard[];
   current:ModeRound;settledRounds:number[];lastResult:MinigameResult|null;
+  /** Optional public facts only; older mode saves recover an empty history. */
+  publicLedgerHistory?:LedgerFrame[];
+  psycheByActor?:Record<string,NpcPsyche>;
+  mindHistory?:PluginRuntimeSnapshot[];
 }
 export interface ArenaConfig {gameId:string;kind:MatchKind;count:number;difficulty:DifficultyLevel;seed:number;archetypes:string[];modifierId:string|null}
 export interface ArenaRun {id:string;config:ArenaConfig;stage:'PLAYING'|'FINISHED';current:ModeRound;result:MinigameResult|null}
@@ -53,16 +73,16 @@ function roster(seed:number,count:number,inventory:PieceItem[],archetypes?:strin
     pieces:index===0?structuredClone(inventory):pieces(`npc-${seed}-${p.id}`,3),
     ...(index>0&&archetypes?{personality:{...ARCHETYPES[archetypes[index-1]!]!.personality},roleTitle:ARCHETYPES[archetypes[index-1]!]!.name}:{})}));
 }
-function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'>):ModeRound {
+function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'>):ModeRound {
   const {gameId,kind}=endlessDraw(run.seed,run.round),seed=deriveRngSeed(run.seed,`endless-round-${run.round}`),difficulty=endlessDifficulty(run.initialDifficulty,run.streak);
   const count=kind==='DEATH_MATCH'?2:3+Math.floor(createSeededRng(deriveRngSeed(seed,'size'))()*6);
   const matchId=`${run.id}-round-${run.round}`;
-  return {matchId,gameId,kind,seed,difficulty,players:roster(seed,count,run.pieces),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
+  return {matchId,gameId,kind,seed,difficulty,players:roster(seed,count,run.pieces).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
 }
 export function createEndlessRun(seed:number,initialDifficulty:DifficultyLevel='rookie',modifiers=true,id=`endless-${seed}`):EndlessRun {
   if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||!difficulties.includes(initialDifficulty)||typeof modifiers!=='boolean'||typeof id!=='string'||!id.length||id.length>200)throw new Error('无尽开局参数无效。');
   const base={id,seed,initialDifficulty,modifiers,round:1,streak:0,pieces:pieces(`${id}-opening`,3)};
-  return {...base,stage:'READY',cards:[],current:nextRound(base),settledRounds:[],lastResult:null};
+  return {...base,stage:'READY',cards:[],current:nextRound(base),settledRounds:[],lastResult:null,publicLedgerHistory:[]};
 }
 export function startEndlessRound(run:EndlessRun):EndlessRun {if(run.stage!=='READY')throw new Error('当前不能开始新一轮。');return {...run,stage:'PLAYING'};}
 export function advanceEndless(run:EndlessRun):EndlessRun {
@@ -82,14 +102,16 @@ export function settleEndless(run:EndlessRun,result:MinigameResult,matchId:strin
   if(matchId!==run.current.matchId||run.settledRounds.includes(run.round))return run;
   if(run.stage!=='PLAYING'||!validModeResult(run.current,result))throw new Error('无尽比赛结果不合法。');
   const human=run.current.players.find(p=>p.isHuman)!;
+  if(run.current.runtime?.ui?.psychologyVersion===1){const participants=runtimePsychPlayers(run.current.runtime,{players:run.current.players,matchId,gameId:run.current.gameId,day:1,seed:run.current.seed});run={...run,mindHistory:archiveMindReceipt(run.mindHistory,run.current.runtime,run.current.players,run.current.difficulty),psycheByActor:{...run.psycheByActor,...Object.fromEntries(participants.filter(p=>p.psyche).map(p=>[p.id,p.psyche!]))}};}
+  const publicLedgerHistory=archiveRuntimeLedger(run.publicLedgerHistory,run.current.runtime,run.current.players,human.id);
   const won=run.current.kind==='MAIN_MATCH'?result.loserId!==human.id:result.winnerIds.includes(human.id);
-  if(!won)return {...run,stage:'FINISHED',settledRounds:[...run.settledRounds,run.round],lastResult:structuredClone(result)};
+  if(!won)return {...run,stage:'FINISHED',settledRounds:[...run.settledRounds,run.round],lastResult:structuredClone(result),publicLedgerHistory};
   const modifier=run.current.modifierId?getModifier(run.current.modifierId):undefined;
   const reward=applyModifierRewards({[human.id]:1},result.winnerIds,modifier)[human.id]??1;
   const award=pieces(`${run.current.matchId}-reward`,reward,run.current.kind==='MAIN_MATCH'?'MAIN_MATCH':'DEATH_MATCH');
   const random=createSeededRng(deriveRngSeed(run.seed,`card-${run.round}`));
   const card:ModeCard={id:`${run.current.matchId}-card`,kind:random()<.75?'RESOURCE_CACHE':'RESERVE_CACHE',used:false};
-  return {...run,stage:'REWARD',streak:run.streak+1,pieces:[...run.pieces,...award],cards:[...run.cards,card],settledRounds:[...run.settledRounds,run.round],lastResult:{...structuredClone(result),summaryLog:[...result.summaryLog,`晋级奖励${reward}匹斯与${CARD_LABELS[card.kind].name}。`]}};
+  return {...run,stage:'REWARD',streak:run.streak+1,pieces:[...run.pieces,...award],cards:[...run.cards,card],settledRounds:[...run.settledRounds,run.round],publicLedgerHistory,lastResult:{...structuredClone(result),summaryLog:[...result.summaryLog,`晋级奖励${reward}匹斯与${CARD_LABELS[card.kind].name}。`]}};
 }
 export function modifierOf(round:ModeRound):MatchModifier|undefined{return round.modifierId?getModifier(round.modifierId):undefined;}
 export function burnModePiece(round:ModeRound,id:string,reason:string):ModeRound {

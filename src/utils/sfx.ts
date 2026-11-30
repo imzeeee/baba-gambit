@@ -1,38 +1,34 @@
+import {audioDirector} from '../v3/presentation/audioDirector';
 /** Retro sound effects synthesized locally. Audio is unlocked only by a user gesture. */
-export type SfxName = 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override';
+export type SfxName = 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
 
 let context: AudioContext | undefined;
 let master: GainNode | undefined;
-let enabled = true;
+let lastHeartbeatAt = Number.NEGATIVE_INFINITY;
+function currentOutput():boolean {const output=audioDirector.getSfxOutput();context=output?.context;master=output?.bus;return Boolean(context&&master&&context.state==='running');}
 
 /** Browsers may block audio until the first click. Unsupported audio is harmless. */
 export async function unlockAudio(): Promise<void> {
-  if (!enabled || typeof window === 'undefined') return;
-  try {
-    if (!context) {
-      const AudioContextConstructor = window.AudioContext
-        ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioContextConstructor) return;
-      context = new AudioContextConstructor();
-      master = context.createGain();
-      master.gain.value = enabled ? 0.19 : 0;
-      master.connect(context.destination);
-    }
-    if (context.state === 'suspended') await context.resume();
-  } catch {
-    // Device policy or an unavailable output must never interrupt a match.
-  }
+  if(typeof window==='undefined')return;
+  await audioDirector.unlock();currentOutput();
 }
 
 export function setSoundEnabled(value: boolean): void {
-  enabled = value;
-  if (!context || !master) return;
+  audioDirector.setSettings({...audioDirector.getStatus().preferences,soundEnabled:value});currentOutput();
+}
+
+/** A quiet two-pulse tell, not a background track. Never unlocks audio and never stacks. */
+export function playHeartbeatCue(intensity:'uneasy'|'critical'='critical'):boolean {
+  if(!currentOutput()||!context||audioDirector.getStatus().silenced||audioDirector.getStatus().pressure>=.45)return false;
+  const now=context.currentTime;
+  if(now-lastHeartbeatAt<2.2)return false;
   try {
-    master.gain.cancelScheduledValues(context.currentTime);
-    master.gain.setTargetAtTime(value ? 0.19 : 0, context.currentTime, 0.008);
-  } catch {
-    // Audio can disappear when a device is unplugged or a tab is suspended.
-  }
+    const gap=intensity==='critical'?.115:.16;
+    tone(63,.105,.055,'sine',0,43);
+    tone(57,.09,.038,'sine',gap,39);
+    lastHeartbeatAt=now;
+    return true;
+  } catch {return false;}
 }
 
 function tone(
@@ -85,9 +81,24 @@ function noise(duration: number, offset = 0): void {
 
 /** Does not create or resume a context, so effects cannot start without consent/gesture. */
 export function playSfx(name: SfxName): void {
-  if (!enabled || !context || !master || context.state !== 'running') return;
+  if (audioDirector.getStatus().silenced || !currentOutput()) return;
   try {
     switch (name) {
+      case 'breath':
+        tone(52,.45,.4,'sine',0,30);
+        break;
+      case 'impact':
+        tone(73,.43,.58,'sine',0,25);noise(.09);tone(184,.09,.23,'triangle',0,80);
+        break;
+      case 'collar':
+        tone(1560,.65,.085,'sine',0,1450);
+        break;
+      case 'slap':
+        noise(.04);tone(120,.065,.4,'square',0,55);tone(340,.025,.12,'triangle');
+        break;
+      case 'countdown':
+        tone(940,.035,.1,'sine');tone(610,.02,.05,'triangle',.045);
+        break;
       case 'alarm':
         for (let index = 0; index < 4; index++) {
           tone(480, 0.18, 0.18, 'sawtooth', index * 0.36, 680);

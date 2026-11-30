@@ -1,3 +1,5 @@
+import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
+import {type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { Player } from '../../types/game';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
@@ -39,7 +41,7 @@ export interface AuctionInput {
 }
 
 /** Private engine state. Render bids only from history, never the sealed bid map. */
-export interface AuctionState extends AuctionInput {
+export interface AuctionState extends AuctionInput, WithLoopholes {
   round: number;
   status: AuctionStatus;
   actionPoints: number;
@@ -88,7 +90,9 @@ export function prepareAuctionBids(state: AuctionState, rng: RandomSource = Math
   const bids: Record<string, number> = {};
   // Every actor observes the same public snapshot: no preceding NPC bid enters the next actor's input.
   for (const player of prepared.players.filter((entry) => !entry.isHuman)) {
-    bids[player.id] = chooseAuctionBid(buildAuctionObservation(prepared, player.id), player, rng).bid;
+    const directive=resolveIntelDirective(player,'blindAuction',state.matchId),target=getIntelTarget(player,'blindAuction',state.matchId);
+    const targeted=target?state.history.map(h=>h.bids[target]??0).at(-1):undefined;
+    bids[player.id] = directive?.command?.kind==='YIELD_AUCTION'?0:targeted!==undefined?Math.min(player.tempChips,targeted+1):chooseAuctionBid(buildAuctionObservation(prepared, player.id), player, rng).bid;
   }
   return { ...prepared, status: 'BIDDING', bids };
 }

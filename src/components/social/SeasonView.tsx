@@ -16,6 +16,12 @@ import PixelAvatar from '../pixel/PixelAvatar';
 import SocialPhase from '../../m2/SocialPhase';
 import ModifierBanner from '../../m6/ModifierBanner';
 import type {DeathMatchInitContext,MainMatchInitContext} from '../../v2/pluginTypes';
+import BehaviorLedger from '../../v3/BehaviorLedger';
+import SeasonReview from '../../v3/SeasonReview';
+import PsychMatchHost from '../../v3/psychology/PsychMatchHost';
+import IntelInventory from '../../v3/intrigue/IntelInventory';
+import Rulebook from '../../v3/intrigue/RulebookPanel';
+import {scheduleReveal} from '../../v3/presentation/reveal';
 import './season.css';
 import '../../minigames/mainMatch.css';
 
@@ -38,19 +44,19 @@ function NpcDuel() {
   const [pending, setPending] = useState(false);
   useEffect(() => {
     if (!pending) return;
-    const timer = window.setTimeout(() => {
+    const cancel = scheduleReveal(`${season.sessionId}:npc-duel:${season.duelId}`,() => {
       simulateDuel(season.sessionId, season.duelId);
       setPending(false);
       playSfx('reveal');
-    }, 800);
-    return () => window.clearTimeout(timer);
+    }, {owner:`${season.sessionId}:npc-duel:${season.duelId}`,label:'淘汰裁决即将揭晓'});
+    return cancel;
   }, [pending, season.sessionId, season.duelId, simulateDuel]);
   const pair = season.eliminationPair!.map((id) => season.players.find((player) => player.id === id)!);
   return <section className="npc-duel season-section">
     <span className="section-label">DEATH MATCH / 旁观席</span>
     <h2>{season.finalStage === 'NONE' ? '今夜，你在安全席。' : season.finalStage === 'SEMIFINAL' ? '三人决赛 · 半决赛' : '冠军决赛'}</h2>
     <div className="npc-pair">{pair.map((player) => <div key={player.id}><PixelAvatar seed={player.avatarSeed} name={player.name} emotion={player.emotion} accent={getContestantPresentation(player.id).accent} /><h3>{player.name}</h3><p>◇ {player.pieces.length} 匹斯</p></div>)}</div>
-    <p className="season-copy">双方使用《{getDeathPlugin(season.deathGameId ?? 'blackAndWhite').name}》的完整规则和各自本地 AI 决策。你无需代替他们出牌。</p>
+    <p className="season-copy">双方使用《{getDeathPlugin(season.deathGameId ?? 'blackAndWhite').name}》的完整规则和各自本地 AI 决策。你无需代替他们出牌。</p><Rulebook gameId={season.deathGameId??'blackAndWhite'} modifier={season.activeModifier} state={season.intrigue?.book} onChange={book=>useSeasonStore.getState().markRulebook(book,useSeasonStore.getState().loadEpoch)}/>
     <button className="button primary" disabled={pending} onClick={() => setPending(true)}>{pending ? '封存数字，等待裁决…' : '演算这场对决'}</button>
   </section>;
 }
@@ -87,7 +93,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const canRedeem = ['PRE_MATCH_SOCIAL', 'ELIMINATION_PICK', 'NIGHT_SHIFT'].includes(season.phase) && human.isAlive;
 
   if (season.phase === 'OVERRIDE') return <OverrideFlow />;
-  if (season.phase === 'SEASON_END') return <SeasonEnding />;
+  if (season.phase === 'SEASON_END') return <><SeasonEnding /><BehaviorLedger /><SeasonReview season={season} runtimes={runtimeSnapshots}/></>;
   const mainId = getSeasonMainGameId(season);
   const MainMatch = getMainPlugin(mainId).View;
   const DeathMatch = getDeathPlugin(season.deathGameId ?? 'blackAndWhite').View;
@@ -103,13 +109,13 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
     const plugin=getDeathPlugin(season.deathGameId??'blackAndWhite');
     const context:DeathMatchInitContext={players:season.players.filter(p=>season.eliminationPair!.includes(p.id)),contracts:visibleContracts,day:season.day,matchId:duelToken,difficulty:season.config?.difficulty,rngSeed:deriveRngSeed(season.rngSeed??1,`death-${season.duelId}`),profileSnapshot:season.profileSnapshot,modifier:season.activeModifier};
     const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;
-    return <><ModifierBanner modifier={mounted.modifier}/><DeathMatch
-      key={`${duelToken}-${loadEpoch}`}
-      {...mounted} runtime={runtimeSnapshots[duelToken]}
-      onRuntimeChange={(runtime) => checkpointRuntime(runtime, loadEpoch)}
+    return <><ModifierBanner modifier={mounted.modifier}/><PsychMatchHost key={`${duelToken}-${loadEpoch}`} gameId={plugin.id} matchId={duelToken} scopeId={season.sessionId} players={mounted.players} day={season.day} seed={mounted.rngSeed??1} difficulty={season.config?.difficulty} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} runtime={runtimeSnapshots[duelToken]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><DeathMatch
+      key={binding.mountKey}
+      {...mounted} players={binding.players} runtime={binding.runtime}
+      onRuntimeChange={binding.onRuntimeChange}
       onBurnPiece={(playerId, reason) => currentEpoch() && burn(playerId, reason, season.sessionId, season.duelId)}
       onComplete={(result) => {if (currentEpoch()) complete(result, season.sessionId, season.duelId);}}
-    /></>;
+    />}</PsychMatchHost></>;
   }
 
   return <div className={`season-layout ${isNight ? 'night-mode' : ''} ${isNight && human.isDetained ? 'isolation-mode' : ''}`}>
@@ -128,7 +134,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
         <div><small>#{selected.codename} / {appearance.archetype}</small><h2>{selected.name}</h2><p>{selected.debtLabel ?? selected.roleTitle}</p><span className={`emotion-badge ${selected.emotion}`}>{emotions[selected.emotion]}</span></div>
       </div>}
       <div className="personality-grid">{([['logic', '理性'], ['risk', '风险'], ['loyalty', '忠诚'], ['vengeance', '记仇']] as const).map(([key, label]) => <span key={key}>{label}<b>{selected.personality[key].toFixed(2)}</b></span>)}</div>
-      <section className="season-log" aria-label="赛季公开记录"><div className="section-label">EVENT LOG / 公开记录</div><div role="log" aria-live="polite">{season.log.slice(-8).map((line, index) => <p key={`${season.log.length}-${index}`}>{line}</p>)}</div></section>
+      <section className="season-log" aria-label="赛季公开记录"><details><summary className="section-label">EVENT LOG / 精简公开战报 · {season.log.length}条</summary><div role="log" aria-live="polite">{season.log.slice(-8).map((line, index) => <p key={`${season.log.length}-${index}`}>{line}</p>)}</div></details></section>
     </aside>
 
     <section className="season-workspace" ref={workspaceRef}>
@@ -136,6 +142,9 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
       <div className="season-phase-steps" aria-label="每日阶段">{(['PRE_MATCH_SOCIAL', 'MAIN_MATCH', 'ELIMINATION_PICK', 'DEATH_MATCH', 'NIGHT_SHIFT'] as const).map((phase, index) => <span key={phase} className={season.phase === phase ? 'current' : ''}>{['密谋', '主赛', '指定', '决斗', '夜间'][index]}</span>)}</div>
       {error && <p className="season-error" role="alert">{error}</p>}
       {['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH'].includes(season.phase)&&<ModifierBanner modifier={season.activeModifier}/>}
+      {season.phase!=='MAIN_MATCH'&&season.phase!=='DEATH_MATCH'&&<BehaviorLedger/>}
+      {season.phase==='PRE_MATCH_SOCIAL'&&<IntelInventory season={season} onUse={action=>useSeasonStore.getState().useIntel(action)}/>}
+      {season.phase==='PRE_MATCH_SOCIAL'&&<Rulebook gameId={mainId} modifier={season.activeModifier} state={season.intrigue?.book} onChange={book=>useSeasonStore.getState().markRulebook(book,loadEpoch)}/>}
       {season.config?.difficulty === 'rookie' && <p className="v2-rookie-hint">菜鸟提示：先看资源与公开信息，再作决定。密谋可以提前结束；购买豁免仍须保留两名淘汰赛候选。</p>}
       {cards.length > 0 && <section className="blackbox-card-panel" aria-label="黑箱底牌栏"><h2>黑箱底牌 <small>{cards.filter((card) => !card.isUsed).length} 张可用</small></h2>{cards.map((card) => <div key={card.id}><span><b>资源补给</b><small>备战时兑换 2 枚匹斯，可带入下一场主赛或淘汰赛。</small></span><button className="button burn-button" disabled={card.isUsed || !canRedeem} onClick={() => { redeemCard(card.id); playSfx('chip'); }}>{card.isUsed ? '已兑现' : '兑现 · +2 匹斯'}</button></div>)}</section>}
 
@@ -158,23 +167,23 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
         <button className="button primary stage-button" onClick={enterMain}>{season.developerSkipMain ? '结束密谋，进入主赛调试' : `结束密谋，进入${mainTitle}`}</button>
       </section>}
 
-      {season.phase === 'MAIN_MATCH' && !season.developerSkipMain && <MainMatch
-        key={`${season.mainMatchId}-${loadEpoch}`}
+      {season.phase === 'MAIN_MATCH' && !season.developerSkipMain && <PsychMatchHost key={`${season.mainMatchId}-${loadEpoch}`} gameId={mainId} matchId={season.mainMatchId} scopeId={season.sessionId} players={mountedMain.players} day={season.day} seed={mountedMain.rngSeed??1} difficulty={season.config?.difficulty} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} onPayLoophole={cost=>useSeasonStore.getState().payLoophole(cost,season.sessionId,season.mainMatchId,loadEpoch)} runtime={runtimeSnapshots[season.mainMatchId]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><MainMatch
+        key={binding.mountKey}
         matchId={season.mainMatchId}
-        players={mountedMain.players}
+        players={binding.players}
         contracts={visibleContracts}
         secretContracts={mountedMain.contracts}
         relationships={season.relationships}
         socialSignals={season.socialSignals}
         day={season.day}
         difficulty={season.config?.difficulty} rngSeed={deriveRngSeed(season.rngSeed ?? 1, `main-${season.day}`)}
-        profileSnapshot={season.profileSnapshot} runtime={runtimeSnapshots[season.mainMatchId]} modifier={mountedMain.modifier}
+        profileSnapshot={season.profileSnapshot} runtime={binding.runtime} modifier={mountedMain.modifier}
         m2Enabled={Boolean(season.m2)}
         onTableSignal={(feedback) => {if(currentEpoch()) recordTableSignal(feedback, season.sessionId, season.mainMatchId, loadEpoch);}}
-        onRuntimeChange={(runtime) => checkpointRuntime(runtime, loadEpoch)}
+        onRuntimeChange={binding.onRuntimeChange}
         onBurnPiece={(playerId, reason) => currentEpoch() && burnMain(playerId, reason, season.sessionId, season.mainMatchId)}
         onComplete={(result) => {if(currentEpoch()) completeMain(result, season.sessionId, season.mainMatchId);}}
-      />}
+      />}</PsychMatchHost>}
 
       {season.phase === 'MAIN_MATCH' && season.developerSkipMain && <section className="season-section debug-panel">
         <span className="debug-tag">P1-A 调试入口 · 非正式主赛</span><h2>验证流程，先决定排名。</h2><p className="season-copy">仅生成调试排名和结算，不包含竞拍或投票玩法。第一名获 2 匹斯及本轮豁免，第二名获 1 匹斯；倒数第二名进入隔离候选，垫底者必须进入淘汰赛。</p>
@@ -195,6 +204,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
 
       {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></section>}
 
+      {['ELIMINATION_PICK','DEATH_MATCH_SELECT','NIGHT_SHIFT'].includes(season.phase)&&<SeasonReview season={season} runtimes={runtimeSnapshots}/>}
       <section className="relationship-panel"><button className="relationship-toggle" onClick={() => setShowMatrix(!showMatrix)} aria-expanded={showMatrix}>关系与秘密契约 <span>{showMatrix ? '收起' : '查看'}</span></button>{showMatrix && <div><p className="season-note">以下为对你的定向关系；其他人之间的秘密契约及未执行的背叛计划不公开。</p><table><caption>参赛者对你的关系</caption><thead><tr><th scope="col">参赛者</th><th scope="col">信任</th><th scope="col">仇恨</th><th scope="col">与你的今日契约</th></tr></thead><tbody>{season.players.filter((player) => !player.isHuman).map((player) => { const edge = season.relationships[player.id][human.id]; return <tr key={player.id}><th scope="row">{player.name}</th><td>{edge.trust}</td><td>{edge.grudge}</td><td>{visibleContracts.filter((contract) => contract.members.includes(player.id) && contract.dayCreated === season.day).map((contract) => `${scopes[contract.scope]}${contract.isBroken ? '（已违约）' : ''}`).join('、') || '无'}</td></tr>;})}</tbody></table></div>}</section>
       {terminalAttempt && <NightTerminal key={terminalAttempt.id} open={terminalOpen} code={overrideCode} detained={terminalAttempt.detained}
         attemptId={terminalAttempt.id} deadlineAt={terminalAttempt.deadlineAt} isClaimed={terminalAttempt.status === 'CLAIMED'}

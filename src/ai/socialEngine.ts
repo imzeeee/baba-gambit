@@ -7,6 +7,7 @@ import type { RandomSource } from '../utils/rng';
 import { socialReply } from './dialoguePool';
 import { adjustRelationship, attachContract, syncPlayerMemories } from './relationships';
 import { evaluateTilt, sampleSoftmax } from './utilityCore';
+import {mentalPolicy,mentalMemory} from '../v3/psychology/decision';
 
 const SCOPES: readonly ContractScope[] = ['NO_ATTACK', 'COOP_VOTE', 'SHARE_INFO'];
 const SCOPE_NAMES: Record<ContractScope, string> = { NO_ATTACK: '互不攻击', COOP_VOTE: '联合投票', SHARE_INFO: '共享情报' };
@@ -21,6 +22,7 @@ export function getSocialResponseCandidates(
   kind: ProposalKind,
 ): UtilityCandidate<SocialDecision>[] {
   const { logic, risk, loyalty } = target.personality;
+  const policy=mentalPolicy(target,{alliedWithPlayer:actor.isHuman}),memory=mentalMemory(target,actor.id);
   const wealthGap = actor.pieces.length - target.pieces.length;
   const acceptance = 42 + loyalty * 28 + relation.trust * 0.30 - relation.grudge * 0.35
     + (kind === 'GIVE' ? 18 : kind === 'REQUEST' ? -25 + Math.max(0, -wealthGap) * 3 : Math.max(0, wealthGap) * 3);
@@ -30,11 +32,12 @@ export function getSocialResponseCandidates(
   const deception = 6 + (1 - loyalty) * 48 + risk * 10 + logic * 8
     + Math.max(0, wealthGap) * 6 + relation.grudge * 0.22 - relation.trust * 0.05;
   const candidates: UtilityCandidate<SocialDecision>[] = [
-    { action: 'ACCEPT', utility: acceptance },
-    { action: 'REFUSE', utility: refusal },
+    { action: 'ACCEPT', utility: acceptance+(policy?memory.alliance*40:0) },
+    { action: 'REFUSE', utility: refusal+(policy?memory.targetBias*40:0) },
   ];
+  if(policy?.rejectPlayerOffers&&actor.isHuman)return [{action:'REFUSE',utility:100}];
   // A strongly principled character never deliberately signs a promise they intend to break.
-  if (loyalty < 0.90) candidates.push({ action: 'DECEIVE', utility: deception });
+  if (loyalty < 0.90&&!policy?.noFirstBetrayal) candidates.push({ action: 'DECEIVE', utility: deception+(policy?memory.betrayal*35:0) });
   return candidates;
 }
 

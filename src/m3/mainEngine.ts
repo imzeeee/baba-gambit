@@ -1,3 +1,5 @@
+import {resolveIntelDirective,getIntelTarget} from '../v3/intrigue/intel';
+import {latestLoophole,type WithLoopholes} from '../v3/intrigue/loopholeTypes';
 import type { Player } from '../types/game';
 import type { SecretContract,MainSocialSignal } from '../types/social';
 import type { MainMatchInitContext } from '../v2/pluginTypes';
@@ -7,12 +9,13 @@ import { sampleSoftmax } from '../ai/utilityCore';
 import type { RandomSource } from '../utils/rng';
 import {validM3Players} from './validation';
 import {modifierRoundLimit} from '../m6/modifiers';
+import {mentalPolicy,mentalPersonality,mentalMemory,forcedHeavy} from '../v3/psychology/decision';
 
 export type NewMainId = 'commonsPlunder' | 'goldenMean';
 export type CommonsChoice = 'FARM' | 'BUILD' | 'RAID';
 export type MainChoice = CommonsChoice | number;
 export interface NewMainRound {round:number; choices:Record<string,MainChoice>; gains:Record<string,number>; target?:number; invalidIds:string[]; summary:string}
-export interface NewMainState {
+export interface NewMainState extends WithLoopholes {
   gameId:NewMainId; matchId:string; day:number; round:number; maxRounds:number;
   status:'DECLARE'|'CHOOSING'|'AWAITING_REVEAL'|'ROUND_RESULT'|'FINISHED';
   players:Player[]; contracts:SecretContract[]; scores:Record<string,number>; choices:Record<string,MainChoice>;
@@ -34,7 +37,7 @@ function livePacts(s:NewMainState,id:string) {return s.contracts.filter(c=>!c.is
 /** Decision input contains no current sealed choice belonging to any other actor. */
 export function buildNewMainObservation(s:NewMainState,actorId:string) {
   const actor=s.players.find(p=>p.id===actorId); if(!actor) throw new Error('决策者无效。');
-  return {gameId:s.gameId,round:s.round,actor:clone(actor),players:s.players.map(p=>({id:p.id,codename:p.codename,pieces:p.pieces.length})),
+  return {gameId:s.gameId,...(s.matchId?{matchId:s.matchId}:{}),round:s.round,actor:clone(actor),players:s.players.map(p=>({id:p.id,codename:p.codename,pieces:p.pieces.length})),
     scores:s.modifier?.hideMidStats?{}:{...s.scores},history:clone(s.history).map(h=>s.modifier?.hideMidStats?{...h,gains:{},summary:'迷雾遮蔽本轮得分，公开选项仍可推理。'}:h),contracts:clone(livePacts(s,actorId)).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),
     difficulty:s.difficulty,profile:clone(s.profileSnapshot),signals:clone(s.socialSignals.filter(signal=>signal.observerId===actorId))};
 }
@@ -45,10 +48,24 @@ function promiseChoice(c:SecretContract,id:string,gameId:NewMainId):MainChoice|n
   return null;
 }
 export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
-  const p=o.actor.personality, own=o.contracts;
+  const command=resolveIntelDirective(o.actor,o.gameId,o.matchId??'')?.command;
+  if(command?.kind==='BUILD')return 'BUILD';
+  if(command?.kind==='LOW_NUMBER')return 0;
+  const leading=Object.keys(o.scores).length>0&&o.scores[o.actor.id]===Math.max(...Object.values(o.scores));
+  const teamIds=new Set(o.contracts.flatMap(c=>c.members)),teamScores=o.players.filter(p=>teamIds.has(p.id)).map(p=>o.scores[p.id]??0),outsiderScores=o.players.filter(p=>!teamIds.has(p.id)).map(p=>o.scores[p.id]??0);
+  const teamLosing=teamScores.length>0&&outsiderScores.length>0&&teamScores.reduce((a,b)=>a+b,0)/teamScores.length<outsiderScores.reduce((a,b)=>a+b,0)/outsiderScores.length;
+  const policy=mentalPolicy(o.actor,{gameId:o.gameId,round:o.round,leading,alliedWithPlayer:o.contracts.some(c=>c.members.includes('human')),teamLosing});
+  const p=mentalPersonality(o.actor,{gameId:o.gameId,round:o.round,leading}), own=o.contracts;
+  const faithful=policy?.noFirstBetrayal&&o.gameId==='commonsPlunder'?own.map(c=>promiseChoice(c,o.actor.id,o.gameId)).find(Boolean):null;
+  if(faithful)return faithful;
+  if(o.gameId==='commonsPlunder'&&forcedHeavy(policy)&&!policy?.noFirstBetrayal)return 'RAID';
+  if(o.gameId==='commonsPlunder'&&policy?.collapse==='FOLLOW'){
+    const previous=o.history.at(-1),choices=previous?Object.values(previous.choices):[];
+    return choices.filter(c=>c==='BUILD').length>=choices.filter(c=>c==='FARM').length?'BUILD':'FARM';
+  }
   const intention=own.find(c=>c.plannedBetrayerIds.includes(o.actor.id));
   const signal=own.map(c=>c.tactical?.signal).find(Boolean);
-  const keep=!intention || (signal==='warn'&&rng()<.45);
+  const keep=policy?.noFirstBetrayal?true:!intention || (signal==='warn'&&rng()<.45);
   if(o.gameId==='commonsPlunder') {
     const old=o.history.flatMap(h=>Object.values(h.choices));
     const raidRate=old.length?old.filter(x=>x==='RAID').length/old.length:.22;
@@ -57,6 +74,12 @@ export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
     const others=o.players.length-1;
     const alone=Math.pow(1-raidPrediction,others);
     const utilities={FARM:2.4+(1-p.risk),BUILD:5*(1-raidPrediction*.8)+p.loyalty,RAID:alone*others*3+p.risk*2};
+    if(policy){
+      const memory=mentalMemory(o.actor);
+      utilities.RAID+=memory.voteAgainstPlayer*6+(policy.revengeTargetId&&o.history.at(-1)?.choices[policy.revengeTargetId]==='BUILD'?8:0);
+      utilities.BUILD+=memory.alliance*3+policy.loyaltyBias*5;
+      if(policy.abandonLosingGroup)utilities.RAID+=8;
+    }
     utilities.BUILD+=o.signals.reduce((n,signal)=>n+(signal.stance==='COOPERATIVE'?4:signal.stance==='DECEPTIVE'?-3:0)*signal.weight,0);
     const promised=own.map(c=>promiseChoice(c,o.actor.id,o.gameId)).find(Boolean);
     if(promised&&keep) utilities[promised as CommonsChoice]+=10+p.loyalty*8;
@@ -67,9 +90,11 @@ export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
   }
   const previous=o.history.at(-1);
   const base=previous?Object.values(previous.choices).reduce<number>((a,b)=>a+Number(b),0)/o.players.length:50;
-  const depth=o.difficulty==='rookie'?1:o.difficulty==='god'?3:2;
+  const depth=policy&&policy.signatureIds.includes('gu-level')?policy.reasoningLevel:o.difficulty==='rookie'?1:o.difficulty==='god'?3:2;
   const jitter=o.difficulty==='rookie'?22:o.difficulty==='god'?5:10;
   let number=Math.round(base*Math.pow(.8,depth)+(rng()-.5)*jitter);
+  if(policy?.collapse==='FOLLOW'&&previous){const values=Object.values(previous.choices).map(Number);number=values.sort((a,b)=>values.filter(n=>n===b).length-values.filter(n=>n===a).length)[0]??number;}
+  if(policy?.collapse==='ALL_IN')number=100;
   const pact=own.find(c=>['mean_anchor','mean_split'].includes(c.tactical?.type??''));
   if(pact&&keep) {
     const first=pact.members[0]===o.actor.id;
@@ -84,7 +109,10 @@ export function prepareNewMain(s:NewMainState,rng:RandomSource):NewMainState {
   const socialSignals=[...s.socialSignals];
   if(s.gameId==='commonsPlunder'&&s.m2Enabled)for(const c of s.contracts.filter(c=>!c.isBroken&&c.tactical?.type==='commons_trap'&&c.tactical.targetId&&s.round<=c.tactical.roundsCovered)) socialSignals.push({id:`${c.id}-lure-${s.round}`,day:s.day,kind:'RUMOR',observerId:c.tactical!.targetId!,subjectId:c.members[1],stance:'COOPERATIVE',weight:.8,truthful:false});
   const prepared={...s,socialSignals},choices:Record<string,MainChoice>={};
-  for(const p of s.players.filter(p=>!p.isHuman)) choices[p.id]=chooseNewMain(buildNewMainObservation(prepared,p.id),rng);
+  for(const p of s.players.filter(p=>!p.isHuman)) {
+    const directive=resolveIntelDirective(p,s.gameId,s.matchId),target=getIntelTarget(p,s.gameId,s.matchId);
+    choices[p.id]=directive?.command?.kind==='BUILD'?'BUILD':directive?.command?.kind==='LOW_NUMBER'?0:latestLoophole(s,'commonsPlunder',s.round)?.targetId===p.id?'RAID':target&&s.gameId==='commonsPlunder'?'RAID':target&&s.gameId==='goldenMean'&&s.round>=2&&typeof s.history.at(-1)?.choices[target]==='number'?s.history.at(-1)!.choices[target]!:chooseNewMain(buildNewMainObservation(prepared,p.id),rng);
+  }
   return {...prepared,status:'CHOOSING',choices};
 }
 export function lockNewMain(s:NewMainState,id:string,value:MainChoice):NewMainState {

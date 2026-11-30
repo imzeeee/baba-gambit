@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import PixelAvatar from '../../components/pixel/PixelAvatar';
+import {AuctionPanel} from '../../v3/MainPanels';
+import {buildAuctionDashboard,buildAuctionLedgerFrame} from '../../v3/mainAdapters';
+import BehaviorLedger from '../../v3/BehaviorLedger';
 import { getContestantPresentation } from '../../data/npcs';
 import type { MainMatchPluginProps } from '../../types/mainMatch';
 import { playSfx } from '../../utils/sfx';
@@ -115,6 +118,8 @@ export default function BlindAuctionView(props: MainMatchPluginProps) {
   return <section className="main-plugin auction-plugin" aria-label="盲注竞拍正式主赛">
     <div className="main-header"><div><span className="section-label">MAIN MATCH / BLIND AUCTION</span><h2>盲注竞拍</h2></div><b>第 {state.round} / 5 轮</b></div>
     <p className="main-help">全员 {state.initialChips ?? 30} 临时筹码，所有出价无论输赢都扣除。同价者互相抵消，由最高的唯一出价者获得宝石。积分相同按剩余筹码、再按参赛编号排序。</p>
+    <AuctionPanel data={buildAuctionDashboard(state)}/>
+    <BehaviorLedger frame={buildAuctionLedgerFrame(state,human.id)} humanId={human.id}/>
     {props.difficulty === 'rookie' && <p className="main-notice">观摩提示：每一轮的报价都会扣除。为高分宝石保留筹码，避免与公开争夺者报相同数字。</p>}
     <div className="main-rounds">{GEM_SCORES.map((gem, index) => <span key={gem} className={state.round === index + 1 ? 'current' : index < state.history.length ? 'played' : ''}>◇ {gem} 分</span>)}</div>
     <div className="main-roster">{state.players.map((player) => <div key={player.id} className={`main-player ${player.isHuman ? 'human' : ''}`}>
@@ -136,7 +141,7 @@ export default function BlindAuctionView(props: MainMatchPluginProps) {
 
     {state.status === 'AWAITING_REVEAL' && <div className="main-suspense" role="status"><h3>暗标封存，等待裁决…</h3><span className="reveal-progress" /></div>}
     {notice && <p className="main-notice" role="status">{notice}</p>}
-    {last && state.status !== 'AWAITING_REVEAL' && <section className="main-round-result"><h3>第 {last.round} 轮：{last.winnerId ? `${state.players.find((player) => player.id === last.winnerId)!.name}获得 ${last.gem} 分` : '宝石流拍'}</h3><p className="main-help">公开出价：{state.players.map((player) => `${player.name} ${last.bids[player.id]}`).join(' / ')}。{last.cancelledBidLevels.length ? `撞车价位：${last.cancelledBidLevels.join('、')}。` : ''}</p></section>}
+    {last && state.status !== 'AWAITING_REVEAL' && <details className="main-round-result v3-compact-report"><summary>第 {last.round} 轮：{last.winnerId ? `${state.players.find((player) => player.id === last.winnerId)!.name}获得 ${last.gem} 分` : '宝石流拍'} · 展开公开战报</summary><p className="main-help">公开出价：{state.players.map((player) => `${player.name} ${last.bids[player.id]}`).join(' / ')}。{last.cancelledBidLevels.length ? `撞车价位：${last.cancelledBidLevels.join('、')}。` : ''}</p></details>}
     {state.status === 'ROUND_RESULT' && <button className="button primary" disabled={signalUi.highlight.length > 0} onClick={() => {if(current.current.status !== 'ROUND_RESULT' || signalCurrent.current.highlight.length)return; update(nextAuctionRound(current.current)); setWantsGem(true); setNotice(''); playSfx('click');}}>下一轮竞拍</button>}
     {state.status === 'FINISHED' && <section className="main-standings"><h3>五轮结束 · 主赛成绩</h3><ol>{ranking.map((id) => {const player=state.players.find((entry) => entry.id === id)!; return <li key={id}><b>{player.name}</b><span>{state.scores[id]} 分 · 剩余 {player.tempChips} 筹码</span></li>;})}</ol><p className="main-help">首名获 2 匹斯及豁免，次名获 1 匹斯。淘汰资格会尊重赛前购买的豁免，具体名单在结算后确认。</p><button className="button primary" disabled={signalUi.highlight.length > 0} onClick={submitResult}>确认竞拍成绩，进入提名</button></section>}
   </section>;

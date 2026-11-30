@@ -7,8 +7,11 @@ import { difficultyPersonality, leaderPressure } from '../../v2/difficulty';
 import type { TacticalTerms } from '../../m2/types';
 import { activeTactic } from '../../m2/matchTactics';
 import { debtPersonality } from '../../m2/debtPolicy';
+import {mentalPolicy,mentalPersonality,mentalMemory,forcedHeavy} from '../../v3/psychology/decision';
+import {resolveIntelDirective} from '../../v3/intrigue/intel';
 
 export interface AuctionObservation {
+  matchId?: string;
   playerId: string;
   day: number;
   round: number;
@@ -31,7 +34,7 @@ export function buildAuctionObservation(state: AuctionState, playerId: string): 
   if (!actor) throw new Error('竞拍观察者不在存活名单中。');
   const schedule = [2, 3, 4, 5, 6];
   return {
-    playerId, day: state.day, round: state.round, gem: schedule[state.round - 1]!, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    playerId, matchId:state.matchId, day: state.day, round: state.round, gem: schedule[state.round - 1]!, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     remainingGemValue: schedule.slice(state.round - 1).reduce((sum, value) => sum + value, 0),
     ownChips: actor.tempChips, scores: { ...state.scores }, declarations: { ...state.declarations },
@@ -51,7 +54,7 @@ export function buildAuctionObservation(state: AuctionState, playerId: string): 
 }
 
 function auctionActor(observation: AuctionObservation, actor: Player): Player {
-  const adjusted = {...actor, personality: difficultyPersonality(actor.personality, observation.difficulty, observation.profileSnapshot)};
+  const adjusted = {...actor, personality: difficultyPersonality(mentalPersonality(actor,{gameId:'blindAuction',round:observation.round,leading:observation.scores[actor.id]===Math.max(...Object.values(observation.scores))}), observation.difficulty, observation.profileSnapshot)};
   if (!observation.m2Enabled) return adjusted;
   return {...adjusted, personality: debtPersonality(adjusted, {game: 'auction', round: observation.round,
     participantCount: observation.opponents.length + 1, maxGrudge: Math.max(0, ...observation.opponents.map((p) => p.grudge)),
@@ -63,6 +66,9 @@ function auctionActor(observation: AuctionObservation, actor: Player): Player {
 }
 
 export function chooseAuctionDeclaration(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): boolean {
+  const policy=mentalPolicy(actor,{gameId:'blindAuction',round:observation.round});
+  if(forcedHeavy(policy))return true;
+  if(policy?.collapse==='FOLLOW')return false;
   actor = auctionActor(observation, actor);
   return sampleSoftmax([
     { action: true, utility: 25 + actor.personality.risk * 35 + observation.gem * 4 + Math.min(20, observation.ownChips) },
@@ -74,6 +80,14 @@ export type AuctionBidStrategy = 'PASS' | 'SNIPE' | 'PRESSURE' | 'SALVAGE' | 'EV
 export interface AuctionDecision { bid: number; strategy: AuctionBidStrategy; probabilities: WeightedCandidate<{ bid: number; strategy: AuctionBidStrategy }>[]; }
 
 export function chooseAuctionBid(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): AuctionDecision {
+  const policy=mentalPolicy(actor,{gameId:'blindAuction',round:observation.round,leading:observation.scores[actor.id]===Math.max(...Object.values(observation.scores)),alliedWithPlayer:observation.promises.some(p=>p.allyId==='human')});
+  const fixed=(bid:number,strategy:AuctionBidStrategy):AuctionDecision=>({bid,strategy,probabilities:[{action:{bid,strategy},utility:100,probability:1}]});
+  if(resolveIntelDirective(actor,'blindAuction',observation.matchId??'')?.command?.kind==='YIELD_AUCTION')return fixed(0,'EVADE');
+  if(policy?.noFirstBetrayal){observation={...observation,promises:observation.promises.map(p=>({...p,plansBetrayal:false}))};if(observation.promises.some(p=>p.tactical?.type!=='auction_pressure'&&observation.declarations[p.allyId]))return fixed(0,'EVADE');}
+  // Loss-chasing doubles a normal round budget; actual breakdown below can still go all-in.
+  if(policy?.collapse==='NONE'&&policy.signatureIds.includes('lin-double'))return fixed(Math.min(observation.ownChips,Math.max(1,Math.ceil(observation.ownChips*observation.gem/observation.remainingGemValue)*2)),'PRESSURE');
+  if(forcedHeavy(policy))return fixed(observation.ownChips,'PRESSURE');
+  if(policy?.collapse==='FOLLOW')return fixed(0,'PASS');
   actor = auctionActor(observation, actor);
   const effective = evaluateTilt(actor.personality, { day: observation.day, pieceCount: actor.pieces.length, initialTempChips: 30, currentTempChips: observation.ownChips, betrayedThisRound: actor.isTilted });
   const { logic, risk, loyalty, vengeance } = effective.personality;
@@ -96,6 +110,11 @@ export function chooseAuctionBid(observation: AuctionObservation, actor: Player,
     { action: { bid: bid(base * 1.4 + aggressiveBelief), strategy: 'PRESSURE' }, utility: 32 + risk * 35 + observation.gem * 3 + (hasPlannedBetrayal ? 40 : 0) + distrust * vengeance * 0.3 - (claimedAllies.length ? loyalty * 35 : 0) },
     { action: { bid: bid(base * 0.6), strategy: 'SALVAGE' }, utility: 39 + logic * 8 + (1 - risk) * 18 + (historyPressure > base ? 15 : 0) - (claimedAllies.length ? loyalty * 20 : 0) },
   ];
+  if(policy){
+    const memory=mentalMemory(actor);
+    for(const c of candidates){if(c.action.bid===0)c.utility+=memory.alliance*25;else c.utility+=memory.betrayal*25+(policy.revengeTargetId&&observation.declarations[policy.revengeTargetId]?70:0);}
+    if(policy.revengeTargetId){const rival=observation.opponents.find(p=>p.id===policy.revengeTargetId);if(rival)candidates.push({action:{bid:bid(Math.max(1,rival.meanBid+1)),strategy:'RETALIATE'},utility:160});}
+  }
   const rival = [...observation.opponents].filter((opponent) => observation.scores[opponent.id] > observation.scores[actor.id])
     .sort((a, b) => b.grudge - a.grudge)[0];
   if (rival && rival.grudge > 15) candidates.push({ action: { bid: bid(rival.meanBid || base), strategy: 'RETALIATE' }, utility: 25 + rival.grudge * vengeance * 0.7 + risk * 10 });

@@ -21,6 +21,8 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  presentation?: import('../v3/presentation/campaign').CampaignPresentation;
+  intrigue?: import('../v3/intrigue/campaign').CampaignIntrigue;
   m2?: M2State;
   sessionId: string;
   config?: SeasonConfig;

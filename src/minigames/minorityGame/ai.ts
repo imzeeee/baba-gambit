@@ -1,11 +1,16 @@
 import { clamp, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
 import type { RandomSource } from '../../utils/rng';
 import type { MinorityObservation, VoteSide } from './engine';
+import {mentalPolicy,mentalPersonality,mentalMemory} from '../../v3/psychology/decision';
+import {resolveIntelDirective} from '../../v3/intrigue/intel';
 
 const opposite = (side: VoteSide): VoteSide => side === 'A' ? 'B' : 'A';
 
 export function chooseMinorityDeclaration(observation: MinorityObservation, rng: RandomSource = Math.random): VoteSide {
+  const policy=mentalPolicy(observation.actor,{gameId:'minorityGame',round:observation.round});
+  if(policy?.collapse==='FOLLOW'){const a=Object.values(observation.declarations).filter(s=>s==='A').length,b=Object.values(observation.declarations).filter(s=>s==='B').length;return a>=b?'A':'B';}
   const coop = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE');
+  if(policy?.noFirstBetrayal&&coop)return coop.assignedSide;
   if (observation.m2Enabled && coop?.tactical?.type === 'target_focus') return opposite(coop.assignedSide);
   if (coop && (observation.actor.personality.loyalty >= 0.75 || coop.plannedBetrayal)) return coop.assignedSide;
   return sampleSoftmax([
@@ -16,7 +21,8 @@ export function chooseMinorityDeclaration(observation: MinorityObservation, rng:
 
 /** Uses declarations and the actor's own beliefs; secret ballots/ghost ownership are absent from the type. */
 export function scoreMinorityVotes(observation: MinorityObservation) {
-  const effective = evaluateTilt(observation.actor.personality, {
+  const policy=mentalPolicy(observation.actor,{gameId:'minorityGame',round:observation.round,alliedWithPlayer:observation.contracts.some(c=>c.partnerId==='human')});
+  const effective = evaluateTilt(mentalPersonality(observation.actor,{gameId:'minorityGame',round:observation.round}), {
     day: observation.day, pieceCount: observation.actor.pieces.length,
     betrayedThisRound: observation.actor.isTilted,
   });
@@ -49,6 +55,14 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
   const candidates = (['A', 'B'] as VoteSide[]).map((vote) => {
     const same = vote === 'A' ? expectedA : others.length - expectedA;
     let utility = 48 + (others.length - 2 * same) * (6 + logic * 5) + risk * 6;
+    if(policy){
+      const memory=mentalMemory(observation.actor);
+      if(vote===observation.declarations.human)utility+=memory.voteAgainstPlayer*35;
+      if(policy.revengeTargetId&&vote===observation.declarations[policy.revengeTargetId])utility+=180;
+      const majority=Object.values(observation.declarations).filter(s=>s===vote).length>=Math.ceil(observation.participants.length/2);
+      if(policy.collapse==='FOLLOW'&&majority)utility+=180;
+      if(policy.collapse==='ALL_IN'&&!majority)utility+=100;
+    }
     for (const other of others) {
       const grudge = observation.relations[other.id]?.grudge ?? 0;
       if (observation.declarations[other.id] === vote) utility += grudge * vengeance * 0.38;
@@ -70,7 +84,7 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
           const signal = contract.tactical.signal;
           const strength = signal === 'hold' ? 1.25 : signal === 'warn' ? 1.5 : signal === 'switch' ? 0.55 : 1;
           const reconsider = signal === 'warn' ? 40 : signal === 'hold' ? 10 : signal === 'switch' ? -12 : 0;
-          if (contract.plannedBetrayal) utility += vote !== contract.assignedSide ? 75 + risk * 10 - reconsider : -40 + reconsider;
+          if (contract.plannedBetrayal&&!policy?.noFirstBetrayal) utility += vote !== contract.assignedSide ? 75 + risk * 10 - reconsider : -40 + reconsider;
           else utility += vote === contract.assignedSide ? loyalty * 70 * strength - partnerSuspicion * 15 : (1 - loyalty) * 15 + partnerSuspicion * 25 - loyalty * 25 * strength;
           if (signal === 'name' && contract.tactical.targetId && observation.declarations[contract.tactical.targetId] === vote) utility += vengeance * 14;
         } else if (contract.plannedBetrayal) utility += vote === partnerDeclaration ? 60 + risk * 12 + partnerSuspicion * 20 : -35;
@@ -84,12 +98,15 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
     return { action: vote, utility };
   });
   const faithful = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE'
-    && !contract.plannedBetrayal && loyalty >= 0.9);
+    && (policy?.noFirstBetrayal||!contract.plannedBetrayal && loyalty >= 0.9));
   return { effective, candidates: faithful ? candidates.filter((candidate) => candidate.action === faithful.assignedSide) : candidates };
 }
 
 export function chooseMinorityVote(observation: MinorityObservation, rng: RandomSource = Math.random) {
   const { effective, candidates } = scoreMinorityVotes(observation);
+  const command=resolveIntelDirective(observation.actor,'minorityGame',observation.matchId??'')?.command;
+  const forced=command?.kind==='VOTE_A'?'A':command?.kind==='VOTE_B'?'B':null;
+  if(forced)return {vote:forced as VoteSide,probabilities:[{action:forced as VoteSide,utility:100,probability:1}],effective};
   return {
     vote: sampleSoftmax(candidates, effective.personality.logic, rng),
     probabilities: softmax(candidates, effective.personality.logic),

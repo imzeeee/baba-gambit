@@ -10,6 +10,9 @@ import type {TableSignalKind} from '../m2/types';
 import PixelAvatar from '../components/pixel/PixelAvatar';
 import {getContestantPresentation} from '../data/npcs';
 import {playSfx} from '../utils/sfx';
+import {CommonsPanel,GoldenPanel} from '../v3/MainPanels';
+import {buildCommonsDashboard,buildGoldenDashboard,buildCommonsLedgerFrame,buildGoldenLedgerFrame} from '../v3/mainAdapters';
+import BehaviorLedger from '../v3/BehaviorLedger';
 
 export default function MainGameView(props:MainMatchPluginProps&{gameId:NewMainId}) {
   const [saved]=useState(()=>acceptedRuntime(props.runtime,props.gameId,props.matchId,v=>validateNewMainRuntime(v,props.players,props.matchId)&&v.gameId===props.gameId));
@@ -36,6 +39,8 @@ export default function MainGameView(props:MainMatchPluginProps&{gameId:NewMainI
   const last=s.history.at(-1),fog=s.modifier?.hideMidStats&&s.status!=='FINISHED';
   return <div className="main-plugin m3-main"><div className="main-header"><div><span className="section-label">MAIN MATCH / {s.gameId==='commonsPlunder'?'COMMONS PLUNDER':'GOLDEN MEAN'}</span><h1>{meta.name}</h1></div><span>第 {s.round} / {s.maxRounds} 轮</span></div>
     <p className="main-help">{meta.ruleSummary}</p>{s.modifier&&<p className="main-notice">本场词条：{s.modifier.name} · {s.modifier.description}</p>}
+    {s.gameId==='commonsPlunder'?<CommonsPanel data={buildCommonsDashboard(s)}/>:<GoldenPanel data={buildGoldenDashboard(s)}/>}
+    <BehaviorLedger frame={s.gameId==='commonsPlunder'?buildCommonsLedgerFrame(s,human.id):buildGoldenLedgerFrame(s,human.id)} humanId={human.id}/>
     {s.gameId==='commonsPlunder'?<p className="main-help">共筑池 = 人数×4＋⌊人数²/2⌋，整数平分，余数按参赛编号补齐；单个掠夺者拿走未保护份额。多人掠夺得0，共筑收益保留。积分第一获胜，同分按编号。</p>:<p className="main-help">第1轮允许撞数；第2轮起重复数字全部失效；第3轮起精确命中得2分，否则最近者各得1分。全员无效则本轮0分，照常推进。常规场人数保持不变。</p>}
     {props.m2Enabled&&<TacticalSignals allies={signalAllies(s)} players={s.players} ui={signalUi} enabled={canSendSignal(s,signalUi)} onSignal={signal} onDismiss={()=>dismiss()} onDismissAll={()=>dismiss(true)}/>}
     <div className="main-roster">{s.players.map(p=><div className="main-player" key={p.id}><PixelAvatar seed={p.avatarSeed} emotion={p.emotion} name={p.name} accent={getContestantPresentation(p.id).accent}/><b>{p.name}</b><span>{fog?'积分遮蔽':`${s.scores[p.id]} 分`} · ◇{p.pieces.length}</span><small>{s.status==='CHOOSING'&&!p.isHuman?'已独立密封':s.status==='AWAITING_REVEAL'?'等待揭晓':'公开积分'}</small></div>)}</div>
@@ -45,7 +50,7 @@ export default function MainGameView(props:MainMatchPluginProps&{gameId:NewMainI
       {s.peek[human.id]&&<p className="main-notice">合法透视：{s.players.find(p=>p.id===s.peek[human.id]!.targetId)?.name} · {s.peek[human.id]!.band}</p>}
     </section>}
     {s.status==='AWAITING_REVEAL'&&<p className="main-notice">全员选择已封存，等待统一揭晓…</p>}
-    {last&&['ROUND_RESULT','FINISHED'].includes(s.status)&&<section className="main-round-result"><h2>第 {last.round} 轮已揭晓</h2><p>{fog?'迷雾遮蔽本轮得分，终场将公开全部账本。':last.summary}</p><div className="m3-results">{s.players.map(p=><div key={p.id}><b>{p.name}</b><span>{s.gameId==='commonsPlunder'?COMMONS_LABELS[last.choices[p.id] as keyof typeof COMMONS_LABELS]:String(last.choices[p.id])}</span><span>{fog?'得分遮蔽':`+${last.gains[p.id]} 分`}</span></div>)}</div>{s.status==='ROUND_RESULT'&&<button className="button primary" disabled={!!signalUi.highlight.length} onClick={()=>act(advanceNewMain)}>进入下一轮</button>}</section>}
+    {last&&['ROUND_RESULT','FINISHED'].includes(s.status)&&<section className="main-round-result"><details className="v3-compact-report"><summary>第 {last.round} 轮已揭晓 · 展开公开战报</summary><p>{fog?'迷雾遮蔽本轮得分，终场将公开全部账本。':last.summary}</p><div className="m3-results">{s.players.map(p=><div key={p.id}><b>{p.name}</b><span>{s.gameId==='commonsPlunder'?COMMONS_LABELS[last.choices[p.id] as keyof typeof COMMONS_LABELS]:String(last.choices[p.id])}</span><span>{fog?'得分遮蔽':`+${last.gains[p.id]} 分`}</span></div>)}</div></details>{s.status==='ROUND_RESULT'&&<button className="button primary" disabled={!!signalUi.highlight.length} onClick={()=>act(advanceNewMain)}>进入下一轮</button>}</section>}
     {notice&&<p className="main-notice" role="status">{notice}</p>}
   </div>;
 }

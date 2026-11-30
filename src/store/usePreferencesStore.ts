@@ -1,11 +1,17 @@
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import {DEFAULT_AUDIO_PREFERENCES,readAudioPreferences,type AudioPreferences} from '../v3/presentation/audioTypes';
 
 export const PREFERENCES_STORAGE_KEY = 'black-box-protocol-settings-v1';
+export const PRESENTATION_SETTINGS_KEY = 'black-box-protocol-presentation-settings-v3';
 
-export interface PreferencesStore {
-  soundEnabled: boolean;
+export interface PreferencesStore extends AudioPreferences {
   setSoundEnabled: (enabled: boolean) => void;
+  setBgmEnabled: (enabled:boolean) => void;
+  setSfxEnabled: (enabled:boolean) => void;
+  setBgmVolume: (volume:number) => void;
+  setSfxVolume: (volume:number) => void;
+  setReducedMotion: (enabled:boolean) => void;
   resetPreferences: () => void;
 }
 
@@ -40,31 +46,36 @@ function safeStorage(provided: StateStorage | null | undefined): StateStorage {
   };
 }
 
-function soundFromSaved(value: unknown): boolean {
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) return true;
-  const saved = value as Record<string, unknown>;
-  return typeof saved.soundEnabled === 'boolean' ? saved.soundEnabled : true;
-}
-
 export function createPreferencesStore(options: PreferencesStoreOptions = {}): UseBoundStore<StoreApi<PreferencesStore>> {
   const storage = safeStorage(options.storage);
+  const extraKey=options.storageKey?`${options.storageKey}:presentation-v3`:PRESENTATION_SETTINGS_KEY;
+  let extra:Partial<AudioPreferences>={};
+  try{const raw=storage.getItem(extraKey);if(typeof raw==='string'){const parsed=JSON.parse(raw) as {version?:number;state?:unknown};if(parsed?.version===1)extra=readAudioPreferences(parsed.state);}}catch{/* The original total-mute preference remains independent. */}
+  const readSettings=(saved:unknown)=>{const legacy=readAudioPreferences(saved),valid=saved&&typeof saved==='object'&&!Array.isArray(saved)?saved as Record<string,unknown>:{};return readAudioPreferences({...legacy,...extra,soundEnabled:typeof valid.soundEnabled==='boolean'?valid.soundEnabled:true});};
+  const writeExtra=(value:AudioPreferences)=>{const {soundEnabled:ignored,...state}=value;void ignored;extra=state;storage.setItem(extraKey,JSON.stringify({version:1,state}));};
+  const initial=readSettings(undefined);
   const store = create<PreferencesStore>()(persist((set, get) => ({
-    soundEnabled: true,
+    ...initial,
     setSoundEnabled: (enabled) => {
       if (typeof enabled !== 'boolean') throw new Error('音效设置必须为布尔值。');
       if (get().soundEnabled !== enabled) set({ soundEnabled: enabled });
     },
-    resetPreferences: () => set({ soundEnabled: true }),
+    setBgmEnabled: enabled=>{if(typeof enabled!=='boolean')throw new Error('BGM设置必须为布尔值。');if(get().bgmEnabled!==enabled){set({bgmEnabled:enabled});writeExtra(get());}},
+    setSfxEnabled: enabled=>{if(typeof enabled!=='boolean')throw new Error('SFX设置必须为布尔值。');if(get().sfxEnabled!==enabled){set({sfxEnabled:enabled});writeExtra(get());}},
+    setBgmVolume: volume=>{if(typeof volume!=='number'||!Number.isFinite(volume))throw new Error('BGM音量无效。');set({bgmVolume:Math.min(1,Math.max(0,volume))});writeExtra(get());},
+    setSfxVolume: volume=>{if(typeof volume!=='number'||!Number.isFinite(volume))throw new Error('SFX音量无效。');set({sfxVolume:Math.min(1,Math.max(0,volume))});writeExtra(get());},
+    setReducedMotion: enabled=>{if(typeof enabled!=='boolean')throw new Error('动态特效设置必须为布尔值。');if(get().reducedMotion!==enabled){set({reducedMotion:enabled});writeExtra(get());}},
+    resetPreferences: () => {extra={};set({...DEFAULT_AUDIO_PREFERENCES});writeExtra(get());},
   }), {
     name: options.storageKey ?? PREFERENCES_STORAGE_KEY,
     version: 1,
     storage: createJSONStorage(() => storage),
-    merge: (saved, current) => ({ ...current, soundEnabled: soundFromSaved(saved) }),
-    migrate: (saved) => ({ soundEnabled: soundFromSaved(saved) }),
-    partialize: (state) => ({ soundEnabled: state.soundEnabled }),
+    merge: (saved, current) => ({ ...current, ...readSettings(saved) }),
+    migrate: (saved) => ({soundEnabled:readAudioPreferences(saved).soundEnabled}),
+    partialize: (state) => ({soundEnabled:state.soundEnabled}),
   }));
   // Also repair malformed settings on first load, without touching any game save.
-  store.setState({ soundEnabled: store.getState().soundEnabled });
+  store.setState(readAudioPreferences(store.getState()));
   return store;
 }
 

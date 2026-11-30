@@ -13,4 +13,5 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+# Local QA reports, screenshots and isolated headless-browser profiles.
 artifacts/

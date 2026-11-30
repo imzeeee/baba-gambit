@@ -1,3 +1,4 @@
+import {useRevealGate} from '../../v3/presentation/revealGate';
 import {modifierInitialResource} from '../../m6/modifiers';
 import {useState,useRef,useEffect} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -7,26 +8,29 @@ import {createIndianPoker,validateIndianPokerRuntime,getIndianPokerObservation,c
 import PixelAvatar from '../../components/pixel/PixelAvatar';
 import {getContestantPresentation} from '../../data/npcs';
 import {playSfx} from '../../utils/sfx';
+import {PokerDashboard} from '../../v3/DeathPanels';
+import {buildPokerDashboard,buildPokerLedgerFrame} from '../../v3/deathAdapters';
+import BehaviorLedger from '../../v3/BehaviorLedger';
 export default function IndianPokerView(props:MinigamePluginProps){
-  const id=props.matchId??'practice-poker';const [saved]=useState(()=>acceptedRuntime(props.runtime,'indianPoker',id,v=>validateIndianPokerRuntime(v,props.players,id)));
+  const gate=useRevealGate();const id=props.matchId??'practice-poker';const [saved]=useState(()=>acceptedRuntime(props.runtime,'indianPoker',id,v=>validateIndianPokerRuntime(v,props.players,id)));
   const [rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));
   const [s,set]=useState<IndianPokerState>(()=>saved?structuredClone(saved.state) as IndianPokerState:createIndianPoker({...props,matchId:id},rng.next));
   const current=useRef(s),done=useRef(false);const [raise,setRaise]=useState(1),[notice,setNotice]=useState('');
   const human=s.players.find(p=>p.isHuman)!,npc=s.players.find(p=>!p.isHuman)!;
   const humanTurn=s.status==='PLAYING'&&s.turn===human.id,limits=pokerLimits(s,human.id);
   const checkpoint=(next:IndianPokerState)=>props.onRuntimeChange?.({pluginId:'indianPoker',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{}});
-  function update(next:IndianPokerState){current.current=next;checkpoint(next);set(next);}
-  function act(fn:(state:IndianPokerState)=>IndianPokerState){try{update(fn(current.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'行动无效。');}}
+  function update(next:IndianPokerState){const before=current.current;const publish=()=>{if(current.current!==before)return;current.current=next;checkpoint(next);set(next);};if(next.history.length>before.history.length||next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:poker:${next.round}:${next.history.length}:${next.status}`,'盲牌与底池即将揭晓',publish);else publish();}
+  function act(fn:(state:IndianPokerState)=>IndianPokerState){if(gate.pending())return;try{update(fn(current.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'行动无效。');}}
   useEffect(()=>{checkpoint(current.current);},[]);
   useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==s)return;act(st=>applyPokerAction(st,npc.id,choosePokerAction(getIndianPokerObservation(st,npc.id),npc,rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getIndianPokerResult(s));}},[s,props.onComplete]);
   function probe(kind:'PARITY'|'BAND'){try{const next=probeIndianPoker(current.current,human.id,kind);if(!props.onBurnPiece(human.id,`IP_PROBE:${s.round}`)){setNotice('未支付成功，未探测牌面。');return;}update(next);playSfx('chip');}catch(e){setNotice(String(e));}}
-  const play=(action:PokerAction)=>act(st=>applyPokerAction(st,human.id,action));const revealed=s.status!=='PLAYING';const last=s.history.at(-1);
+  const play=(action:PokerAction)=>act(st=>applyPokerAction(st,human.id,action));const last=s.history.at(-1);
   return <section className="main-plugin m3-death"><div className="main-header"><div><span className="section-label">DEATH MATCH / INDIAN POKER</span><h1>印第安扑克</h1></div><span>第 {s.round} / 8 局</span></div>
     <p className="main-help">每人{modifierInitialResource(20,props.modifier)}临时筹码，每局底注1。只能看对方牌，自己牌面隐藏；每轮加注最多4次、每次1–5，金额不超过双方可匹配余额。10号牌弃牌额外赔3，余额不足按实际赔付。八局比筹码；同分公开抽取两张不重复牌加赛。</p>
     {s.modifier&&<p className="main-notice">本场词条：{s.modifier.name}</p>}
-    <div className="m3-duel-faces">{[human,npc].map(p=><article key={p.id}><PixelAvatar seed={p.avatarSeed} name={p.name} emotion={p.emotion} accent={getContestantPresentation(p.id).accent}/><h2>{p.name}</h2><span>筹码 {s.chips[p.id]} · 匹斯 ◇{p.pieces.length}</span><div className="m3-playing-card" aria-label={p.isHuman&&!revealed?'你的牌面隐藏':`${p.name}的牌 ${s.cards[p.id]}`}>{p.isHuman&&!revealed?'？':s.cards[p.id]}</div><small>{p.isHuman&&!revealed?'你看不到自己的牌':'对方牌面对你公开'}</small></article>)}</div>
-    <div className="m3-pot">公共底池 <b>{s.pot}</b> · 当前注额 {s.currentBet} · 本局加注 {s.raises}/4</div>
+    <div className="m3-duel-faces">{[human,npc].map(p=><article key={p.id}><PixelAvatar seed={p.avatarSeed} name={p.name} emotion={p.emotion} accent={getContestantPresentation(p.id).accent}/><h2>{p.name}</h2><span>筹码 {s.chips[p.id]} · 匹斯 ◇{p.pieces.length}</span></article>)}</div>
+    <PokerDashboard data={buildPokerDashboard(s)}/><BehaviorLedger frame={buildPokerLedgerFrame(s)}/>
     {s.status==='PLAYING'&&<section className="main-decision"><h2>{humanTurn?'轮到你决策':'对手正在观察你的明牌…'}</h2><p>需要跟注 {limits.toCall}。AI 也看不到自己的牌，仅使用你的明牌、公开弃牌和下注记录。</p><div className="main-actions"><button className="button" disabled={!humanTurn||!!limits.toCall} onClick={()=>play({kind:'CHECK'})}>过牌</button><button className="button primary" disabled={!humanTurn||!limits.toCall} onClick={()=>play({kind:'CALL'})}>跟注 {limits.toCall}</button><button className="button" disabled={!humanTurn} onClick={()=>play({kind:'FOLD'})}>弃牌</button></div>
       <label className="season-field">加注筹码<input aria-label="扑克加注额度" type="number" min={1} max={Math.max(1,limits.maxRaise)} value={raise} onChange={e=>setRaise(Number(e.target.value))}/></label><button className="button" disabled={!humanTurn||s.raises>=4||raise>limits.maxRaise||raise<1||!Number.isInteger(raise)} onClick={()=>play({kind:'RAISE',amount:raise})}>加注并施压</button>
       <div className="main-actions"><button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canProbePoker(s,human.id)} onClick={()=>probe('PARITY')}>烧1匹斯 · 探测自身奇偶</button><button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canProbePoker(s,human.id)} onClick={()=>probe('BAND')}>烧1匹斯 · 探测自身区间</button></div>

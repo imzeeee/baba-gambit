@@ -9,6 +9,16 @@ export default defineConfig({
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/v3\/presentation\/audio(Types|Synth|Director)\.ts$/.test(path)||path.endsWith('/src/utils/sfx.ts')||path.endsWith('/src/v3/presentation/reveal.ts'))return 'audio-engine';
+        if(path.endsWith('/src/v3/presentation/visualData.ts'))return 'cinematic-art';
+        if(/\/src\/v3\/presentation\/(visualState|campaign|atmosphere)\.ts$/.test(path))return 'cinematic-state';
+        if(/\/src\/v3\/presentation\/(CinematicOverlay|EndingCG|ScreenFilters)\.tsx$/.test(path))return 'cinematic-views';
+        if(/\/src\/v3\/intrigue\/(rulebookData|intelData|intelTypes|loopholeTypes)\.ts$/.test(path))return 'intrigue-archives';
+        if(path.includes('/src/v3/intrigue/')&&path.endsWith('.tsx'))return 'intrigue-views';
+        if(path.includes('/src/v3/intrigue/')&&path.endsWith('.ts'))return 'game-engines';
+        if(/\/src\/v3\/psychology\/(habits|dialogueData)\.ts$/.test(path))return 'npc-personas';
+        if(/\/src\/v3\/psychology\/(engine|decision|dialogue|mindReading)\.ts$/.test(path))return 'npc-cognition';
+        if(/\/src\/v3\/(MainPanels|DeathPanels|StrategicPanels)\.tsx$/.test(path))return 'battlefield-views';
         // Keep the pure game engines together; UI registration stays in the entry chunk.
         if(path.includes('/src/minigames/')&&/\/(engine|ai|parser)\.ts$/.test(path)||path.includes('/src/m3/mainEngine.ts'))return 'game-engines';
         if(path.includes('/src/override/')&&/\/(engine|mirror|progression)\.ts$/.test(path))return 'game-engines';

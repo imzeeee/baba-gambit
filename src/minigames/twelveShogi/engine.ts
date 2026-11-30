@@ -1,5 +1,6 @@
 import type {Player} from '../../types/game';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
+import {mentalPolicy} from '../../v3/psychology/decision';
 import type {MinigameResult} from '../../types/minigame';
 import type {DifficultyLevel} from '../../v2/types';
 import type {RandomSource} from '../../utils/rng';
@@ -113,7 +114,8 @@ export function undoShogiMove(s:TwelveShogiState,id:string):TwelveShogiState {
 }
 export function buildShogiObservation(s:TwelveShogiState,actorId:string) {
   const side=s.players.findIndex(p=>p.id===actorId);if(side<0)throw new Error('观察者不在场。');
-  return {...clonePosition(s),actorSide:side as ShogiSeat,difficulty:s.difficulty,round:s.round};
+  const actor=s.players[side]!;
+  return {...clonePosition(s),actorSide:side as ShogiSeat,difficulty:s.difficulty,round:s.round,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
 }
 export type ShogiObservation=ReturnType<typeof buildShogiObservation>;
 function evaluate(p:ShogiPosition,side:ShogiSeat):number {
@@ -128,7 +130,8 @@ export interface ShogiSearchResult {action:ShogiAction;nodes:number;depth:number
 export function searchShogi(o:ShogiObservation,rng:RandomSource):ShogiSearchResult {
   if(o.turn!==o.actorSide)throw new Error('AI不能替对方走棋。');
   const root=orderedActions(o);if(!root.length)throw new Error('没有合法走法。');
-  const target=o.difficulty==='rookie'?1:o.difficulty==='god'?5:3,budget=o.difficulty==='rookie'?300:o.difficulty==='god'?10000:3000;
+  const policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'twelveShogi',round:o.round}):null;
+  const target=policy&&policy.collapse!=='NONE'?1:policy?.signatureIds.includes('gu-level')?policy.reasoningLevel:o.difficulty==='rookie'?1:o.difficulty==='god'?5:3,budget=o.difficulty==='rookie'?300:o.difficulty==='god'?10000:3000;
   let nodes=0,best=root[0]!,completedDepth=0,selected:ShogiAction[]=[best];
   const stopped={};
   const visit=(p:ShogiPosition,depth:number,alpha:number,beta:number,side:ShogiSeat):number=>{

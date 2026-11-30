@@ -1,8 +1,11 @@
+import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
+import {latestLoophole,changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import type {Player} from '../../types/game';
 import type {ContractBreach,MainMatchResult} from '../../types/mainMatch';
 import type {PlayerProfile} from '../../types/meta';
 import type {RelationshipMatrix,SecretContract,MainSocialSignal} from '../../types/social';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
+import {mentalPolicy,mentalPersonality,mentalMemory} from '../../v3/psychology/decision';
 import {shuffle,type RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
 
@@ -11,7 +14,7 @@ export interface ContactRound {
   round:number; pairs:[string,string][]; byes:string[]; aloneIds:string[];
   gains:Record<string,number>; summary:string;
 }
-export interface SilentContactState {
+export interface SilentContactState extends WithLoopholes {
   gameId:'silentContact';matchId:string;day:number;round:number;maxRounds:5;
   status:'DECLARE'|'CHOOSING'|'RESPONDING'|'AWAITING_REVEAL'|'ROUND_RESULT'|'FINISHED';
   players:Player[];relationships:RelationshipMatrix;contracts:SecretContract[];socialSignals:MainSocialSignal[];
@@ -36,10 +39,10 @@ export function createSilentContact(ctx:MainMatchInitContext,rng:RandomSource):S
 /** No actual carrier list, infection map, sealed proposals, or another player's tests cross this boundary. */
 export function getSilentContactObservation(s:SilentContactState,actorId:string) {
   const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('观察者不在场。');
-  return {actor:clone(actor),round:s.round,ownInfected:s.knownInfected[actorId]!,initialCarrierCount:s.initialCarrierIds.length,
+  return {actor:clone(actor),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,ownInfected:s.knownInfected[actorId]!,initialCarrierCount:s.initialCarrierIds.length,
     players:s.players.map(p=>({id:p.id,codename:p.codename,isHuman:p.isHuman,score:s.scores[p.id]!,contactCount:s.contactCounts[p.id]!})),
     relationships:Object.fromEntries(s.players.filter(p=>p.id!==actorId).map(p=>[p.id,{trust:s.relationships[actorId]?.[p.id]?.trust??0,grudge:s.relationships[actorId]?.[p.id]?.grudge??0}])),
-    history:clone(s.history),confirmed:clone(s.tests[actorId]??{}),solitudeStreak:s.solitudeStreak[actorId]!,
+    publicSuspicion:{...(s.loopholes?.publicSuspicion??{})},history:clone(s.history),confirmed:clone(s.tests[actorId]??{}),solitudeStreak:s.solitudeStreak[actorId]!,
     contracts:clone(activePacts(s,actorId)).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),
     signals:clone(s.socialSignals.filter(sig=>sig.observerId===actorId)),difficulty:s.difficulty,profile:clone(s.profileSnapshot)};
 }
@@ -47,7 +50,8 @@ export type ContactObservation=ReturnType<typeof getSilentContactObservation>;
 /** Probabilistic beliefs use only this observer's legal test results and the public contact chain. */
 export function inferContactRisk(o:ContactObservation,targetId:string):number {
   const test=o.confirmed[targetId];if(test?.infected)return 1;if(test?.round===o.round)return .02;
-  const base=o.initialCarrierCount/o.players.length;if(o.difficulty==='rookie')return base;
+  const suspicion=(o.publicSuspicion?.[targetId]??0)*.18;
+  const base=Math.min(.9,o.initialCarrierCount/o.players.length+suspicion);if(o.difficulty==='rookie')return base;
   const lastNegative=test?.round??0;
   const exposures=o.history.filter(h=>h.round>=lastNegative).flatMap(h=>h.pairs).filter(pair=>pair.includes(targetId));
   const confirmedPositive=new Set(Object.entries(o.confirmed).filter(([,t])=>t.infected).map(([id])=>id));
@@ -60,15 +64,17 @@ export function inferContactRisk(o:ContactObservation,targetId:string):number {
 }
 function guarded(o:ContactObservation,targetId:string) {return o.contracts.find(c=>c.tactical?.type==='contact_guard'&&c.members.includes(targetId));}
 export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):ContactChoice {
-  const p=o.actor.personality,noise=o.difficulty==='rookie'?2:o.difficulty==='god'?.35:.8;
+  if(resolveIntelDirective(o.actor,'silentContact',o.matchId??'')?.command?.kind==='CONTACT_PLAYER')return o.players.some(p=>p.id==='human')?'human':null;
+  const policy=mentalPolicy(o.actor,{gameId:'silentContact',round:o.round}),p=mentalPersonality(o.actor,{gameId:'silentContact',round:o.round}),noise=o.difficulty==='rookie'?2:o.difficulty==='god'?.35:.8;
   let best:ContactChoice=null,bestUtility=(o.solitudeStreak>=1?-1:0)+(rng()-.5)*noise;
   for(const target of o.players.filter(t=>t.id!==o.actor.id)){
-    const pact=guarded(o,target.id),planned=pact?.plannedBetrayerIds.includes(o.actor.id);
+    const pact=guarded(o,target.id),planned=policy?.noFirstBetrayal?false:pact?.plannedBetrayerIds.includes(o.actor.id);
     if(pact&&o.ownInfected&&!planned)continue;
     const isolated=o.contracts.find(c=>c.tactical?.type==='contact_isolate'&&c.tactical.targetId===target.id);
     if(isolated&&!isolated.plannedBetrayerIds.includes(o.actor.id))continue;
     const rel=o.relationships[target.id]!,risk=inferContactRisk(o,target.id);
     let utility=3+rel.trust*.025-rel.grudge*p.vengeance*.035-risk*(o.ownInfected?.2:6*(1-p.risk));
+    if(policy){utility+=mentalMemory(o.actor,target.id).contactWithPlayer*4;if(policy.revengeTargetId===target.id)utility+=o.ownInfected?20:-20;if(policy.collapse==='FOLLOW')utility+=rel.trust*.08;}
     if(o.ownInfected)utility+=1.5;
     if(pact)utility+=planned?(o.ownInfected?6:-2):4+p.loyalty*2;
     if(pact?.tactical?.signal==='warn'&&planned)utility-=2;
@@ -80,25 +86,31 @@ export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):C
 }
 export function chooseContactAcceptance(o:ContactObservation,inviterId:string,rng:RandomSource):boolean {
   if(inviterId===o.actor.id||!o.relationships[inviterId])return false;
-  const pact=guarded(o,inviterId),planned=pact?.plannedBetrayerIds.includes(o.actor.id);
+  if(inviterId==='human'&&resolveIntelDirective(o.actor,'silentContact',o.matchId??'')?.command?.kind==='CONTACT_PLAYER')return true;
+  const policy=mentalPolicy(o.actor,{gameId:'silentContact',round:o.round,alliedWithPlayer:inviterId==='human'});
+  const pact=guarded(o,inviterId),planned=policy?.noFirstBetrayal?false:pact?.plannedBetrayerIds.includes(o.actor.id);
+  if(policy?.rejectPlayerOffers&&inviterId==='human')return false;
   if(o.contracts.some(c=>c.tactical?.type==='contact_isolate'&&c.tactical.targetId===inviterId&&!c.plannedBetrayerIds.includes(o.actor.id)))return false;
   if(pact&&o.ownInfected&&!planned)return false;
   if(pact&&!planned)return true;
-  const rel=o.relationships[inviterId]!,risk=inferContactRisk(o,inviterId),p=o.actor.personality;
-  const threshold=Math.max(.04,Math.min(.98,.72+rel.trust*.006-rel.grudge*.004-risk*(o.ownInfected?.05:.45)*(1-p.risk)+(o.ownInfected?.15:0)));
+  const rel=o.relationships[inviterId]!,risk=inferContactRisk(o,inviterId),p=mentalPersonality(o.actor,{gameId:'silentContact',round:o.round});
+  const threshold=Math.max(.04,Math.min(.98,.72+rel.trust*.006-rel.grudge*.004-risk*(o.ownInfected?.05:.45)*(1-p.risk)+(o.ownInfected?.15:0)+(policy?mentalMemory(o.actor,inviterId).contactWithPlayer*.25:0)));
   return rng()<threshold;
 }
 function sealNpcResponses(s:SilentContactState,rng:RandomSource):SilentContactState {
   const responses={...s.responses};
   for(const [from,to]of Object.entries(s.choices))if(to&&s.players.find(p=>p.id===to)&&!s.players.find(p=>p.id===to)!.isHuman){
-    responses[responseKey(from,to)]=chooseContactAcceptance(getSilentContactObservation(s,to),from,rng);
+    const actor=s.players.find(p=>p.id===to)!,d=resolveIntelDirective(actor,'silentContact',s.matchId),t=getIntelTarget(actor,'silentContact',s.matchId);
+    responses[responseKey(from,to)]=d?.command?.kind==='CONTACT_PLAYER'&&s.players.find(p=>p.isHuman)?.id===from?true:t===from?false:chooseContactAcceptance(getSilentContactObservation(s,to),from,rng);
   }
   const human=s.players.find(p=>p.isHuman),incoming=human?Object.entries(s.choices).some(([id,to])=>id!==human.id&&to===human.id):false;
-  return {...s,responses,status:incoming?'RESPONDING':'AWAITING_REVEAL'};
+  let next:SilentContactState={...s,responses,status:incoming?'RESPONDING':'AWAITING_REVEAL'};
+  const call=latestLoophole(s,'silentContact',s.round);if(call&&s.choices[call.humanId]===call.targetId){const accepted=responses[responseKey(call.humanId,call.targetId!)]===true;next=changeLoophole(next,'silentContact',s.round,{accepted});if(!accepted)next={...next,loopholes:{...next.loopholes!,publicSuspicion:{...next.loopholes?.publicSuspicion,[call.targetId!]:(next.loopholes?.publicSuspicion?.[call.targetId!]??0)+1}}};}
+  return next;
 }
 export function prepareContactRound(s:SilentContactState,rng:RandomSource):SilentContactState {
   if(s.status!=='DECLARE')throw new Error('本轮已经开始。');
-  const choices:Record<string,ContactChoice>={};for(const p of s.players.filter(p=>!p.isHuman))choices[p.id]=chooseContactInvitation(getSilentContactObservation(s,p.id),rng);
+  const choices:Record<string,ContactChoice>={};for(const p of s.players.filter(p=>!p.isHuman)){const d=resolveIntelDirective(p,'silentContact',s.matchId),t=getIntelTarget(p,'silentContact',s.matchId);let choice=d?.command?.kind==='CONTACT_PLAYER'?s.players.find(p=>p.isHuman)!.id:chooseContactInvitation(getSilentContactObservation(s,p.id),rng);if(t===choice)choice=null;choices[p.id]=choice;}
   const human=s.players.find(p=>p.isHuman),drafts=human?{[human.id]:s.players.find(p=>p.id!==human.id)!.id}:{};
   const next:SilentContactState={...s,status:'CHOOSING',choices,drafts,responses:{}};
   return human?next:sealNpcResponses(next,rng);
@@ -151,7 +163,9 @@ export function resolveContactRound(s:SilentContactState):SilentContactState {
   }
   const aloneIds=s.players.filter(p=>!matched.has(p.id)&&s.choices[p.id]===null).map(p=>p.id),byes=s.players.filter(p=>!matched.has(p.id)&&s.choices[p.id]!==null).map(p=>p.id);
   const summary=`第${s.round}轮：${pairs.length}组接触，${byes.length}人未配对轮空，${aloneIds.length}人主动独处。新检测通知仅在下轮本人终端发出。`;
-  return {...s,status:s.round===5?'FINISHED':'ROUND_RESULT',infected,spread,contactCounts,solitudeStreak,contracts,breaches,keptPacts,
+  const call=latestLoophole(s,'silentContact',s.round);let updated=s;
+  if(call){const paired=pairs.some(p=>p.includes(call.humanId)&&p.includes(call.targetId!)),refused=call.accepted===false&&!pairs.some(p=>p.includes(call.targetId!));updated=changeLoophole(s,'silentContact',s.round,{benefit:paired&&gains[call.humanId]!>0||refused});}
+  return {...updated,status:s.round===5?'FINISHED':'ROUND_RESULT',infected,spread,contactCounts,solitudeStreak,contracts,breaches,keptPacts,
     scores:Object.fromEntries(s.players.map(p=>[p.id,s.scores[p.id]!+gains[p.id]!])),
     players:s.players.map(p=>({...p,emotion:breaches.some(b=>b.round===s.round&&s.contracts.find(c=>c.id===b.contractId)?.members.includes(p.id))?'tilt':matched.has(p.id)?'smirk':'sweat'})),
     history:[...s.history,{round:s.round,pairs,byes,aloneIds,gains,summary}]};

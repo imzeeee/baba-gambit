@@ -7,6 +7,10 @@ import { playSfx } from '../../utils/sfx';
 import { chooseCard } from './ai';
 import { createTrackedRng } from '../../v2/random';
 import { acceptedRuntime, validateBlackWhiteRuntime } from '../../v2/pluginRuntime';
+import {BlackWhiteDashboard} from '../../v3/DeathPanels';
+import {buildBlackWhiteDashboard,buildBlackWhiteLedgerFrame} from '../../v3/deathAdapters';
+import BehaviorLedger from '../../v3/BehaviorLedger';
+import {useRevealGate} from '../../v3/presentation/revealGate';
 import {
   advanceRound, buildAiObservation, canPeek, createMatch, getPublicView, lockCard,
   peekOpponent, resolveRound, resolveTiebreak,
@@ -112,6 +116,7 @@ export default function BlackAndWhiteView({
   players, day, onBurnPiece, onComplete, onRestart, onContinue, continueLabel, practice,
   matchId = 'blackAndWhite-practice', difficulty, rngSeed, profileSnapshot, runtime, onRuntimeChange, modifier,
 }: ViewProps) {
+  const gate=useRevealGate();
   const human = players.find((player) => player.isHuman)!;
   const opponent = players.find((player) => !player.isHuman)!;
   const presentation = getContestantPresentation(opponent.id);
@@ -133,7 +138,7 @@ export default function BlackAndWhiteView({
     checkpoint(next);
     setMatch(next);
   }
-  function checkpoint(next: BlackAndWhiteState) { onRuntimeChange?.({pluginId: 'blackAndWhite', matchId, state: next, rngStep: random.getStep(), profileDelta: {...profile.current}}); }
+  function checkpoint(next: BlackAndWhiteState) { onRuntimeChange?.({pluginId: 'blackAndWhite', matchId, state: next, rngStep: random.getStep(), profileDelta: {...profile.current},ui:{...saved?.ui,participantIds:[human.id,opponent.id]}}); }
   useEffect(() => { checkpoint(latest.current); }, []);
 
   useEffect(() => {
@@ -150,7 +155,7 @@ export default function BlackAndWhiteView({
 
   useEffect(() => {
     if (match.status !== 'AWAITING_REVEAL') return;
-    const timer = window.setTimeout(() => {
+    return gate.defer(`${matchId}:bw:${match.round}:reveal`,'黑白牌已封存，等待亮牌',() => {
       if (latest.current !== match) return;
       const next = resolveRound(match);
       update(next);
@@ -163,8 +168,7 @@ export default function BlackAndWhiteView({
               : record?.winner === 'ai' ? `${opponent.name}得分。下一回合，对方先扣牌。`
                 : '平局。双方不得分，先手保持不变。',
       );
-    }, 800);
-    return () => window.clearTimeout(timer);
+    });
   }, [match, opponent.name]);
 
   useEffect(() => {
@@ -259,7 +263,7 @@ export default function BlackAndWhiteView({
 
   useEffect(() => {
     if (!drawing) return;
-    const timer = window.setTimeout(() => {
+    return gate.defer(`${matchId}:bw:draw:${latest.current.tiebreakCount}`,'加赛抽牌即将揭晓',() => {
       const current = latest.current;
       if (current.status !== 'TIEBREAK') {
         drawingLock.current = false;
@@ -273,8 +277,7 @@ export default function BlackAndWhiteView({
       playSfx(next.status === 'FINISHED' ? next.winner === 'human' ? 'win' : 'lose' : 'reveal');
       setNotice(next.status === 'FINISHED'
         ? '加赛已判定。胜负已写入协议。' : '加赛平局。重新洗牌，再抽一次。');
-    }, 800);
-    return () => window.clearTimeout(timer);
+    });
   }, [drawing]);
 
   const statusTitle = drawing ? '抽牌判定中'
@@ -342,7 +345,7 @@ export default function BlackAndWhiteView({
           <span className="dialogue-speaker">{opponent.name} <span>// PRIVATE CHANNEL</span></span>
           <p key={dialogue}>{dialogue}</p>
         </div>
-        <section className="event-log" aria-label="对局记录">
+        <details className="v3-bw-log"><summary>精简公开战报 · {match.history.length} 轮</summary><section className="event-log" aria-label="对局记录">
           <div className="section-label">EVENT LOG <span>/ 公开记录</span></div>
           <div className="log-content">
             <p className="log-initial"><span>SYS</span> 双方牌池已发放。点数不公开。</p>
@@ -357,7 +360,7 @@ export default function BlackAndWhiteView({
             ))}
             {match.tiebreakCount > 0 && <p><span>EXT</span> 已进行 {match.tiebreakCount} 次抽牌加赛</p>}
           </div>
-        </section>
+        </section></details>
       </aside>
 
       <section className="game-panel" aria-label="黑与白对局">
@@ -373,6 +376,7 @@ export default function BlackAndWhiteView({
             ))}</div>
           </div>
         </div>
+        <BlackWhiteDashboard data={buildBlackWhiteDashboard(match)}/><BehaviorLedger frame={buildBlackWhiteLedgerFrame(match,players,matchId)}/>
         <div className="scoreboard">
           <div className="score-side human-score">
             <span className="score-name">你 <small>#{human.codename}</small></span><b>{match.scores.human}</b>

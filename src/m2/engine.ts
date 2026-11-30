@@ -7,6 +7,9 @@ import { createTrackedRng, deriveRngSeed } from '../v2/random';
 import { shuffle, type RandomSource } from '../utils/rng';
 import { evaluateNegotiation } from './negotiation';
 import { buildRoomLayout, getRoomName, getRoomOccupants, isRoomId, secludedRoom } from './rooms';
+import {mentalPolicy} from '../v3/psychology/decision';
+import {emotionBand,evolvePsyche} from '../v3/psychology/engine';
+import {generateModularDialogue} from '../v3/psychology/dialogue';
 import type { M2State, NegotiationRecord, NegotiationResponse, PoachInput, ProposalOption, ProposeTacticInput, RoomId,
   TacticalProposal, TacticalProposalType, TemporarySquad } from './types';
 
@@ -37,7 +40,7 @@ function linkContract(state: SeasonState, members: [string, string], proposal: T
   return {...state, contracts: [...state.contracts, contract], relationships: attachContract(state.relationships, contract)};
 }
 
-function makeNpcSquads(state: SeasonState, rng: RandomSource): TemporarySquad[] {
+export function makeNpcSquads(state: SeasonState, rng: RandomSource): TemporarySquad[] {
   const npcs = shuffle(state.players.filter((player) => player.isAlive && !player.isHuman), rng);
   if (npcs.length < 2) return [];
   const count = npcs.length >= 4 && rng() >= .45 ? 2 : 1;
@@ -59,7 +62,43 @@ function makeNpcSquads(state: SeasonState, rng: RandomSource): TemporarySquad[] 
       roomId: secludedRoom(leader.id), goal: currentGameId(state) === 'minorityGame' ? members.length === 3 ? 'vote_sync' : 'vote_split' : getMainMetadata(currentGameId(state)).proposalTemplates?.[0]?.type ?? 'auction_yield',
       ...(target ? {targetId: target.id} : {}), discovered: false});
   }
-  return groups;
+  // These are concurrent recruitment offers, before any private betrayal intentions are drawn.
+  // Bai can compare the headcounts of invitations made to her, not other people's sealed plans.
+  const bai=npcs.find(p=>p.id==='su-wan'&&mentalPolicy(p,{gameId:currentGameId(state)})?.preferLargestGroup);
+  if(bai&&groups.length){
+    const largest=[...groups].sort((a,b)=>b.members.length-a.members.length||a.id.localeCompare(b.id))[0]!;
+    const previous=groups.find(g=>g.members.includes(bai.id));
+    if(previous!==largest){
+      const swapped=largest.members.length===3?[...largest.members].reverse().find(id=>id!==largest.leaderId):undefined;
+      largest.members=swapped?largest.members.map(id=>id===swapped?bai.id:id):[...largest.members,bai.id];
+      if(previous){previous.members=previous.members.filter(id=>id!==bai.id);if(swapped)previous.members.push(swapped);
+        if(previous.leaderId===bai.id){previous.leaderId=previous.members[0]!;previous.roomId=secludedRoom(previous.leaderId);}}
+      for(const group of groups)if(group.targetId&&group.members.includes(group.targetId))group.targetId=state.players.filter(p=>p.isAlive&&!group.members.includes(p.id)).sort((a,b)=>b.pieces.length-a.pieces.length)[0]?.id;
+    }
+  }
+  return groups.filter(group=>group.members.length>=2);
+}
+
+/** Only the reporter's attested EXPOSE result counts. An unverified false rumor is not knowledge. */
+export function applyVerifiedReporterMemories(state:SeasonState):SeasonState {
+  const reporter=state.players.find(p=>p.id==='xia-zhi'&&p.psyche);if(!reporter?.psyche)return state;
+  let psyche=reporter.psyche;
+  for(const signal of state.socialSignals.filter(s=>s.observerId===reporter.id&&s.subjectId==='human'&&s.kind==='RUMOR'&&s.stance==='DECEPTIVE'&&s.truthful===true&&s.id.startsWith(`exposed-${s.day}-${reporter.id}-human-`))){
+    const gameId=state.mainSchedule?.[signal.day-1]??(signal.day===2?'minorityGame':'blindAuction');
+    psyche=evolvePsyche(psyche,reporter,{id:`verified-rumor:${signal.id}`,kind:'CAUGHT_LIE',day:signal.day,gameId,gameName:getMainMetadata(gameId).name,severity:85,targetId:'human'});
+  }
+  return psyche===reporter.psyche?state:{...state,players:state.players.map(p=>p.id===reporter.id?{...p,psyche}:p)};
+}
+
+/** Language has a separate deterministic stream; it must never re-evaluate an agreed contract. */
+function recordNegotiationSpeech(state:SeasonState,record:NegotiationRecord,concrete=record.outcome.dialogueLine):SeasonState {
+  const target=state.players.find(p=>p.id===record.targetId);if(!target?.psyche)return state;
+  concrete=concrete.split('\n').at(-1)??concrete;
+  const gameId=currentGameId(state),memory=target.psyche.memoryTags;
+  const alreadyNamesMemory=memory.some(m=>concrete.includes(`第${m.day}天《${m.gameName}》`));
+  const spoken=generateModularDialogue(target,emotionBand(target.psyche),'NEGOTIATION',alreadyNamesMemory?[]:memory,{day:state.day,round:state.m2!.interactionCount,gameId,gameName:getMainMetadata(gameId).name,targetId:human(state).id,seed:state.m2!.rngSeed});
+  const outcome={...record.outcome,dialogueLine:`${spoken.line}\n${concrete}`};
+  return {...state,players:state.players.map(p=>p.id===target.id?{...p,psyche:spoken.psyche}:p),m2:{...state.m2!,negotiations:state.m2!.negotiations.map(r=>r.id===record.id?{...r,outcome}:r)},log:[...state.log,`${target.name}：${outcome.dialogueLine}`]};
 }
 
 /** Missing old-save data is initialized once from a private scoped stream, without advancing M1. */
@@ -218,15 +257,17 @@ function signAgreement(state: SeasonState, record: NegotiationRecord): SeasonSta
   }
   for (const targetId of proposal.targetIds) next = {...next, relationships: adjustRelationship(next.relationships, targetId, payer.id, {trust: 9 + proposal.depositPieces * 4, grudge: -2})};
   next = replaceRecord(next, {...record, state: 'signed', outcome: {...record.outcome, status: 'accepted'}});
-  return {...next, players: syncPlayerMemories(next.players, next.relationships), m2: {...next.m2!, pendingNegotiationId: null,
+  const agreed:SeasonState={...next, players: syncPlayerMemories(next.players, next.relationships), m2: {...next.m2!, pendingNegotiationId: null,
     playerSquad: {id: squadId, day: state.day, members, leaderId: payer.id, roomId: state.m2!.currentRoomId!, goal: proposal.type,
       targetId: proposal.targetId, discovered: true, ...(proposal.trackIndex!==undefined?{trackIndex:proposal.trackIndex}:{}),...(proposal.operator!==undefined?{operator:proposal.operator}:{})}},
     log: [...next.log, `战术密约已立：${proposal.targetIds.map((id) => state.players.find((player) => player.id === id)!.name).join('、')}与你组成临时同盟，约定前 ${proposal.roundsCovered} 轮${proposal.depositPieces ? `，${proposal.depositPieces} 枚保证金已转交` : ''}。`]};
+  const signed=agreed.m2!.negotiations.find(r=>r.id===record.id)!;
+  return recordNegotiationSpeech(agreed,signed,`${record.outcome.dialogueLine.split('\n').at(-1)} 条件已确认：前${proposal.roundsCovered}轮，${proposal.depositPieces}枚保证金，成交。`);
 }
 
 export function proposeTactic(input: SeasonState, offer: ProposeTacticInput): SeasonState {
   assertSocial(input); assertAp(input);
-  let state = ensureM2(input);
+  let state = applyVerifiedReporterMemories(ensureM2(input));
   if (state.m2!.pendingNegotiationId) throw new Error('请先处理当前反提条件。');
   validateProposal(state, offer);
   const proposal: TacticalProposal = {id: `proposal-${state.day}-${state.m2!.negotiations.length}`, matchId: matchId(state),
@@ -245,19 +286,19 @@ export function proposeTactic(input: SeasonState, offer: ProposeTacticInput): Se
     state: outcome.status === 'countered' ? 'pending' : outcome.status === 'accepted' ? 'signed' : 'rejected', attempts: 0};
   state = {...state, actionPoints: state.actionPoints - 1, m2: {...state.m2!, rngStep: stream.getStep(),
     negotiations: [...state.m2!.negotiations, record], pendingNegotiationId: record.state === 'pending' ? record.id : null,
-    interactionCount: state.m2!.interactionCount + 1}, log: [...state.log, `${target.name}：${outcome.dialogueLine}`]};
-  return outcome.status === 'accepted' ? signAgreement(state, record) : state;
+    interactionCount: state.m2!.interactionCount + 1}, log: target.psyche?state.log:[...state.log, `${target.name}：${outcome.dialogueLine}`]};
+  return outcome.status === 'accepted' ? signAgreement(state, record) : recordNegotiationSpeech(state,record);
 }
 
 export function respondNegotiation(input: SeasonState, response: NegotiationResponse): SeasonState {
   assertSocial(input);
   if (!['accept', 'raise', 'walk'].includes(response)) throw new Error('谈判回应无效。');
-  let state = ensureM2(input);
+  let state = applyVerifiedReporterMemories(ensureM2(input));
   const record = state.m2!.negotiations.find((entry) => entry.id === state.m2!.pendingNegotiationId && entry.state === 'pending');
   if (!record || !record.outcome.counterProposal) throw new Error('当前没有等待回应的反提条件。');
-  if (response === 'walk') return {...replaceRecord(state, {...record, state: 'walked'}), m2: {...state.m2!,
+  if (response === 'walk') {const stopped:SeasonState={...replaceRecord(state, {...record, state: 'walked'}), m2: {...state.m2!,
     negotiations: state.m2!.negotiations.map((entry) => entry.id === record.id ? {...entry, state: 'walked'} : entry), pendingNegotiationId: null},
-    log: [...state.log, '你掀桌离场，尚未转移任何保证金。']};
+    log: [...state.log, '你掀桌离场，尚未转移任何保证金。']};return recordNegotiationSpeech(stopped,{...record,state:'walked'},'谈判到此为止。条件尚未成交，不扣保证金。');}
   let proposal = record.outcome.counterProposal;
   if (response === 'raise') {
     if (record.attempts >= 1) throw new Error('已经还价一次，请成交或离场。');
@@ -278,7 +319,8 @@ export function respondNegotiation(input: SeasonState, response: NegotiationResp
       }
       return signAgreement(state, updated);
     }
-    return {...state, m2: {...state.m2!, pendingNegotiationId: outcome.status === 'countered' ? record.id : null}, log: [...state.log, `${state.players.find((player) => player.id === record.targetId)!.name}：${outcome.dialogueLine}`]};
+    const next={...state, m2: {...state.m2!, pendingNegotiationId: outcome.status === 'countered' ? record.id : null}, log: state.players.find(p=>p.id===record.targetId)?.psyche?state.log:[...state.log, `${state.players.find((player) => player.id === record.targetId)!.name}：${outcome.dialogueLine}`]};
+    return recordNegotiationSpeech(next,updated);
   }
   validateProposal(state, proposal);
   const extraTargets = proposal.targetIds.filter((id) => !record.proposal.targetIds.includes(id) && !Object.hasOwn(record.privateIntentsById ?? {}, id));
@@ -292,8 +334,9 @@ export function respondNegotiation(input: SeasonState, response: NegotiationResp
       const updated: NegotiationRecord = {...record, proposal, targetId: stop.id, outcome: stop.outcome, privateIntentsById,
         state: stop.outcome.status === 'countered' ? 'pending' : 'rejected'};
       const next = replaceRecord(state, updated);
-      return {...next, m2: {...next.m2!, pendingNegotiationId: updated.state === 'pending' ? record.id : null},
-        log: [...next.log, `${state.players.find((player) => player.id === stop.id)!.name}：${stop.outcome.dialogueLine}`]};
+      const stopped={...next, m2: {...next.m2!, pendingNegotiationId: updated.state === 'pending' ? record.id : null},
+        log:state.players.find(p=>p.id===stop.id)?.psyche?next.log:[...next.log, `${state.players.find((player) => player.id === stop.id)!.name}：${stop.outcome.dialogueLine}`]};
+      return recordNegotiationSpeech(stopped,updated);
     }
     return signAgreement(state, {...record, proposal, state: 'signed', privateIntentsById});
   }

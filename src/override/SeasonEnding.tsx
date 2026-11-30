@@ -3,6 +3,8 @@ import { useSeasonStore } from '../store/useSeasonStore';
 import type { PlayerProfile } from '../types/meta';
 import { isCircuitClosed } from '../meta/pieces';
 import { playSfx } from '../utils/sfx';
+import EndingCG from '../v3/presentation/EndingCG';
+import {usePreferencesStore} from '../store/usePreferencesStore';
 import './ending.css';
 
 function StatsCard({ profile, title }: { profile: Partial<PlayerProfile>; title: string }) {
@@ -36,6 +38,7 @@ function StatsCard({ profile, title }: { profile: Partial<PlayerProfile>; title:
 }
 
 export default function SeasonEnding() {
+  const reducedMotion=usePreferencesStore(s=>s.reducedMotion);
   const { season, restart } = useSeasonStore();
   const meta = useMetaStore();
   const human = season.players.find((player) => player.isHuman)!;
@@ -43,7 +46,7 @@ export default function SeasonEnding() {
   const isTrue = season.ending === 'TRUE';
   const mirrorDefeat = season.ending === 'MIRROR_DEFEAT';
   const victory = human.isAlive && season.championId === human.id;
-  return <section className={`season-ending-screen ${isTrue ? 'true-ending' : ''}`}>
+  const content=<section className={`season-ending-screen ${isTrue ? 'true-ending' : ''}`}>
     <span className="section-label">{isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
     {isTrue && <div className="true-ending-seal" aria-label="永久徽章：打破黑箱">◇<span>FREE VARIABLE</span></div>}
     <h1>{isTrue ? '打破黑箱' : mirrorDefeat ? '覆写未遂' : victory ? '完美受试者' : '本轮观测结束'}</h1>
@@ -60,4 +63,5 @@ export default function SeasonEnding() {
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}
     <button className="button primary new-cycle-button" onClick={() => { restart(); playSfx('click'); }}>开启新周目 · 保留档案与徽章</button>
   </section>;
+  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion}>{content}</EndingCG>:content;
 }

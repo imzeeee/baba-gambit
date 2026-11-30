@@ -1,7 +1,10 @@
+import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
+import {changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import type {Player} from '../../types/game';
 import type {SecretContract} from '../../types/social';
 import type {PlayerProfile} from '../../types/meta';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
+import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
@@ -14,7 +17,7 @@ export type FormulaOperator=typeof FORMULA_OPERATORS[number];
 export type FormulaCard={id:string;kind:'NUMBER';value:number}|{id:string;kind:'OPERATOR';value:FormulaOperator};
 export interface FormulaBid {cardId:string|null;amount:number}
 export interface FormulaRound {round:number;target:number;bids:Record<string,FormulaBid>;awards:Record<string,string>;expressions:Record<string,{text:string;value:number;distance:number;gain:number}>}
-export interface FormulaRushState {
+export interface FormulaRushState extends WithLoopholes {
   gameId:'formulaRush';matchId:string;day:number;round:number;maxRounds:5;
   status:'DECLARE'|'CHOOSING'|'AWAITING_REVEAL'|'COMPOSING'|'ROUND_RESULT'|'FINISHED';auctionResolved:boolean;
   players:Player[];contracts:SecretContract[];hands:Record<string,FormulaCard[]>;pool:FormulaCard[];target:number;
@@ -30,7 +33,12 @@ function deal(s:FormulaRushState,rng:RandomSource):FormulaRushState {
   const prefix=`${s.matchId}-r${s.round}`;
   const hands=Object.fromEntries(s.players.map(p=>[p.id,[...Array.from({length:4},(_,i):FormulaCard=>({id:`${prefix}-${p.id}-n${i}`,kind:'NUMBER',value:1+Math.floor(rng()*9)})),...(['+','-'] as const).map((value,i):FormulaCard=>({id:`${prefix}-${p.id}-o${i}`,kind:'OPERATOR',value}))]]));
   const pool=Array.from({length:s.players.length+2},(_,i):FormulaCard=>i<4||rng()<.65?{id:`${prefix}-pool-${i}`,kind:'OPERATOR',value:FORMULA_OPERATORS[i<4?i:Math.floor(rng()*4)]!}:{id:`${prefix}-pool-${i}`,kind:'NUMBER',value:Math.floor(rng()*10)});
-  return {...s,target:5+Math.floor(rng()*46),hands,pool,bids:{},awards:{},expressions:{},auctionResolved:false};
+  let next:FormulaRushState={...s,target:5+Math.floor(rng()*46),hands,pool,bids:{},awards:{},expressions:{},auctionResolved:false};
+  for(const use of s.loopholes?.uses.filter(u=>u.gameId==='formulaRush'&&u.round===s.round-1&&!u.fulfilled)??[]){
+    const symbols=pool.filter(c=>c.kind==='OPERATOR').sort((a,b)=>Number(b.value==='×'||b.value==='÷')-Number(a.value==='×'||a.value==='÷')||a.id.localeCompare(b.id)).slice(0,2);
+    hands[use.humanId]!.push(...clone(symbols));next=changeLoophole(next,'formulaRush',use.round,{reservedIds:symbols.map(c=>c.id),fulfilled:true,benefit:symbols.length===2});
+  }
+  return next;
 }
 export function createFormulaRush(ctx:MainMatchInitContext,rng:RandomSource):FormulaRushState {
   if(!validM3Players(ctx.players,[3,8]))throw new Error('公式竞逐需要3–8名不同参赛者。');
@@ -57,14 +65,19 @@ export function searchFormula(hand:readonly FormulaCard[],target:number,difficul
   }
   visit([],new Set(),0);if(!best.length)throw new Error('没有合法数字牌。');return best;
 }
-export function buildFormulaObservation(s:FormulaRushState,actorId:string){const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('决策者不存在。');return {actor:clone(actor),round:s.round,target:s.target,hand:clone(s.hands[actorId]!),pool:clone(s.pool),cash:s.cash[actorId]!,scores:{...s.scores},participants:s.players.map(p=>({id:p.id,codename:p.codename})),history:clone(s.history),contracts:clone(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:clone(s.profileSnapshot)};}
+export function buildFormulaObservation(s:FormulaRushState,actorId:string){const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('决策者不存在。');return {actor:clone(actor),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,target:s.target,hand:clone(s.hands[actorId]!),pool:clone(s.pool.filter(c=>!s.loopholes?.uses.some(u=>u.reservedIds?.includes(c.id)))),cash:s.cash[actorId]!,scores:{...s.scores},participants:s.players.map(p=>({id:p.id,codename:p.codename})),history:clone(s.history),contracts:clone(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:clone(s.profileSnapshot)};}
 export type FormulaObservation=ReturnType<typeof buildFormulaObservation>;
 function reserved(c:SecretContract,id:string):FormulaOperator {const requested=c.tactical?.operator??'+';return c.members[0]===id?requested:complementOperator(requested);}
 export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaBid {
+  const command=resolveIntelDirective(o.actor,'formulaRush',o.matchId??'')?.command;
+  if(command?.kind==='YIELD_SYMBOL')o={...o,pool:o.pool.filter(c=>c.kind!=='OPERATOR'||c.value!==command.symbol)};
   if(o.cash<1)return {cardId:null,amount:0};
+  if(!o.pool.length)return {cardId:null,amount:0};
+  const policy=mentalPolicy(o.actor,{gameId:'formulaRush',round:o.round,alliedWithPlayer:o.contracts.some(c=>c.members.includes('human')),leading:o.scores[o.actor.id]===Math.max(...Object.values(o.scores))});
+  if(policy?.collapse==='FOLLOW')return {cardId:null,amount:0};
   const ownBase=formulaGain(formulaExpression(o.hand,searchFormula(o.hand,o.target,o.difficulty)).value,o.target);
   const ranked=o.pool.map(card=>{const gain=formulaGain(formulaExpression([...o.hand,card],searchFormula([...o.hand,card],o.target,o.difficulty)).value,o.target);let utility=gain-ownBase+(card.kind==='OPERATOR'&&(card.value==='×'||card.value==='÷')?1.3:.2)+rng()*(o.difficulty==='rookie'?3:.45);
-    for(const c of o.contracts){const betrays=c.plannedBetrayerIds.includes(o.actor.id)&&!(c.tactical?.signal==='warn'&&rng()<.3);
+    for(const c of o.contracts){const betrays=policy?.noFirstBetrayal?false:c.plannedBetrayerIds.includes(o.actor.id)&&!(c.tactical?.signal==='warn'&&rng()<.3);
       if(c.tactical?.type==='formula_share'&&card.kind==='OPERATOR'&&card.value===complementOperator(reserved(c,o.actor.id)))utility+=betrays?14:-30;
       if(c.tactical?.type==='formula_block'&&card.kind==='OPERATOR'&&card.value===(c.tactical.operator??'×'))utility+=betrays?-20:12;
       if(c.tactical?.signal==='switch')utility+=card.kind==='NUMBER'?.6:0;
@@ -72,15 +85,17 @@ export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaB
     if(o.difficulty==='god'&&card.kind==='OPERATOR'&&(card.value==='×'||card.value==='÷')){const leader=Math.max(...Object.values(o.scores));if(Object.values(o.scores).some(score=>score===leader&&score>o.scores[o.actor.id]!))utility+=1.5;}
     return {card,utility};}).sort((a,b)=>b.utility-a.utility||a.card.id.localeCompare(b.card.id));
   const chosen=ranked[0]!;if(chosen.utility<0)return {cardId:null,amount:0};
-  return {cardId:chosen.card.id,amount:Math.min(o.cash,Math.max(1,Math.min(6,Math.round(chosen.utility+o.actor.personality.risk*2))))};
+  return {cardId:chosen.card.id,amount:forcedHeavy(policy)?o.cash:Math.min(o.cash,Math.max(1,Math.min(6,Math.round(chosen.utility+mentalPersonality(o.actor,{gameId:'formulaRush',round:o.round}).risk*2))))};
 }
-export function chooseFormulaExpression(o:FormulaObservation):string[]{return searchFormula(o.hand,o.target,o.difficulty);}
+export function chooseFormulaExpression(o:FormulaObservation):string[]{const policy=mentalPolicy(o.actor,{gameId:'formulaRush',round:o.round});return searchFormula(o.hand,o.target,policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))?'rookie':policy?.signatureIds.includes('gu-level')&&policy.reasoningLevel===3?'god':o.difficulty);}
 export function prepareFormulaBids(s:FormulaRushState,rng:RandomSource):FormulaRushState {
-  if(s.status!=='DECLARE')throw new Error('本轮已经开始。');const bids:Record<string,FormulaBid>={};for(const p of s.players.filter(p=>!p.isHuman))bids[p.id]=chooseFormulaBid(buildFormulaObservation(s,p.id),rng);
+  if(s.status!=='DECLARE')throw new Error('本轮已经开始。');const bids:Record<string,FormulaBid>={};for(const p of s.players.filter(p=>!p.isHuman)){const d=resolveIntelDirective(p,'formulaRush',s.matchId),t=getIntelTarget(p,'formulaRush',s.matchId),o=buildFormulaObservation(s,p.id);if(d?.command?.kind==='YIELD_SYMBOL'){const symbol=d.command.symbol;o.pool=o.pool.filter(c=>c.kind!=='OPERATOR'||c.value!==symbol);}if(t){const recent=s.history.at(-1)?.expressions[t]?.text??'';o.pool.sort((a,b)=>Number(b.kind==='OPERATOR'&&recent.includes(String(b.value)))-Number(a.kind==='OPERATOR'&&recent.includes(String(a.value))));}const old=t?s.history.at(-1)?.expressions[t]?.text:undefined,blocked=old?o.pool.find(c=>c.kind==='OPERATOR'&&old.includes(String(c.value))):undefined;
+    bids[p.id]=blocked&&o.cash>0?{cardId:blocked.id,amount:Math.min(o.cash,5)}:o.pool.length?chooseFormulaBid(o,rng):{cardId:null,amount:0};}
   return {...s,status:s.players.some(p=>p.isHuman)?'CHOOSING':'AWAITING_REVEAL',bids};
 }
-const legalBid=(s:FormulaRushState,id:string,b:FormulaBid)=>b&&Number.isInteger(b.amount)&&b.amount>=0&&b.amount<=s.cash[id]!&&(b.amount===0?b.cardId===null:s.pool.some(c=>c.id===b.cardId));
+const legalBid=(s:FormulaRushState,id:string,b:FormulaBid)=>b&&Number.isInteger(b.amount)&&b.amount>=0&&b.amount<=s.cash[id]!&&(b.amount===0?b.cardId===null:s.pool.some(c=>c.id===b.cardId&&!s.loopholes?.uses.some(u=>u.reservedIds?.includes(c.id))));
 export function lockFormulaBid(s:FormulaRushState,id:string,bid:FormulaBid):FormulaRushState {
+  if(s.loopholes?.uses.some(u=>u.gameId==='formulaRush'&&u.humanId===id&&(u.round===s.round||u.round===s.round-1&&u.fulfilled)))bid={cardId:null,amount:0};
   if(s.status!=='CHOOSING'||!s.players.some(p=>p.id===id)||s.bids[id]||!legalBid(s,id,bid))throw new Error('暗标无效或已经封存。');const bids={...s.bids,[id]:{...bid}};return {...s,bids,status:s.players.every(p=>bids[p.id])?'AWAITING_REVEAL':'CHOOSING'};
 }
 export function resolveFormulaAuction(s:FormulaRushState):FormulaRushState {
@@ -123,7 +138,7 @@ export function validateFormulaRushRuntime(value:unknown,players?:readonly Playe
   const ids=s.players.map(p=>p.id),integer=(n:unknown)=>Number.isInteger(n)&&Number(n)>=0;
   const validCard=(c:unknown):c is FormulaCard=>record(c)&&typeof c.id==='string'&&(c.kind==='NUMBER'?integer(c.value)&&Number(c.value)<=9:c.kind==='OPERATOR'&&op(c.value));
   if(!s.pool.every(validCard)||s.pool.length!==s.players.length+2||new Set(s.pool.map(c=>c.id)).size!==s.pool.length)return false;
-  if(!ids.every(id=>Array.isArray(s.hands[id])&&s.hands[id]!.length>=6&&s.hands[id]!.length<=7&&s.hands[id]!.every(validCard)&&new Set(s.hands[id]!.map(c=>c.id)).size===s.hands[id]!.length&&integer(s.cash[id])&&integer(s.scores[id])&&(!s.burnRounds[id]||Array.isArray(s.burnRounds[id])&&new Set(s.burnRounds[id]).size===s.burnRounds[id]!.length&&s.burnRounds[id]!.every(r=>integer(r)&&r>=1&&r<=s.round))))return false;
+  if(!ids.every(id=>Array.isArray(s.hands[id])&&s.hands[id]!.length>=6&&s.hands[id]!.length<=(s.loopholes?.uses.some(u=>u.gameId==='formulaRush'&&u.humanId===id&&u.round===s.round-1&&u.fulfilled)?8:7)&&s.hands[id]!.every(validCard)&&new Set(s.hands[id]!.map(c=>c.id)).size===s.hands[id]!.length&&integer(s.cash[id])&&integer(s.scores[id])&&(!s.burnRounds[id]||Array.isArray(s.burnRounds[id])&&new Set(s.burnRounds[id]).size===s.burnRounds[id]!.length&&s.burnRounds[id]!.every(r=>integer(r)&&r>=1&&r<=s.round))))return false;
   if(!Object.entries(s.bids).every(([id,b])=>ids.includes(id)&&record(b)&&integer(b.amount)&&(b.amount===0?b.cardId===null:s.pool.some(c=>c.id===b.cardId))))return false;
   if(!Object.entries(s.expressions).every(([id,expression])=>{if(!ids.includes(id)||!Array.isArray(expression))return false;try{formulaExpression(s.hands[id]!,expression);return true;}catch{return false;}}))return false;
   const owned=s.players.flatMap(p=>s.hands[p.id]!.map(card=>card.id));if(new Set(owned).size!==owned.length)return false;

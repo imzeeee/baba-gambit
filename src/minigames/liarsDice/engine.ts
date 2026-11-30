@@ -3,6 +3,7 @@ import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
 import type {RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
+import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
 
 export interface DiceBid {quantity:number;face:number;actorId:string}
 export interface DiceRound {round:number;dice:Record<string,number[]>;bid:DiceBid;challengerId:string;loserId:string;matches:number;calls:DiceBid[]}
@@ -30,7 +31,7 @@ export function binomialTail(n:number,need:number,p=1/6):number {
 /** Opponent hidden dice are absent; purchased one-die peeks are the only current exception. */
 export function buildDiceObservation(s:LiarsDiceState,id:string) {
   const actor=s.players.find(p=>p.id===id);if(!actor)throw new Error('观察者无效。');const foe=other(s,id);
-  return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownDice:[...s.dice[id]!],counts:{...s.counts},bid:s.bid?{...s.bid}:null,calls:structuredClone(s.calls),history:structuredClone(s.history),knownOpponentDice:structuredClone(s.peeks[id]??[]),personality:{...actor.personality},difficulty:s.difficulty,profile:structuredClone(s.profile)};
+  return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownDice:[...s.dice[id]!],counts:{...s.counts},bid:s.bid?{...s.bid}:null,calls:structuredClone(s.calls),history:structuredClone(s.history),knownOpponentDice:structuredClone(s.peeks[id]??[]),personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
 }
 export type DiceObservation=ReturnType<typeof buildDiceObservation>;
 export function diceBidProbability(o:DiceObservation,bid:Pick<DiceBid,'face'|'quantity'>):number {
@@ -39,7 +40,10 @@ export function diceBidProbability(o:DiceObservation,bid:Pick<DiceBid,'face'|'qu
 }
 export type DiceDecision={kind:'CHALLENGE'}|{kind:'BID';quantity:number;face:number};
 export function chooseDiceAction(o:DiceObservation,rng:RandomSource):DiceDecision {
-  const total=Object.values(o.counts).reduce((a,b)=>a+b,0),risk=o.personality.risk;
+  const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(actor,{gameId:'liarsDice',round:o.round,opponentId:o.opponentId});
+  const total=Object.values(o.counts).reduce((a,b)=>a+b,0),risk=mentalPersonality(actor,{gameId:'liarsDice',round:o.round}).risk;
+  if(forcedHeavy(policy)&&legalDiceBid({quantity:total,face:6},o.bid,total))return {kind:'BID',quantity:total,face:6};
+  if(policy?.collapse==='FOLLOW'&&o.bid)return {kind:'CHALLENGE'};
   let probability=o.bid?diceBidProbability(o,o.bid):1;
   if(o.difficulty==='rookie')probability=Math.max(0,Math.min(1,Math.round(probability*4)/4+(rng()-.5)*.22));
   if(o.difficulty==='god'&&o.bid){
@@ -53,7 +57,7 @@ export function chooseDiceAction(o:DiceObservation,rng:RandomSource):DiceDecisio
   const candidates:({kind:'BID';quantity:number;face:number}&{utility:number})[]=[];
   for(let q=1;q<=total;q++)for(let face=1;face<=6;face++)if(legalDiceBid({quantity:q,face},o.bid,total)){
     const p=diceBidProbability(o,{quantity:q,face}),noise=(rng()-.5)*(o.difficulty==='rookie'?.7:o.difficulty==='pro'?.14:.045);
-    candidates.push({kind:'BID',quantity:q,face,utility:-Math.abs(p-(.72-risk*.22))+noise-.008*(q-(o.bid?.quantity??0))});
+    candidates.push({kind:'BID',quantity:q,face,utility:-Math.abs(p-(.72-risk*.22))+noise-.008*(q-(o.bid?.quantity??0))+(policy&&policy.bluffBias<=-.5?(p>=.65?1:-2):0)});
   }
   if(!candidates.length)return {kind:'CHALLENGE'};const pick=candidates.sort((a,b)=>b.utility-a.utility)[0]!;return {kind:'BID',quantity:pick.quantity,face:pick.face};
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createSeededRng } from '../utils/rng';
 import { playSfx } from '../utils/sfx';
+import {requestAmbientMoment} from '../v3/presentation/atmosphere';
 import type { NightTerminalSnapshot } from '../v2/nightRuntime';
 export { readNightRuntime, type NightTerminalSnapshot } from '../v2/nightRuntime';
 import {
@@ -51,6 +52,9 @@ export default function NightTerminal({
   const seconds = terminalSecondsRemaining(deadlineAt, now);
   const blocked = isFailed || expired || failedRef.current;
   const solved = challenge?.status === 'WON';
+  const alarmSecond=useRef<number|null>(null);
+  useEffect(()=>{if(open)requestAmbientMoment(`${attemptId}:terminal`,'night_shadow',5000);},[open,attemptId]);
+  useEffect(()=>{if(!open||blocked||isClaimed||seconds===null||seconds<1||seconds>10||alarmSecond.current===seconds)return;alarmSecond.current=seconds;playSfx('countdown');},[open,blocked,isClaimed,seconds]);
 
   function failAttempt() {
     if (failedRef.current || isClaimed || claimedRef.current) return;

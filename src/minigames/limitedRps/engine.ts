@@ -5,6 +5,7 @@ import type {RandomSource} from '../../utils/rng';
 import {shuffle} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
 import {modifierInitialResource} from '../../m6/modifiers';
+import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
 
 export const RPS_SUITS=['ROCK','SCISSORS','PAPER'] as const;
 export type RpsSuit=typeof RPS_SUITS[number];
@@ -33,11 +34,13 @@ export function buildRpsObservation(s:LimitedRpsState,id:string) {
   const actor=s.players.find(p=>p.id===id);if(!actor)throw new Error('观察者无效。');const foe=other(s,id);
   const remaining=Object.fromEntries(RPS_SUITS.map(suit=>[suit,3-s.history.filter(h=>h.cards[foe]===suit).length])) as Record<RpsSuit,number>;
   return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownHand:[...s.hands[id]!],ownCard:s.sealed[id]??null,ownLocked:s.locks[id]??null,opponentLocked:s.locks[foe]??null,
-    opponentRemaining:remaining,history:structuredClone(s.history),actions:structuredClone(s.actions),chips:{...s.chips},pot:s.pot,raises:s.raises,limits:rpsBetLimits(s,id),personality:{...actor.personality},difficulty:s.difficulty,profile:structuredClone(s.profile)};
+    opponentRemaining:remaining,history:structuredClone(s.history),actions:structuredClone(s.actions),chips:{...s.chips},pot:s.pot,raises:s.raises,limits:rpsBetLimits(s,id),personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
 }
 export type RpsObservation=ReturnType<typeof buildRpsObservation>;
 export function chooseRpsCard(o:RpsObservation,rng:RandomSource):RpsSuit {
   const legal=[...new Set(o.ownHand)].filter(c=>c!==o.ownLocked);if(!legal.length)throw new Error('没有合法花色。');
+  const policy=mentalPolicy({id:o.actorId,personality:o.personality,psyche:o.psyche},{gameId:'limitedRps',round:o.round});
+  if(policy?.collapse==='FOLLOW')return [...legal].sort((a,b)=>o.ownHand.filter(c=>c===b).length-o.ownHand.filter(c=>c===a).length)[0]!;
   const weights={...o.opponentRemaining};
   if(o.opponentLocked)weights[o.opponentLocked]=0;
   if(o.difficulty==='god') {const total=(o.profile.rpsRock??0)+(o.profile.rpsScissors??0)+(o.profile.rpsPaper??0);if(total>=6){weights.ROCK*=1+(o.profile.rpsRock??0)/total;weights.SCISSORS*=1+(o.profile.rpsScissors??0)/total;weights.PAPER*=1+(o.profile.rpsPaper??0)/total;}}
@@ -46,12 +49,16 @@ export function chooseRpsCard(o:RpsObservation,rng:RandomSource):RpsSuit {
   return utilities.sort((a,b)=>b.value-a.value)[0]!.card;
 }
 export function chooseRpsBet(o:RpsObservation,rng:RandomSource):RpsAction {
-  if(!o.ownCard)throw new Error('先暗扣一张牌。');const weights={...o.opponentRemaining};if(o.opponentLocked)weights[o.opponentLocked]=0;
+  if(!o.ownCard)throw new Error('先暗扣一张牌。');
+  const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(actor,{gameId:'limitedRps',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!});
+  if(forcedHeavy(policy))return o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'};
+  if(policy?.collapse==='FOLLOW')return {kind:o.limits.toCall?'FOLD':'CHECK'};
+  const weights={...o.opponentRemaining};if(o.opponentLocked)weights[o.opponentLocked]=0;
   const total=Object.values(weights).reduce((a,b)=>a+b,0)||1;
   const win=RPS_SUITS.reduce((sum,c)=>sum+(rpsOutcome(o.ownCard!,c)>0?weights[c]:rpsOutcome(o.ownCard!,c)===0?weights[c]*.5:0),0)/total;
-  const risk=o.personality.risk,noise=(rng()-.5)*(o.difficulty==='rookie'?.45:o.difficulty==='pro'?.12:.025),pressure=o.limits.toCall/(o.pot+o.limits.toCall+1);
+  const risk=mentalPersonality(actor,{gameId:'limitedRps',round:o.round,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!}).risk,noise=(rng()-.5)*(o.difficulty==='rookie'?.45:o.difficulty==='pro'?.12:.025),pressure=o.limits.toCall/(o.pot+o.limits.toCall+1);
   if(o.limits.toCall>0&&win+noise+risk*.15<pressure+.07)return {kind:'FOLD'};
-  if(o.raises<4&&o.limits.maxRaise>0&&(win+noise>.58||rng()<risk*.16))return {kind:'RAISE',amount:Math.min(o.limits.maxRaise,1+Math.floor(rng()*3))};
+  if(o.raises<4&&o.limits.maxRaise>0&&(win+noise>.58||(!policy||policy.bluffBias>-.5)&&rng()<risk*.16))return {kind:'RAISE',amount:Math.min(o.limits.maxRaise,1+Math.floor(rng()*3))};
   return {kind:o.limits.toCall>0?'CALL':'CHECK'};
 }
 export function sealRpsCard(s:LimitedRpsState,id:string,suit:RpsSuit):LimitedRpsState {

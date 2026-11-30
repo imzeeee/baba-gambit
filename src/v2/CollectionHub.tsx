@@ -6,14 +6,18 @@ import { useDossierStore } from '../store/useDossierStore';
 import { getVisibleDossierStages } from '../m2/dossiers';
 import '../m2/dossiers.css';
 import HonorShowcase from '../m6/HonorShowcase';
+import {useObservationStore,visibleHabitNotebook} from '../v3/psychology/mindNotes';
+import LoopholeCollection from '../v3/intrigue/LoopholeCollection';
 
 export default function CollectionHub({onBack, onArchives, onPieces, onErase}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void}) {
   const meta = useMetaStore(), dossiers = useDossierStore();
+  const observations=useObservationStore();
   const [tab, setTab] = useState<'blackbox' | 'contestants'>('blackbox');
   const [selectedId, setSelectedId] = useState(V2_CONTESTANT_PRESETS[0]!.id);
   const selected = V2_CONTESTANT_PRESETS.find((player) => player.id === selectedId)!;
   const displayName = selected.isHuman ? '你 · 陈默' : selected.name;
   const stages = getVisibleDossierStages(selectedId, dossiers);
+  const habitNotes=visibleHabitNotebook(selectedId,observations.entries,dossiers.entries[selectedId]?.relic?3:dossiers.entries[selectedId]?.weakness?2:1);
   return <section className="v2-collection"><button className="text-button" onClick={onBack}>← 返回主菜单</button><span className="section-label">ARCHIVE / 档案与参赛者图鉴</span><h1>被留下的记录。</h1>
     <div className="m2-collection-tabs" role="tablist" aria-label="永久收集分类">
       <button role="tab" id="collection-tab-blackbox" aria-controls="collection-blackbox" aria-selected={tab === 'blackbox'} onClick={() => setTab('blackbox')}>黑箱收集</button>
@@ -23,7 +27,7 @@ export default function CollectionHub({onBack, onArchives, onPieces, onErase}: {
       <button className="v2-menu-button" onClick={onArchives}><b>黑箱档案库</b><small>已恢复 {meta.unlockedArchives.length} / 4 份记录</small></button>
       <button className="v2-menu-button" onClick={onPieces}><b>匹斯鉴赏盘</b><small>已保留 {meta.imprints.length} / 4 种拓印</small></button>
       <div className="v2-collection-badge"><span>永久徽章</span><b>{meta.trueEndingUnlocked ? '◇ 打破黑箱 · 已获得' : '尚未获得'}</b></div>
-    </div><HonorShowcase/><p className="v2-help">收集保存在当前浏览器。开启新赛季或读取更早的赛季槽位，不会抹去已经读懂的人与留下的记录。</p></div>
+    </div><HonorShowcase/><LoopholeCollection/><p className="v2-help">收集保存在当前浏览器。开启新赛季或读取更早的赛季槽位，不会抹去已经读懂的人与留下的记录。</p></div>
       : <div role="tabpanel" id="collection-contestants" aria-labelledby="collection-tab-contestants">
         {dossiers.notice && <p className="v2-help" role="status">{dossiers.notice}</p>}
         <div className="m2-dossier-browser"><nav className="m2-dossier-roster" aria-label="选择参赛者档案">{V2_CONTESTANT_PRESETS.map((player) => {
@@ -32,6 +36,7 @@ export default function CollectionHub({onBack, onArchives, onPieces, onErase}: {
         })}</nav><article className="m2-dossier-file" aria-label={`${displayName}的三阶段档案`}><span className="section-label">SUBJECT #{selected.codename} / 永久记录</span><h2>{displayName}</h2><p>{selected.roleTitle} · {selected.debtLabel}</p>
           <div className="v2-vector">理性 {selected.personality.logic.toFixed(2)} · 风险 {selected.personality.risk.toFixed(2)}<br />忠诚 {selected.personality.loyalty.toFixed(2)} · 记仇 {selected.personality.vengeance.toFixed(2)}</div>
           {stages.map((stage, index) => <section key={stage.stage} className="m2-dossier-stage" data-locked={!stage.unlocked}><h3>0{index + 1} / {stage.title} · {stage.unlocked ? '已解锁' : '未解锁'}</h3>{stage.unlocked ? <p>{stage.text}</p> : <p>此页尚未留下可核实的记录。</p>}<small>{stage.condition}</small></section>)}
+          <section className="mind-dossier-notes" aria-label={`${displayName}的行为习惯笔记`}><h3>交锋观察 / 行为习惯笔记</h3>{habitNotes.map(note=><p key={note.id} data-known={note.known}><b>{note.title}</b><br/>{note.text}{note.samples>0&&<small> · {note.samples} 次样本</small>}</p>)}{observations.notice&&<p role="status">{observations.notice}</p>}</section>
         </article></div>
       </div>}
     <footer className="archive-storage-settings"><span>本机存档管理</span><button className="text-button danger-text" onClick={onErase}>彻底重置全部存档</button></footer>

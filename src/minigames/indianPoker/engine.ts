@@ -5,6 +5,7 @@ import {shuffle,type RandomSource} from '../../utils/rng';
 import {validM3Players} from '../../m3/validation';
 import type {PlayerProfile} from '../../types/meta';
 import {modifierInitialResource} from '../../m6/modifiers';
+import {mentalPolicy,mentalPersonality,forcedHeavy,type MentalActor} from '../../v3/psychology/decision';
 export type PokerAction={kind:'CHECK'|'CALL'|'FOLD'}|{kind:'RAISE';amount:number};
 export interface PokerRound {round:number;cards:Record<string,number>;winnerId:string|null;foldedId?:string;penalty:number;pot:number;actions:{actorId:string;kind:PokerAction['kind'];amount:number}[]}
 export interface IndianPokerState {
@@ -33,15 +34,18 @@ export function getIndianPokerObservation(s:IndianPokerState,actorId:string) {
     contributions:{...s.contributions},raises:s.raises,checks:s.checks,history:clone(s.history),actions:clone(s.actions),hint:s.hints[actorId]?{...s.hints[actorId]}:null,limits:pokerLimits(s,actorId),difficulty:s.difficulty,profile:clone(s.profileSnapshot??{})};
 }
 export type PokerObservation=ReturnType<typeof getIndianPokerObservation>;
-export function choosePokerAction(o:PokerObservation,actor:Pick<Player,'personality'>,rng:RandomSource):PokerAction {
+export function choosePokerAction(o:PokerObservation,actor:MentalActor,rng:RandomSource):PokerAction {
+  const policy=mentalPolicy(actor,{gameId:'indianPoker',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!});
+  if(forcedHeavy(policy))return o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'};
+  if(policy?.collapse==='FOLLOW')return {kind:o.limits.toCall?'FOLD':'CHECK'};
   const used=new Set(o.history.map(h=>h.cards[o.actorId]));
   const candidates=[1,2,3,4,5,6,7,8,9,10].filter(n=>!used.has(n)&&(!o.hint||(o.hint.kind==='PARITY'?(n%2?'奇数':'偶数')===o.hint.value:o.hint.value===(n<=5?'1–5':'6–10'))));
-  const win=candidates.filter(n=>n>o.opponentCard).length/Math.max(1,candidates.length),risk=actor.personality.risk;
+  const win=candidates.filter(n=>n>o.opponentCard).length/Math.max(1,candidates.length),risk=mentalPersonality(actor,{gameId:'indianPoker',round:o.round,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!}).risk;
   const aggression=o.difficulty==='rookie'?rng()*.35:o.difficulty==='god'?.05:.14;
   const pressure=o.limits.toCall/(o.pot+o.limits.toCall+1);
   if(o.limits.toCall>0&&win+aggression+risk*.12<pressure+.10) return {kind:'FOLD'};
   const learnedBluff=o.difficulty==='god'&&(o.profile.pokerHands??0)>=4?Math.min(.25,(o.profile.pokerFolds??0)/o.profile.pokerHands!*.3):0;
-  if(o.raises<4&&o.limits.maxRaise>=1&&(win>.62||rng()<risk*(o.difficulty==='rookie'?.25:.12)+learnedBluff)) return {kind:'RAISE',amount:Math.min(o.limits.maxRaise,Math.max(1,Math.round(win*4+rng())))};
+  if(o.raises<4&&o.limits.maxRaise>=1&&(win>.62||(!policy||policy.bluffBias>-.5)&&rng()<risk*(o.difficulty==='rookie'?.25:.12)+learnedBluff)) return {kind:'RAISE',amount:Math.min(o.limits.maxRaise,Math.max(1,Math.round(win*4+rng())))};
   return {kind:o.limits.toCall?'CALL':'CHECK'};
 }
 function settle(s:IndianPokerState,foldedId?:string):IndianPokerState {
