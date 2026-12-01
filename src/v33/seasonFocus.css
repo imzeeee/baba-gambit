@@ -1,0 +1,14 @@
+/* Phase frames own their viewport. Only the individual columns may scroll. */
+@media (min-width:1000px){
+  html:has(.social-focus-frame,.phase-focus-frame),
+  body:has(.social-focus-frame,.phase-focus-frame){height:100dvh;min-height:0;overflow:hidden}
+  .app-shell:has(.social-focus-frame,.phase-focus-frame){width:100%;max-width:none;height:100dvh;min-height:0;margin:0;padding:0}
+  .app-shell:has(.social-focus-frame,.phase-focus-frame)>.masthead,
+  .app-shell:has(.social-focus-frame,.phase-focus-frame)>.narrow-screen-note,
+  .app-shell:has(.social-focus-frame,.phase-focus-frame)>.below-console,
+  .console:has(.social-focus-frame,.phase-focus-frame)>.protocol-bar,
+  .console:has(.social-focus-frame,.phase-focus-frame)>.v2-run-tools,
+  .console:has(.social-focus-frame,.phase-focus-frame)>.console-footer{display:none}
+  .console:has(.social-focus-frame,.phase-focus-frame){height:100dvh;min-height:0;max-height:100dvh;display:block;overflow:visible;margin:0;padding:0;border:0}
+  .social-focus-frame,.phase-focus-frame{box-sizing:border-box;min-width:0;min-height:0;max-width:100%;height:100dvh}
+}

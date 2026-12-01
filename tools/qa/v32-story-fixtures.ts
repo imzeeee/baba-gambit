@@ -7,7 +7,7 @@ import {readComicStory,type DebtMotivation} from '../../src/v3/presentation/comi
 import {activateBackground} from '../../src/v32/backgroundCampaign';
 import {ensureM2} from '../../src/m2/engine';
 enableM5Plugins();
-const root=new URL('../../artifacts/v3.2-qa/',import.meta.url);mkdirSync(root,{recursive:true});
+const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.2-qa'}/`,import.meta.url);mkdirSync(root,{recursive:true});
 function fixture(kind:'NORMAL'|'TRUE'|DebtMotivation){
   let season=createConfiguredSeason(`qa32-${kind}`,createSeasonConfig({mode:'grand_5d',difficulty:'pro',rngSeed:323231,modifierMode:'off',skipStory:false}));
   if(kind==='NORMAL'||kind==='TRUE'){

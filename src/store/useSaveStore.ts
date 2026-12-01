@@ -12,6 +12,7 @@ export interface SaveStore {
   load: (slotId: SaveSlotId) => RunSnapshot | null;
   latest: () => RunSnapshot | null;
   clearAll: () => void;
+  remove: (slotId:SaveSlotId) => boolean;
   refresh: () => void;
 }
 export interface SaveStoreOptions { storage?: StateStorage | null; storageKey?: string; now?: () => number }
@@ -75,6 +76,10 @@ export function createSaveStore(options: SaveStoreOptions = {}): UseBoundStore<S
       const records = Object.values(get().slots).filter((record) => record !== null);
       const selected = get().slots.autosave ?? records.sort((a, b) => Date.parse(b.meta.savedAt) - Date.parse(a.meta.savedAt))[0];
       return selected ? get().load(selected.meta.slotId) : null;
+    },
+    remove:slotId=>{
+      if(!['slot_1','slot_2','slot_3'].includes(slotId))return false;
+      const durable=parseSaveSlots(read()),slots={...durable.slots,[slotId]:null};write(serializeSaveSlots(slots));set({slots,notice:storageNotice});return true;
     },
     clearAll: () => { write(null); set({ slots: emptySaveSlots(), notice: storageNotice }); },
     refresh: () => { const result = parseSaveSlots(read()); set({ slots: result.slots, notice: result.notice ?? storageNotice }); },

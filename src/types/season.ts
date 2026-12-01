@@ -21,6 +21,7 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  mainline?: import('../v33/mainline').MainlineProgress;
   background?: import('../v32/backgrounds').BackgroundState;
   backgroundPending?: boolean;
   prologue?: import('../v32/storyState').PrologueProgress;

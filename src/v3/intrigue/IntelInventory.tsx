@@ -5,9 +5,9 @@ import {intelRecipientAffinity,type IntelAction,type IntelCommand} from './intel
 import {playSfx} from '../../utils/sfx';
 import {requestAmbientMoment} from '../presentation/atmosphere';
 
-export default function IntelInventory({season,onUse}:{season:SeasonState;onUse:(action:IntelAction)=>void}) {
+export default function IntelInventory({season,onUse,initialSelection=''}:{season:SeasonState;onUse:(action:IntelAction)=>void;initialSelection?:string}) {
   const intel=readCampaignIntrigue(season.intrigue).intel,held=intel.chips.filter(c=>!c.consumed);
-  const [selection,setSelection]=useState(''),[recipient,setRecipient]=useState(''),[vote,setVote]=useState<'A'|'B'>('A'),[lane,setLane]=useState(0),[symbol,setSymbol]=useState<'+'|'-'|'×'|'÷'>('×'),[gift,setGift]=useState(false);
+  const [selection,setSelection]=useState(initialSelection),[recipient,setRecipient]=useState(''),[vote,setVote]=useState<'A'|'B'>('A'),[lane,setLane]=useState(0),[symbol,setSymbol]=useState<'+'|'-'|'×'|'÷'>('×'),[gift,setGift]=useState(false);
   const chip=intel.chips.find(c=>c.id===selection)??held[0]??intel.chips[0],human=season.players.find(p=>p.isHuman)!;
   const game=season.mainSchedule?.[season.day-1]??(season.day===2?'minorityGame':'blindAuction');
   const candidates=season.players.filter(p=>!p.isHuman&&p.isAlive&&p.id!==chip?.targetActorId).sort((a,b)=>intelRecipientAffinity(chip?.targetActorId??'',b.id)-intelRecipientAffinity(chip?.targetActorId??'',a.id));

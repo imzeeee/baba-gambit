@@ -1,7 +1,7 @@
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 import {headlessClient,pause,inspectStoryLayout} from './headless-client.mjs';
 
-const root=new URL('../../artifacts/v3.2-qa/',import.meta.url),base=process.env.QA_BASE_URL??'http://127.0.0.1:4175/';
+const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.2-qa'}/`,import.meta.url),base=process.env.QA_BASE_URL??'http://127.0.0.1:4175/';
 mkdirSync(root,{recursive:true});
 const fixtures=JSON.parse(readFileSync(new URL('story-fixtures.json',root),'utf8'));
 const report={version:'3.2.0',headless:true,isolatedStorage:true,checks:[],layouts:[],consoleErrors:[]};let browser;
@@ -13,7 +13,7 @@ try{
   const reload=async()=>{await send('Page.reload');await wait('!!document.querySelector(".v2-menu")');await click('继续游戏');await pause(180);};
   const load=async data=>{await menu();await ev(`(()=>{localStorage.clear();for(const[k,v]of Object.entries(${JSON.stringify(data)}))localStorage.setItem(k,v);})()`);await reload();};
   const layout=async(name,width,height)=>{await viewport(width,height);const issues=await ev(`(${inspectStoryLayout.toString()})()`);report.layouts.push({name,width,height,issues});await screenshot(`${name}-${width}`);if(issues.length)throw Error(`${name}: ${issues.join('; ')}`);};
-  const startDraft=async()=>{await click('开始新赛季');await press('.v2-start');await wait('!!document.querySelector(".v32-dossier-desk")');};
+  const startDraft=async()=>{await click('开始新赛季');if(await ev(`!!document.querySelector('.v2-start')`))await press('.v2-start');await wait('!!document.querySelector(".v32-dossier-desk")');};
 
   await viewport(1280,800);await menu();await ev('localStorage.clear()');await send('Page.reload');await wait('!!document.querySelector(".v2-menu")');await startDraft();
   await check('档案袋固定陈砚NO.07与240万担保主线',`document.querySelector('.v32-dossier-desk').textContent.includes('陈砚')&&document.querySelector('.v32-dossier-desk').textContent.includes('NO.07')&&document.querySelector('.v32-dossier-desk').textContent.includes('2,400,000')&&document.querySelectorAll('[data-background-id]').length===3`);

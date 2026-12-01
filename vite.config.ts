@@ -15,6 +15,10 @@ export default defineConfig({
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/v33\/(mainlineData|archiveData|menuData)\.ts$/.test(path))return 'case-story-data';
+        if(/\/src\/v33\/.*\.tsx$/.test(path))return 'launch-views';
+        if(/\/src\/v33\/mainline\.ts$/.test(path))return 'game-engines';
+        if(/\/src\/release\/(GlobalDebugOverlay\.tsx|globalDebug\.ts|debug\.ts|DebugPreviewContext\.ts)$/.test(path))return 'debug-console';
         if(/\/src\/v32\/(backgrounds|storyData|storyState)\.ts$/.test(path))return 'case-files';
         if(/\/src\/v32\/[^/]+\.tsx$/.test(path))return 'case-book';
         if(path.endsWith('/src/v32/psychePerks.ts')||path.endsWith('/src/v32/backgroundCampaign.ts'))return 'game-engines';

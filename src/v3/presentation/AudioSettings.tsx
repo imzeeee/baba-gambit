@@ -1,11 +1,12 @@
 import {usePreferencesStore} from '../../store/usePreferencesStore';
 import {unlockAudio} from '../../utils/sfx';
 import {useEffect,useRef} from 'react';
-export default function AudioSettings({embedded=false}:{embedded?:boolean}={}){
+export default function AudioSettings({embedded=false,withMaster=false}:{embedded?:boolean;withMaster?:boolean}={}){
   const p=usePreferencesStore();
   const element=useRef<HTMLDetailsElement>(null);
   useEffect(()=>{const outside=(event:PointerEvent)=>{if(element.current&&!element.current.contains(event.target as Node))element.current.open=false;};const key=(event:KeyboardEvent)=>{if(event.key==='Escape'&&element.current)element.current.open=false;};document.addEventListener('pointerdown',outside);document.addEventListener('keydown',key);return()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',key);};},[]);
   const panel=<div className="presentation-settings-panel" aria-label="声音与动态设置">
+    {withMaster&&<label><input aria-label="总音效开关" type="checkbox" checked={p.soundEnabled} onChange={e=>{p.setSoundEnabled(e.target.checked);void unlockAudio();}}/>总音效</label>}
     <label><input aria-label="BGM开关" type="checkbox" checked={p.bgmEnabled} onChange={e=>{p.setBgmEnabled(e.target.checked);void unlockAudio();}}/>背景音乐 BGM</label>
     <label>BGM 音量 <output>{Math.round(p.bgmVolume*100)}%</output><input aria-label="BGM音量" type="range" min="0" max="1" step=".01" value={p.bgmVolume} onChange={e=>p.setBgmVolume(Number(e.target.value))}/></label>
     <label><input aria-label="SFX开关" type="checkbox" checked={p.sfxEnabled} onChange={e=>{p.setSfxEnabled(e.target.checked);void unlockAudio();}}/>交互音效 SFX</label>

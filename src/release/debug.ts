@@ -7,7 +7,7 @@ export interface DebugUnlockState {
 export const VERSION_CLICK_WINDOW_MS = 1500;
 export const VERSION_UNLOCK_CLICKS = 5;
 
-/** Explicit opt-in only; values such as true, 01 or a fragment never enable it. */
+/** Legacy search-only parser. The global controller also accepts complete URLs and hash routes. */
 export function debugEnabledFromSearch(search: string): boolean {
   return new URLSearchParams(search).get('debug') === '1';
 }

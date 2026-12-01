@@ -8,7 +8,7 @@ export default function BattleDrawer({open,title,onClose,children,kind,className
   useEffect(()=>{if(!open)return;
     const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,overflow=document.body.style.overflow;
     document.body.style.overflow='hidden';dialog.current?.querySelector<HTMLElement>('button,input,select,a[href],[tabindex="0"]')?.focus();
-    const key=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close.current();}
+    const key=(event:KeyboardEvent)=>{if(event.target instanceof Element&&event.target.closest('.global-debug-layer,.v33-mainline-overlay'))return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();close.current();}
       if(event.key!=='Tab')return;const nodes=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]')??[]).filter(node=>node.getClientRects().length>0&&getComputedStyle(node).visibility!=='hidden');
       if(!nodes?.length){event.preventDefault();dialog.current?.focus();return;}const first=nodes[0]!,last=nodes[nodes.length-1]!;
       if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}

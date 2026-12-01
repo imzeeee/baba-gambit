@@ -11,18 +11,18 @@ import HonorShowcase from '../m6/HonorShowcase';
 import {useObservationStore,visibleHabitNotebook} from '../v3/psychology/mindNotes';
 import LoopholeCollection from '../v3/intrigue/LoopholeCollection';
 
-export default function CollectionHub({onBack, onArchives, onPieces, onErase}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void}) {
+export default function CollectionHub({onBack, onArchives, onPieces, onErase,embedded=false}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void;embedded?:boolean}) {
   const meta = useMetaStore(), dossiers = useDossierStore();
   const observations=useObservationStore();
-  const [tab, setTab] = useState<'blackbox' | 'contestants'>('blackbox');
+  const [tab, setTab] = useState<'blackbox' | 'contestants'>(embedded?'contestants':'blackbox');
   const [selectedId, setSelectedId] = useState(displayRoster[0]!.id);
   const selected = displayRoster.find((player) => player.id === selectedId)!;
   const displayName = selected.isHuman ? '你 · 陈砚' : selected.name;
   const stages = getVisibleDossierStages(selectedId, dossiers).map(stage=>selected.isHuman&&stage.unlocked?{...stage,text:selected.profileStages?.[stage.stage]}:stage);
   const habitNotes=visibleHabitNotebook(selectedId,observations.entries,dossiers.entries[selectedId]?.relic?3:dossiers.entries[selectedId]?.weakness?2:1);
-  return <section className="v2-collection"><button className="text-button" onClick={onBack}>← 返回主菜单</button><span className="section-label">ARCHIVE / 档案与参赛者图鉴</span><h1>被留下的记录。</h1>
+  return <section className="v2-collection">{!embedded&&<><button className="text-button" onClick={onBack}>← 返回主菜单</button><span className="section-label">ARCHIVE / 档案与参赛者图鉴</span><h1>被留下的记录。</h1></>}
     <div className="m2-collection-tabs" role="tablist" aria-label="永久收集分类">
-      <button role="tab" id="collection-tab-blackbox" aria-controls="collection-blackbox" aria-selected={tab === 'blackbox'} onClick={() => setTab('blackbox')}>黑箱收集</button>
+      {!embedded&&<button role="tab" id="collection-tab-blackbox" aria-controls="collection-blackbox" aria-selected={tab === 'blackbox'} onClick={() => setTab('blackbox')}>黑箱收集</button>}
       <button role="tab" id="collection-tab-contestants" aria-controls="collection-contestants" aria-selected={tab === 'contestants'} onClick={() => setTab('contestants')}>参赛者档案 · 8 人</button>
     </div>
     {tab === 'blackbox' ? <div role="tabpanel" id="collection-blackbox" aria-labelledby="collection-tab-blackbox"><div className="v2-collection-actions">
@@ -41,6 +41,6 @@ export default function CollectionHub({onBack, onArchives, onPieces, onErase}: {
           <section className="mind-dossier-notes" aria-label={`${displayName}的行为习惯笔记`}><h3>交锋观察 / 行为习惯笔记</h3>{habitNotes.map(note=><p key={note.id} data-known={note.known}><b>{note.title}</b><br/>{note.text}{note.samples>0&&<small> · {note.samples} 次观察</small>}</p>)}{observations.notice&&<p role="status">{observations.notice}</p>}</section>
         </article></div>
       </div>}
-    <footer className="archive-storage-settings"><span>清算记录管理</span><button className="text-button danger-text" onClick={onErase}>彻底重置全部存档</button></footer>
+    {!embedded&&<footer className="archive-storage-settings"><span>清算记录管理</span><button className="text-button danger-text" onClick={onErase}>彻底重置全部存档</button></footer>}
   </section>;
 }

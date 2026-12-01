@@ -50,12 +50,24 @@ import type {ComicStoryState} from '../v3/presentation/comicState';
 import {activateBackground,migrateBackground,modernProtagonist,revealAuditorClue,recordBackgroundBurn,refundBackgroundWin} from '../v32/backgroundCampaign';
 import {readBackground,isBackgroundId,type BackgroundId} from '../v32/backgrounds';
 import {readPrologueProgress,mergePrologueProgress,type PrologueProgress} from '../v32/storyState';
+import {syncMainline,advanceMainline,createMainlinePreview} from '../v33/mainline';
+import {useCaseLibrary} from '../v33/library';
+import {buildGlobalDebugSeason,debugMetaKey,snapshotDebugMeta,isGlobalDebugAction,isDebugProgressToggle,type GlobalDebugAction} from '../release/debugActions';
+import {useLoopholeRecordStore} from '../v3/intrigue/records';
+import {LOOPHOLE_DEFINITIONS} from '../v3/intrigue/rulebookData';
+import type {MetaState} from '../types/meta';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
   useBlackBoxCard, getProfileDelta,
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  mainlinePreview:boolean;
+  previewMainlineDay:(day:1|2|3|4|5)=>void;
+  finishMainline:(id:string,skip:boolean,epoch:number)=>void;
+  debugSession:boolean;
+  runGlobalDebug:(action:GlobalDebugAction)=>void;
+  exitGlobalDebug:()=>void;
   beginBackground: (id:BackgroundId,epoch:number) => void;
   checkpointPrologue: (progress:PrologueProgress,epoch:number) => void;
   checkpointComic: (story:ComicStoryState,epoch:number) => void;
@@ -126,13 +138,32 @@ function appendStories(season: SeasonState, events: StoryEvent[]): SeasonState {
   const fresh = events.filter((event) => !seen.has(event.id));
   return skipCampaignStories(fresh.length ? {...season, m2: {...season.m2, storyQueue: [...(season.m2.storyQueue ?? []), ...fresh]}} : season);
 }
-function prepareCampaign(season: SeasonState): SeasonState {
+function prepareCampaign(season: SeasonState,isolated=false): SeasonState {
   if (!season.config) return season;
   const next = ensureM2(ensureCampaignPsychology(mountCampaignModifier(season)));
-  useDossierStore.getState().observe(null, next);
+  if(!isolated)useDossierStore.getState().observe(null, next);
   return startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)));
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
+  let debugBackup:{run:RunSnapshot;hasRun:boolean;error:string|null;meta:MetaState;metaName:string}|null=null;
+  const metaPersistence=()=>(useMetaStore as unknown as {persist:{getOptions:()=>{name:string;storage?:{removeItem:(name:string)=>unknown}};setOptions:(options:{name:string})=>void}}).persist;
+  const beginDebug=()=>{
+    if(get().debugSession)return;
+    const metaName=metaPersistence().getOptions().name;
+    debugBackup={run:structuredClone(snapshot()),hasRun:get().hasRun,error:get().error,meta:snapshotDebugMeta(useMetaStore.getState()),metaName};
+    metaPersistence().setOptions({name:`${metaName}:debug-preview`});
+    set({debugSession:true});
+  };
+  const toggleArchives=()=>{
+    const live=snapshotDebugMeta(useMetaStore.getState()),canonical=debugBackup?.meta??live;
+    const unlockedArchives:MetaState['unlockedArchives']=live.unlockedArchives.length===4?[]:['01','02','03','04'];
+    const next={...canonical,unlockedArchives};
+    if(debugBackup){
+      debugBackup.meta=next;
+      metaPersistence().setOptions({name:debugBackup.metaName});useMetaStore.setState(next);
+      metaPersistence().setOptions({name:`${debugBackup.metaName}:debug-preview`});useMetaStore.setState({...live,unlockedArchives});
+    }else useMetaStore.setState(next);
+  };
   const commit = (previous: SeasonState, raw: SeasonState, action?:CampaignPsychAction) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
@@ -142,16 +173,18 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       next = syncCampaignPsychology(previous,next,action);
       next = refreshM2(previous, next);
       next = appendStories(next, next.phase === 'OVERRIDE' ? [] : deriveStoryEvents(previous, next));
-      useDossierStore.getState().observe(previous, next);
+      if(!get().debugSession)useDossierStore.getState().observe(previous, next);
       next=syncCampaignIntrigue(previous,next,knownWeaknessIds());
       next=syncCampaignPresentation(previous,next);
       next=revealAuditorClue(next);
+      next=syncMainline(previous,next);
+      if(!get().debugSession)useCaseLibrary.getState().observe(next.mainline?.records??[]);
     }
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
     set({ season: next, error: null });
-    useProgressStore.getState().recordSeasonHonor(next);
+    if(!get().debugSession)useProgressStore.getState().recordSeasonHonor(next);
     if (Object.values(delta).some((value) => value > 0)) {
       meta.recordProfile(delta, profileLedgerEventId(next));
     }
@@ -173,6 +206,55 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    mainlinePreview:false,
+    previewMainlineDay:day=>{
+      if(![1,2,3,4,5].includes(day))return;
+      get().runGlobalDebug('TEST_NIGHT');
+      const state=get();if(!state.debugSession)return;
+      const config=createSeasonConfig({...state.season.config,mode:'grand_5d',skipStory:false,playMode:'story'});
+      let base=modernProtagonist(createConfiguredSeason(`${state.season.sessionId}-story`,config));
+      base=ensureM2(ensureCampaignPsychology({...base,day,phase:'PRE_MATCH_SOCIAL'}));
+      const next=createMainlinePreview({...base,prologue:{version:1,stage:'complete',panel:7},presentation:{version:1,seenIds:[],queue:[]},m2:base.m2?{...base.m2,storyQueue:[]}:undefined},day);
+      set({season:next,mainlinePreview:true,loadEpoch:state.loadEpoch+1});
+    },
+    finishMainline:(id,skip,epoch)=>{
+      if(epoch!==get().loadEpoch)return;const before=get().season,next=advanceMainline(before,id,skip);if(next===before)return;
+      if(get().mainlinePreview&&!next.mainline?.queue.length){get().exitGlobalDebug();set({mainlinePreview:false});return;}
+      set({season:next});if(!get().debugSession)useCaseLibrary.getState().observe(next.mainline?.records??[]);
+    },
+    debugSession:false,
+    runGlobalDebug:action=>{
+      if(!isGlobalDebugAction(action)){set({error:'调试动作无效。'});return;}
+      if(isDebugProgressToggle(action)){
+        if(action==='TOGGLE_PURE')useProgressStore.getState().setPureUnlocked(!useProgressStore.getState().pureUnlocked);
+        else if(action==='TOGGLE_ARCHIVES')toggleArchives();
+        else if(action==='TOGGLE_LOOPHOLES'){
+          const store=useLoopholeRecordStore.getState();
+          if(LOOPHOLE_DEFINITIONS.every(def=>store.entries[def.gameId]))store.resetAllProgress();
+          else for(const def of LOOPHOLE_DEFINITIONS)store.unlock(def.gameId,{matchId:`debug-unlock-${sequence}`,day:1,benefit:1});
+        }
+        set({error:null});return;
+      }
+      try{
+        beginDebug();
+        const current=get(),next=buildGlobalDebugSeason(action,current.season,`${sessionPrefix}-global-debug-${++sequence}`);
+        const pieces=next.players.find(p=>p.isHuman)!.pieces;
+        if(['TRUE_ENDING','OVERRIDE','TEST_NIGHT','GRANT_PIECES'].includes(action))useMetaStore.setState({...debugMetaKey(debugBackup!.meta,pieces),...(action==='TRUE_ENDING'?{trueEndingUnlocked:true,trueEndingBadge:{runId:next.sessionId,unlockedAt:Date.now()}}:{})});
+        else useMetaStore.setState(debugBackup!.meta);
+        if(action==='GRANT_PIECES'){
+          const runtimeSnapshots=Object.fromEntries(Object.entries(current.runtimeSnapshots).map(([id,runtime])=>{const state=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(state?.players)?{...runtime,state:{...state,players:state.players.map(p=>p.isHuman?{...p,pieces}:p)}}:runtime];}));
+          set({season:next,runtimeSnapshots,mainlinePreview:false,debugSession:true,hasRun:true,error:null,loadEpoch:current.loadEpoch+1,...(current.overrideBattle?{overrideBattle:{...current.overrideBattle,pieces}}:{})});
+        }else set({...resetTransient(),season:next,mainlinePreview:false,debugSession:true,hasRun:true,loadEpoch:current.loadEpoch+1,
+          ...(action==='OVERRIDE'?{overrideBattle:createOverrideBattle(`${next.sessionId}-mirror`,pieces,{systemSelfCheck:true}),mirrorModel:buildMirrorModel(next.profileSnapshot??useMetaStore.getState().playerProfile,true)}:{})});
+      }catch(error){get().exitGlobalDebug();set({error:error instanceof Error?error.message:'调试预览未能启动。'});}
+    },
+    exitGlobalDebug:()=>{
+      if(!debugBackup)return;
+      const backup=debugBackup;debugBackup=null;
+      metaPersistence().setOptions({name:backup.metaName});useMetaStore.setState(backup.meta);
+      const removal=metaPersistence().getOptions().storage?.removeItem(`${backup.metaName}:debug-preview`);if(removal instanceof Promise)void removal.catch(()=>undefined);
+      set({...backup.run,hasRun:backup.hasRun,error:backup.error,debugSession:false,mainlinePreview:false,loadEpoch:get().loadEpoch+1});
+    },
     season: createSeason(`${sessionPrefix}-${sequence}`),
     error: null,
     nightAttempts: {},
@@ -183,15 +265,16 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const config = get().season.config;
       const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed()}) : createSeason(`${sessionPrefix}-${++sequence}`);
       if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season,get().debugSession), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
     },
     startSeason: (config,chooseBackground=false) => {
       const season = createConfiguredSeason(`${sessionPrefix}-${++sequence}`, config);
       season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season,get().debugSession), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
     },
-    discardRun: () => set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0}),
+    discardRun: () => {get().exitGlobalDebug();set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0});},
     saveRun: (slot = 'autosave') => {
+      if(get().debugSession){if(slot!=='autosave')set({error:'隔离调试预览不写入玩家存档槽。'});return false;}
       if (!get().hasRun) { set({error: '没有可保存的赛季。'}); return false; }
       const busy = Object.values(get().runtimeSnapshots).some((runtime) => {
         if (runtime.matchId !== get().season.mainMatchId && runtime.matchId !== `${get().season.sessionId}-duel-${get().season.duelId}`) return false;
@@ -203,6 +286,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       set({error: okay ? null : useSaveStore.getState().notice}); return okay;
     },
     loadRun: (slot,modernize=false) => {
+      if(get().debugSession)get().exitGlobalDebug();
       const loaded = useSaveStore.getState().load(slot);
       if (!loaded) { set({error: useSaveStore.getState().notice}); return false; }
       const revision = Math.max(get().saveRevision, loaded.saveRevision, useSaveStore.getState().slots.autosave?.meta.revision ?? 0) + 1;
@@ -212,6 +296,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       season=ensureCampaignIntrigue(season,knownWeaknessIds());
       if(season.presentation)season={...season,presentation:readCampaignPresentation(season.presentation)};
       if(modernize)season=revealAuditorClue(modernProtagonist(migrateBackground(season)));
+      season=syncMainline(null,season,loaded.runtimeSnapshots[season.mainMatchId]);
+      useCaseLibrary.getState().observe(season.mainline?.records??[]);
       const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:'陈砚',roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
       set({...loaded, runtimeSnapshots:restoredRuntimes,season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
     },
@@ -228,7 +314,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const seenStoryIds = finishedVignettes && Array.isArray(breaches) ? [...new Set([...(state.m2!.seenStoryIds ?? []),
         ...breaches.filter((event) => state.contracts.some((contract) => contract.id === event.contractId))
           .map((event) => `${state.sessionId}:story:betrayal:${event.contractId}`)])] : null;
-      const mental=takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime);
+      const mental=syncMainline(state,takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime),runtime);
+      if(!get().debugSession)useCaseLibrary.getState().observe(mental.mainline?.records??[]);
       set({runtimeSnapshots: {...get().runtimeSnapshots, [expected]: runtime},
         ...(seenStoryIds ? {season: {...mental, m2: {...mental.m2!, seenStoryIds}}} : mental!==state?{season:mental}:{})});
     },
@@ -403,7 +490,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         commit(state, next);
         set({ nightAttempts: { ...get().nightAttempts, [attemptId]: { ...attempt, status: 'CLAIMED' } } });
         useMetaStore.getState().unlockNextArchive(attempt.nightId);
-        if(state.config){
+        if(state.config&&!get().debugSession){
           const unknown=state.players.filter(p=>!p.isHuman&&!knownWeaknessIds().includes(p.id));
           const npc=unknown[deriveRngSeed(state.rngSeed??1,`${attempt.nightId}:debt-file`)%Math.max(1,unknown.length)];
           if(npc)useDossierStore.getState().unlock([{characterId:npc.id,stage:'weakness',reason:'ENCOUNTER',eventId:`${attempt.id}:night-debt:${npc.id}`}]);
@@ -535,8 +622,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
 // Coalesce host payment + the plugin's synchronous checkpoint into a single durable save.
 // Every decision is saved, including ironman; failed/closed dialogs never rewind a random stream.
 let autoSaveQueued = false;
+let autoSaveToken = 0;
 let bumpingRevision = false;
 useSeasonStore.subscribe((state, previous) => {
+  if(state.debugSession||previous.debugSession){if(state.debugSession!==previous.debugSession){autoSaveToken++;autoSaveQueued=false;}return;}
   if (!state.hasRun || !state.season.config) return;
   const changed = state.season !== previous.season || state.runtimeSnapshots !== previous.runtimeSnapshots
     || state.nightAttempts !== previous.nightAttempts || state.nightRuntimes !== previous.nightRuntimes
@@ -549,7 +638,9 @@ useSeasonStore.subscribe((state, previous) => {
   }
   if (autoSaveQueued) return;
   autoSaveQueued = true;
+  const token=++autoSaveToken;
   queueMicrotask(() => {
+    if(token!==autoSaveToken)return;
     autoSaveQueued = false;
     if (useSeasonStore.getState().hasRun && useSeasonStore.getState().season.config) useSeasonStore.getState().saveRun();
   });

@@ -1,5 +1,6 @@
 import {backgroundId} from '../../v32/backgrounds';
-import {useRef,useState,type ReactNode} from 'react';
+import {useContext,useRef,useState,type ReactNode} from 'react';
+import {DebugPreviewContext} from '../../release/DebugPreviewContext';
 import type {Player} from '../../types/game';
 import type {DifficultyLevel} from '../../v2/types';
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
@@ -37,6 +38,7 @@ const repairLoopholes=(runtime:PluginRuntimeSnapshot):PluginRuntimeSnapshot=>{
 };
 /** A host-side cognition layer. Restoring the same private checkpoint never deals a new card or rewinds RNG. */
 export default function PsychMatchHost(props:Props){
+  const debugPreview=useContext(DebugPreviewContext);
   const {matchId,gameId,seed,day,difficulty='pro'}=props;
   const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip'].includes(gameId)};
   const context:PsychMatchContext={...props,players:preparePsychPlayers(props.players,props.relationships)};
@@ -46,7 +48,7 @@ export default function PsychMatchHost(props:Props){
   const bookRef=useRef(book),[loopholeNotice,setLoopholeNotice]=useState('');
   const live=useRef<PluginRuntimeSnapshot|undefined>(initial),generation=useRef(0),[revision,setRevision]=useState(0),[current,setCurrent]=useState(initial);
   const generationAtRender=generation.current;
-  const publish=(value:PluginRuntimeSnapshot,remount=false)=>{const refined=reconcileTableDialogue(value,runtimePsychPlayers(value,context),seed),snapshot={...refined,ui:{...refined.ui,rulebook:bookRef.current}};live.current=snapshot;setCurrent(snapshot);useObservationStore.getState().observe(mindActors(snapshot,context),props.scopeId??matchId);for(const id of getLoopholeBenefits(snapshot))useLoopholeRecordStore.getState().unlock(id,{matchId,day,benefit:1});props.onCheckpoint?.(snapshot);if(remount){generation.current++;setRevision(generation.current);}};
+  const publish=(value:PluginRuntimeSnapshot,remount=false)=>{const refined=reconcileTableDialogue(value,runtimePsychPlayers(value,context),seed),snapshot={...refined,ui:{...refined.ui,rulebook:bookRef.current}};live.current=snapshot;setCurrent(snapshot);if(!debugPreview){useObservationStore.getState().observe(mindActors(snapshot,context),props.scopeId??matchId);for(const id of getLoopholeBenefits(snapshot))useLoopholeRecordStore.getState().unlock(id,{matchId,day,benefit:1});}props.onCheckpoint?.(snapshot);if(remount){generation.current++;setRevision(generation.current);}};
   const checkpoint=(raw:PluginRuntimeSnapshot)=>{
     if(generationAtRender!==generation.current||raw.matchId!==matchId||raw.pluginId!==gameId)return;
     const previous=live.current,reading=previous?.ui?.mindReading??raw.ui?.mindReading;
