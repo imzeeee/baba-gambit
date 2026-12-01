@@ -3,6 +3,7 @@ import type {RelationshipMatrix} from '../../types/social';
 import type {PsycheActor,NpcPsyche,MemoryTagKind} from '../psychology/types';
 import {addMemoryTag,GAME_NAMES,readPsyche,psycheRelationship} from '../psychology/engine';
 import {deriveRngSeed} from '../../v2/random';
+import {backgroundId} from '../../v32/backgrounds';
 import {INTEL_SECRETS} from './intelData';
 import {isIntelGameId,readIntelCommand,readIntelDirectives,type IntelAction,type IntelDirective,type IntelRecord,type IntelState} from './intelTypes';
 export type {IntelAction,IntelChip,IntelCommand,IntelDirective,IntelGameId,IntelRecord,IntelState} from './intelTypes';
@@ -72,7 +73,7 @@ export function applyIntelAction(context:IntelContext,action:IntelAction):IntelO
   if(action.kind==='blackmail'){
     const command=readIntelCommand(action.command,gameId);if(!command)return null;
     const order=directive('BLACKMAIL',human.id,command);
-    psyche={...psyche,panic:clamp(psyche.panic+30),trust:clamp(psyche.trust-25),grudge:clamp(psyche.grudge+45),intelDirectives:[...readIntelDirectives(psyche.intelDirectives).filter(d=>d.matchId!==matchId||d.kind!=='BLACKMAIL'),order]};
+    psyche={...psyche,panic:clamp(psyche.panic+30),trust:clamp(psyche.trust-25),grudge:clamp(psyche.grudge+45*(backgroundId(context.players)==='debt_broker'?.65:1)),intelDirectives:[...readIntelDirectives(psyche.intelDirectives).filter(d=>d.matchId!==matchId||d.kind!=='BLACKMAIL'),order]};
     memory('blackmailed_by_player',95);intel.directives.push(order);
     log.push(`你向${target.name}亮出“${chip.title}”：本场指令已锁定，不能通过通常的背刺判定逃避。`);
     log.push(target.id==='chen-yu'?`${target.name}：“这场我照做。命令结束后，你最好也记得这张责任书。”`:`${target.name}：“这一次照你的要求来，账我会记着。”`);

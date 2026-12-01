@@ -5,8 +5,9 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 export default defineConfig({
   plugins: [react(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
     if(!process.env.QA_CHUNKS)return;
-    mkdirSync('artifacts/v3.1-b-qa',{recursive:true});
-    writeFileSync('artifacts/v3.1-b-qa/chunks.json',JSON.stringify(Object.values(bundle).filter(c=>c.type==='chunk').map(c=>({file:c.fileName,imports:c.imports,bindings:c.importedBindings,modules:Object.keys(c.modules)})),null,2));
+    const directory=`artifacts/${process.env.QA_SUITE??'v3.2-qa'}`;
+    mkdirSync(directory,{recursive:true});
+    writeFileSync(`${directory}/chunks.json`,JSON.stringify(Object.values(bundle).filter(c=>c.type==='chunk').map(c=>({file:c.fileName,imports:c.imports,bindings:c.importedBindings,modules:Object.keys(c.modules)})),null,2));
   }}],
   base: './',
   build: {
@@ -14,6 +15,9 @@ export default defineConfig({
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/v32\/(backgrounds|storyData|storyState)\.ts$/.test(path))return 'case-files';
+        if(/\/src\/v32\/[^/]+\.tsx$/.test(path))return 'case-book';
+        if(path.endsWith('/src/v32/psychePerks.ts')||path.endsWith('/src/v32/backgroundCampaign.ts'))return 'game-engines';
         if(/\/src\/v3\/presentation\/(comicState|comicData)\.ts$/.test(path))return 'comic-script';
         if(/\/src\/v3\/presentation\/(ManualIntro|ComicArt|EndingEpilogue|IntroIllustration)\.tsx$/.test(path))return 'comic-book';
         if(path.endsWith('/src/v3/psychology/eventDialogueData.ts'))return 'table-voices';

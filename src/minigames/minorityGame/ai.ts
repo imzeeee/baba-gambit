@@ -55,6 +55,8 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
   const candidates = (['A', 'B'] as VoteSide[]).map((vote) => {
     const same = vote === 'A' ? expectedA : others.length - expectedA;
     let utility = 48 + (others.length - 2 * same) * (6 + logic * 5) + risk * 6;
+    // Crowding the leader's announced camp can turn it into the losing majority.
+    if(observation.leaderThreat&&vote===observation.declarations[observation.leaderThreat.targetId])utility+=observation.leaderThreat.weight*35;
     if(policy){
       const memory=mentalMemory(observation.actor);
       if(vote===observation.declarations.human)utility+=memory.voteAgainstPlayer*35;

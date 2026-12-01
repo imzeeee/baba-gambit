@@ -8,6 +8,7 @@ import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import {mentalPolicy,mentalPersonality,mentalMemory} from '../../v3/psychology/decision';
 import {shuffle,type RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
+import {publicLeaderThreat} from '../../v2/difficulty';
 
 export type ContactChoice=string|null;
 export interface ContactRound {
@@ -39,7 +40,8 @@ export function createSilentContact(ctx:MainMatchInitContext,rng:RandomSource):S
 /** No actual carrier list, infection map, sealed proposals, or another player's tests cross this boundary. */
 export function getSilentContactObservation(s:SilentContactState,actorId:string) {
   const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('观察者不在场。');
-  return {actor:clone(actor),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,ownInfected:s.knownInfected[actorId]!,initialCarrierCount:s.initialCarrierIds.length,
+  const threat=publicLeaderThreat(s.players,actorId,s.scores);
+  return {actor:clone(actor),...(threat?{leaderThreat:threat}:{}),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,ownInfected:s.knownInfected[actorId]!,initialCarrierCount:s.initialCarrierIds.length,
     players:s.players.map(p=>({id:p.id,codename:p.codename,isHuman:p.isHuman,score:s.scores[p.id]!,contactCount:s.contactCounts[p.id]!})),
     relationships:Object.fromEntries(s.players.filter(p=>p.id!==actorId).map(p=>[p.id,{trust:s.relationships[actorId]?.[p.id]?.trust??0,grudge:s.relationships[actorId]?.[p.id]?.grudge??0}])),
     publicSuspicion:{...(s.loopholes?.publicSuspicion??{})},history:clone(s.history),confirmed:clone(s.tests[actorId]??{}),solitudeStreak:s.solitudeStreak[actorId]!,
@@ -74,6 +76,7 @@ export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):C
     if(isolated&&!isolated.plannedBetrayerIds.includes(o.actor.id))continue;
     const rel=o.relationships[target.id]!,risk=inferContactRisk(o,target.id);
     let utility=3+rel.trust*.025-rel.grudge*p.vengeance*.035-risk*(o.ownInfected?.2:6*(1-p.risk));
+    if(o.leaderThreat?.targetId===target.id)utility+=o.leaderThreat.weight*(o.ownInfected?5:-5);
     if(policy){utility+=mentalMemory(o.actor,target.id).contactWithPlayer*4;if(policy.revengeTargetId===target.id)utility+=o.ownInfected?20:-20;if(policy.collapse==='FOLLOW')utility+=rel.trust*.08;}
     if(o.ownInfected)utility+=1.5;
     if(pact)utility+=planned?(o.ownInfected?6:-2):4+p.loyalty*2;
@@ -94,7 +97,8 @@ export function chooseContactAcceptance(o:ContactObservation,inviterId:string,rn
   if(pact&&o.ownInfected&&!planned)return false;
   if(pact&&!planned)return true;
   const rel=o.relationships[inviterId]!,risk=inferContactRisk(o,inviterId),p=mentalPersonality(o.actor,{gameId:'silentContact',round:o.round});
-  const threshold=Math.max(.04,Math.min(.98,.72+rel.trust*.006-rel.grudge*.004-risk*(o.ownInfected?.05:.45)*(1-p.risk)+(o.ownInfected?.15:0)+(policy?mentalMemory(o.actor,inviterId).contactWithPlayer*.25:0)));
+  const pressure=o.leaderThreat?.targetId===inviterId?o.leaderThreat.weight*(o.ownInfected?.15:-.35):0;
+  const threshold=Math.max(.04,Math.min(.98,.72+rel.trust*.006-rel.grudge*.004-risk*(o.ownInfected?.05:.45)*(1-p.risk)+(o.ownInfected?.15:0)+(policy?mentalMemory(o.actor,inviterId).contactWithPlayer*.25:0)+pressure));
   return rng()<threshold;
 }
 function sealNpcResponses(s:SilentContactState,rng:RandomSource):SilentContactState {

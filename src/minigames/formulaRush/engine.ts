@@ -1,3 +1,4 @@
+import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import type {Player} from '../../types/game';
@@ -11,6 +12,7 @@ import {validM3Players,record} from '../../m3/validation';
 import {validateTacticalTerms} from '../../m2/persistence';
 import {evaluateFormula} from './parser';
 import {modifierInitialResource} from '../../m6/modifiers';
+import {publicLeaderThreat} from '../../v2/difficulty';
 
 export const FORMULA_OPERATORS=['+','-','×','÷'] as const;
 export type FormulaOperator=typeof FORMULA_OPERATORS[number];
@@ -43,7 +45,7 @@ function deal(s:FormulaRushState,rng:RandomSource):FormulaRushState {
 export function createFormulaRush(ctx:MainMatchInitContext,rng:RandomSource):FormulaRushState {
   if(!validM3Players(ctx.players,[3,8]))throw new Error('公式竞逐需要3–8名不同参赛者。');
   const players=clone(ctx.players),cash=modifierInitialResource(ctx.initialChips??(ctx.difficulty==='rookie'?35:ctx.difficulty==='god'?27:30),ctx.modifier);
-  return deal({gameId:'formulaRush',matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',auctionResolved:false,players,contracts:clone(ctx.contracts),hands:{},pool:[],target:0,cash:Object.fromEntries(players.map(p=>[p.id,cash])),scores:Object.fromEntries(players.map(p=>[p.id,0])),bids:{},awards:{},expressions:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:clone(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false},rng);
+  return deal({gameId:'formulaRush',matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',auctionResolved:false,players,contracts:clone(ctx.contracts),hands:{},pool:[],target:0,cash:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,cash,ctx.day)])),scores:Object.fromEntries(players.map(p=>[p.id,0])),bids:{},awards:{},expressions:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:clone(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false},rng);
 }
 export function formulaExpression(hand:readonly FormulaCard[],cardIds:readonly string[]):{text:string;value:number} {
   if(!Array.isArray(cardIds)||!cardIds.length||cardIds.length>7||new Set(cardIds).size!==cardIds.length)throw new Error('须使用1–7张不同的自有牌。');
@@ -65,7 +67,7 @@ export function searchFormula(hand:readonly FormulaCard[],target:number,difficul
   }
   visit([],new Set(),0);if(!best.length)throw new Error('没有合法数字牌。');return best;
 }
-export function buildFormulaObservation(s:FormulaRushState,actorId:string){const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('决策者不存在。');return {actor:clone(actor),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,target:s.target,hand:clone(s.hands[actorId]!),pool:clone(s.pool.filter(c=>!s.loopholes?.uses.some(u=>u.reservedIds?.includes(c.id)))),cash:s.cash[actorId]!,scores:{...s.scores},participants:s.players.map(p=>({id:p.id,codename:p.codename})),history:clone(s.history),contracts:clone(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:clone(s.profileSnapshot)};}
+export function buildFormulaObservation(s:FormulaRushState,actorId:string){const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('决策者不存在。');const threat=publicLeaderThreat(s.players,actorId,s.scores);return {actor:clone(actor),...(threat?{leaderThreat:threat}:{}),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,target:s.target,hand:clone(s.hands[actorId]!),pool:clone(s.pool.filter(c=>!s.loopholes?.uses.some(u=>u.reservedIds?.includes(c.id)))),cash:s.cash[actorId]!,scores:{...s.scores},participants:s.players.map(p=>({id:p.id,codename:p.codename})),history:clone(s.history),contracts:clone(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:clone(s.profileSnapshot)};}
 export type FormulaObservation=ReturnType<typeof buildFormulaObservation>;
 function reserved(c:SecretContract,id:string):FormulaOperator {const requested=c.tactical?.operator??'+';return c.members[0]===id?requested:complementOperator(requested);}
 export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaBid {
@@ -83,9 +85,13 @@ export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaB
       if(c.tactical?.signal==='switch')utility+=card.kind==='NUMBER'?.6:0;
     }
     if(o.difficulty==='god'&&card.kind==='OPERATOR'&&(card.value==='×'||card.value==='÷')){const leader=Math.max(...Object.values(o.scores));if(Object.values(o.scores).some(score=>score===leader&&score>o.scores[o.actor.id]!))utility+=1.5;}
+    if(o.leaderThreat&&card.kind==='OPERATOR'){
+      const recent=o.history.at(-1)?.expressions[o.leaderThreat.targetId]?.text??'';
+      utility+=o.leaderThreat.weight*(recent.includes(card.value)?3:card.value==='×'||card.value==='÷'?2:1);
+    }
     return {card,utility};}).sort((a,b)=>b.utility-a.utility||a.card.id.localeCompare(b.card.id));
   const chosen=ranked[0]!;if(chosen.utility<0)return {cardId:null,amount:0};
-  return {cardId:chosen.card.id,amount:forcedHeavy(policy)?o.cash:Math.min(o.cash,Math.max(1,Math.min(6,Math.round(chosen.utility+mentalPersonality(o.actor,{gameId:'formulaRush',round:o.round}).risk*2))))};
+  return {cardId:chosen.card.id,amount:forcedHeavy(policy)?o.cash:Math.min(o.cash,Math.max(1,Math.min(o.leaderThreat?8:6,Math.round(chosen.utility+mentalPersonality(o.actor,{gameId:'formulaRush',round:o.round}).risk*2)+(o.leaderThreat?Math.ceil(o.leaderThreat.weight*2):0))))};
 }
 export function chooseFormulaExpression(o:FormulaObservation):string[]{const policy=mentalPolicy(o.actor,{gameId:'formulaRush',round:o.round});return searchFormula(o.hand,o.target,policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))?'rookie':policy?.signatureIds.includes('gu-level')&&policy.reasoningLevel===3?'god':o.difficulty);}
 export function prepareFormulaBids(s:FormulaRushState,rng:RandomSource):FormulaRushState {

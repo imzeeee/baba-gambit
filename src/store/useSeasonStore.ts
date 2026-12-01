@@ -47,12 +47,17 @@ import {minorityBribeReceipt,transferMinorityBribe} from '../v31/minorityPayment
 import {checkpointCampaignComic} from '../v31/comicCampaign';
 import {settleMinorityControlCampaign} from '../v31/minorityCampaign';
 import type {ComicStoryState} from '../v3/presentation/comicState';
+import {activateBackground,migrateBackground,modernProtagonist,revealAuditorClue,recordBackgroundBurn,refundBackgroundWin} from '../v32/backgroundCampaign';
+import {readBackground,isBackgroundId,type BackgroundId} from '../v32/backgrounds';
+import {readPrologueProgress,mergePrologueProgress,type PrologueProgress} from '../v32/storyState';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
   useBlackBoxCard, getProfileDelta,
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  beginBackground: (id:BackgroundId,epoch:number) => void;
+  checkpointPrologue: (progress:PrologueProgress,epoch:number) => void;
   checkpointComic: (story:ComicStoryState,epoch:number) => void;
   finishPresentation: (id:string,epoch:number) => void;
   useIntel: (action:IntelAction) => void;
@@ -91,8 +96,8 @@ interface SeasonStore {
   saveRevision: number;
   runtimeSnapshots: Record<string, PluginRuntimeSnapshot>;
   nightRuntimes: Record<string, unknown>;
-  startSeason: (config: SeasonConfig) => void;
-  loadRun: (slot: SaveSlotId) => boolean;
+  startSeason: (config: SeasonConfig,chooseBackground?:boolean) => void;
+  loadRun: (slot: SaveSlotId,modernize?:boolean) => boolean;
   saveRun: (slot?: SaveSlotId) => boolean;
   discardRun: () => void;
   checkpointRuntime: (snapshot: PluginRuntimeSnapshot, epoch: number) => void;
@@ -140,6 +145,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       useDossierStore.getState().observe(previous, next);
       next=syncCampaignIntrigue(previous,next,knownWeaknessIds());
       next=syncCampaignPresentation(previous,next);
+      next=revealAuditorClue(next);
     }
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
@@ -173,15 +179,16 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     overrideBattle: null, mirrorModel: null, mirrorLog: [],
     hasRun: false, loadEpoch: 0, saveRevision: 0, runtimeSnapshots: {}, nightRuntimes: {},
     restart: () => {
+      const chooseBackground=Boolean(readBackground(get().season.background)?.active||get().season.backgroundPending);
       const config = get().season.config;
       const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed()}) : createSeason(`${sessionPrefix}-${++sequence}`);
       if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(season), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
     },
-    startSeason: (config) => {
+    startSeason: (config,chooseBackground=false) => {
       const season = createConfiguredSeason(`${sessionPrefix}-${++sequence}`, config);
       season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(season), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
     },
     discardRun: () => set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0}),
     saveRun: (slot = 'autosave') => {
@@ -195,7 +202,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const okay = useSaveStore.getState().save(slot, snapshot());
       set({error: okay ? null : useSaveStore.getState().notice}); return okay;
     },
-    loadRun: (slot) => {
+    loadRun: (slot,modernize=false) => {
       const loaded = useSaveStore.getState().load(slot);
       if (!loaded) { set({error: useSaveStore.getState().notice}); return false; }
       const revision = Math.max(get().saveRevision, loaded.saveRevision, useSaveStore.getState().slots.autosave?.meta.revision ?? 0) + 1;
@@ -204,7 +211,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       useDossierStore.getState().observe(null, season);
       season=ensureCampaignIntrigue(season,knownWeaknessIds());
       if(season.presentation)season={...season,presentation:readCampaignPresentation(season.presentation)};
-      set({...loaded, season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
+      if(modernize)season=revealAuditorClue(modernProtagonist(migrateBackground(season)));
+      const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:'陈砚',roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
+      set({...loaded, runtimeSnapshots:restoredRuntimes,season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
     },
     checkpointRuntime: (runtime, epoch) => {
       if (epoch !== get().loadEpoch) return;
@@ -231,6 +240,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     useIntel: action=>transition(state=>applyCampaignIntel(state,action)),
     finishPresentation: (id,epoch)=>{if(epoch!==get().loadEpoch)return;const before=get().season,next=finishCampaignPresentation(before,id);if(next!==before)set({season:next});},
     checkpointComic: (story,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const before=get().season,next=checkpointCampaignComic(before,story);if(next!==before)set({season:next});},
+    beginBackground:(id,epoch)=>{const season=get().season;if(epoch!==get().loadEpoch||!season.backgroundPending||!isBackgroundId(id))return;let next=activateBackground(season,id);if(next.config?.skipStory||next.config?.playMode==='pure')next={...next,prologue:{version:1,stage:'complete',panel:7}};set({season:next});},
+    checkpointPrologue:(progress,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const season=get().season,next=mergePrologueProgress(readPrologueProgress(season.prologue,season.presentation?.comic),progress);if(JSON.stringify(season.prologue)!==JSON.stringify(next))set({season:{...season,prologue:next}});},
     markRulebook: (book,epoch)=>{
       if(epoch!==get().loadEpoch||!get().hasRun)return;
       const season=ensureCampaignIntrigue(get().season),previous=readBookState(season.intrigue?.book),next=readBookState(book);
@@ -293,13 +304,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         const runtime=get().runtimeSnapshots[matchId];
         if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
       }
-      try { commit(state, burnMainPiece(state, playerId, reason, matchId)); return true; }
+      try { commit(state, recordBackgroundBurn(burnMainPiece(state, playerId, reason, matchId),matchId,playerId)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法使用主赛匹斯特权。' }); return false; }
     },
     completeMain: (result, sessionId, matchId) => {
       if (get().season.sessionId !== sessionId) return;
       const before = get().season;
-      transition((state) => settleMinorityControlCampaign(state,settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]),get().runtimeSnapshots[matchId]));
+      transition((state) => refundBackgroundWin(state,settleMinorityControlCampaign(state,settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]),get().runtimeSnapshots[matchId]),matchId,result.winnerIds,'MAIN_MATCH'));
       if (before !== get().season && get().season.settledMainMatchIds.includes(matchId) && result.profileDelta) {
         useMetaStore.getState().recordProfile(result.profileDelta, `${sessionId}-${matchId}-profile`);
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });
@@ -328,13 +339,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         const runtime=get().runtimeSnapshots[`${sessionId}-duel-${duelId}`];
         if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
       }
-      try { commit(state, burnSeasonPiece(state, playerId, reason)); return true; }
+      try { commit(state, recordBackgroundBurn(burnSeasonPiece(state, playerId, reason),`${sessionId}-duel-${duelId}`,playerId)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法烧毁匹斯。' }); return false; }
     },
     complete: (result, sessionId, duelId) => {
       if (get().season.sessionId !== sessionId) return;
       const before = get().season;
-      transition((state) => completeSeasonDuel(state, result, duelId));
+      transition((state) => refundBackgroundWin(state,completeSeasonDuel(state,result,duelId),`${sessionId}-duel-${duelId}`,result.winnerIds,'DEATH_MATCH'));
       if (before !== get().season && get().season.settledDuelIds.includes(duelId) && result.profileDelta) {
         useMetaStore.getState().recordProfile(result.profileDelta, `${sessionId}-duel-${duelId}-profile`);
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });

@@ -10,6 +10,7 @@ import type { RandomSource } from '../utils/rng';
 import {validM3Players} from './validation';
 import {modifierRoundLimit} from '../m6/modifiers';
 import {mentalPolicy,mentalPersonality,mentalMemory,forcedHeavy} from '../v3/psychology/decision';
+import {publicLeaderThreat} from '../v2/difficulty';
 
 export type NewMainId = 'commonsPlunder' | 'goldenMean';
 export type CommonsChoice = 'FARM' | 'BUILD' | 'RAID';
@@ -37,7 +38,8 @@ function livePacts(s:NewMainState,id:string) {return s.contracts.filter(c=>!c.is
 /** Decision input contains no current sealed choice belonging to any other actor. */
 export function buildNewMainObservation(s:NewMainState,actorId:string) {
   const actor=s.players.find(p=>p.id===actorId); if(!actor) throw new Error('决策者无效。');
-  return {gameId:s.gameId,...(s.matchId?{matchId:s.matchId}:{}),round:s.round,actor:clone(actor),players:s.players.map(p=>({id:p.id,codename:p.codename,pieces:p.pieces.length})),
+  const threat=publicLeaderThreat(s.players,actorId,s.modifier?.hideMidStats?{}:s.scores);
+  return {gameId:s.gameId,...(threat?{leaderThreat:threat}:{}),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,actor:clone(actor),players:s.players.map(p=>({id:p.id,codename:p.codename,pieces:p.pieces.length})),
     scores:s.modifier?.hideMidStats?{}:{...s.scores},history:clone(s.history).map(h=>s.modifier?.hideMidStats?{...h,gains:{},summary:'迷雾遮蔽本轮得分，公开选项仍可推理。'}:h),contracts:clone(livePacts(s,actorId)).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),
     difficulty:s.difficulty,profile:clone(s.profileSnapshot),signals:clone(s.socialSignals.filter(signal=>signal.observerId===actorId))};
 }
@@ -74,6 +76,11 @@ export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
     const others=o.players.length-1;
     const alone=Math.pow(1-raidPrediction,others);
     const utilities={FARM:2.4+(1-p.risk),BUILD:5*(1-raidPrediction*.8)+p.loyalty,RAID:alone*others*3+p.risk*2};
+    if(o.leaderThreat){
+      const recent=o.history.at(-1)?.choices[o.leaderThreat.targetId];
+      if(recent==='RAID')utilities.FARM+=o.leaderThreat.weight*4;
+      else utilities.RAID+=o.leaderThreat.weight*5;
+    }
     if(policy){
       const memory=mentalMemory(o.actor);
       utilities.RAID+=memory.voteAgainstPlayer*6+(policy.revengeTargetId&&o.history.at(-1)?.choices[policy.revengeTargetId]==='BUILD'?8:0);
@@ -90,8 +97,9 @@ export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
   }
   const previous=o.history.at(-1);
   const base=previous?Object.values(previous.choices).reduce<number>((a,b)=>a+Number(b),0)/o.players.length:50;
-  const depth=policy&&policy.signatureIds.includes('gu-level')?policy.reasoningLevel:o.difficulty==='rookie'?1:o.difficulty==='god'?3:2;
-  const jitter=o.difficulty==='rookie'?22:o.difficulty==='god'?5:10;
+  const baseDepth=policy&&policy.signatureIds.includes('gu-level')?policy.reasoningLevel:o.difficulty==='rookie'?1:o.difficulty==='god'?3:2;
+  const depth=o.leaderThreat?Math.min(3,baseDepth+1):baseDepth;
+  const jitter=(o.difficulty==='rookie'?22:o.difficulty==='god'?5:10)*(o.leaderThreat?.5:1);
   let number=Math.round(base*Math.pow(.8,depth)+(rng()-.5)*jitter);
   if(policy?.collapse==='FOLLOW'&&previous){const values=Object.values(previous.choices).map(Number);number=values.sort((a,b)=>values.filter(n=>n===b).length-values.filter(n=>n===a).length)[0]??number;}
   if(policy?.collapse==='ALL_IN')number=100;

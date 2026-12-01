@@ -3,9 +3,11 @@ import type {MatchModifier} from '../../v2/types';
 import {playSfx} from '../../utils/sfx';
 import {getLoopholeDefinition,getRulebookDefinition} from './rulebookData';
 import {isLoopholeKnown,markRuleClause,readBookState,type BookState} from './rulebook';
+import {isAuditNeighbour} from './rulebook';
+import type {BackgroundId} from '../../v32/backgrounds';
 
-interface Props {gameId:string;modifier?:MatchModifier;state?:BookState;onChange?:(state:BookState)=>void;onClue?:(gameId:string)=>void}
-export default function Rulebook({gameId,modifier,state,onChange,onClue}:Props){
+interface Props {backgroundId?:BackgroundId;gameId:string;modifier?:MatchModifier;state?:BookState;onChange?:(state:BookState)=>void;onClue?:(gameId:string)=>void}
+export default function Rulebook({backgroundId,gameId,modifier,state,onChange,onClue}:Props){
   const definition=getRulebookDefinition(gameId),[open,setOpen]=useState(false),[local,setLocal]=useState(()=>readBookState(state));
   const [message,setMessage]=useState('逐条查阅，点击标记你认为值得质询的条款。'),[pulse,setPulse]=useState<string|null>(null);
   const id=useId(),trigger=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLElement>(null);
@@ -29,7 +31,9 @@ export default function Rulebook({gameId,modifier,state,onChange,onClue}:Props){
   if(!definition)return null;
   const mark=(clauseId:string)=>{
     const result=markRuleClause(book,gameId,clauseId);setLocal(result.state);onChange?.(result.state);setMessage(result.message);
-    playSfx('slap');setPulse(result.hit?clauseId:null);if(result.hit)onClue?.(gameId);
+    const nearby=backgroundId==='forensic_auditor'&&isAuditNeighbour(gameId,clauseId);
+    if(nearby&&!result.hit)setMessage('核验记录：相邻条款的权利边界值得交叉检查。');
+    playSfx('slap');setPulse(result.hit||nearby?clauseId:null);if(result.hit)onClue?.(gameId);
   };
   return <div className="intrigue-book-entry"><button ref={trigger} className="text-button intrigue-book-button" onClick={()=>{playSfx('card');setOpen(true);}} aria-haspopup="dialog" aria-expanded={open}>▤ 本局规则书</button>
     {open&&<div className="intrigue-modal-backdrop" onClick={event=>{if(event.target===event.currentTarget)close();}}>

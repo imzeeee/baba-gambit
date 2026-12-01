@@ -1,7 +1,9 @@
+import {backgroundId} from '../../v32/backgrounds';
+import {evolveBackgroundPsyche} from '../../v32/psychePerks';
 import type {Player} from '../../types/game';
 import type {RelationshipMatrix} from '../../types/social';
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
-import {readPsyche,evolvePsyche,getBehaviorPolicy,recordTellObservation,psycheRelationship,GAME_NAMES} from './engine';
+import {readPsyche,getBehaviorPolicy,recordTellObservation,psycheRelationship,GAME_NAMES} from './engine';
 import {readTableLog,selectTableDialogue,type TableEvent} from './tableDialogue';
 import type {NpcPsyche,PsycheEvent} from './types';
 import type {MindActor} from './mindReading';
@@ -69,7 +71,7 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
   const log=previous?visibleLog(previous):visibleLog(raw),events:TableEvent[]=[],facts=publicPsychFacts(raw,players),gameName=GAME_NAMES[context.gameId]??context.gameId;
   const emit=(id:string,event:PsycheEvent)=>{
     players=players.map(p=>{if(p.id!==id||p.isHuman)return p;const before=p.psyche!;if(before.eventIds.includes(event.id))return p;
-      let psyche=evolvePsyche(before,p,event);
+      let psyche=evolveBackgroundPsyche(before,p,event,context.players);
       if(before.panic<=80&&psyche.panic>80)events.push({id:`${event.id}:collapse`,actorId:id,round:event.round??round,kind:'COLLAPSE',priority:100});
       if(event.kind==='WIN'&&psyche.winStreak===2)events.push({id:`${event.id}:rising`,actorId:id,round:event.round??round,kind:'RISING',priority:50});
       return {...p,psyche};});
@@ -106,6 +108,9 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
     const control=object(s.control),past=rows(object(object(previous?.state).control).events);
     for(const e of rows(control.events)){
       if(past.some(old=>old.id===e.id)||typeof e.id!=='string')continue;
+      if(e.declinedByPlayer===true&&typeof e.targetId==='string'&&backgroundId(context.players)==='insolvency_risk'){
+        const receipt=`${e.id}:declined`;players=players.map(p=>p.id===e.targetId&&!p.psyche!.eventIds.includes(receipt)?{...p,psyche:{...p.psyche!,grudge:Math.min(100,p.psyche!.grudge+10),eventIds:[...p.psyche!.eventIds,receipt]}}:p);
+      }
       if(typeof e.targetId==='string'&&e.kind==='BROKEN'&&e.betrayerId===human)emit(e.targetId,{id:`${e.id}:player-betrayal`,kind:'BETRAYED',targetId:human,day:context.day,round:num(e.round,round),gameId:context.gameId,gameName,severity:65});
       if(typeof e.targetId==='string'&&e.kind==='KEPT')emit(e.targetId,{id:`${e.id}:kept`,kind:'SAVED',targetId:human,day:context.day,round:num(e.round,round),gameId:context.gameId,gameName,severity:20});
       const actorId=e.kind==='BLUFF'?players.find(p=>!p.isHuman&&object(control.indications)[p.id]==='SWAYING')?.id:typeof e.targetId==='string'?e.targetId:undefined;

@@ -1,3 +1,4 @@
+import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import type {Player} from '../../types/game';
@@ -9,6 +10,7 @@ import type {PlayerProfile} from '../../types/meta';
 import type {RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
 import {modifierInitialResource} from '../../m6/modifiers';
+import {publicLeaderThreat} from '../../v2/difficulty';
 
 export const HORSE_TRACKS=['赭红轨','青铜轨','灰蓝轨','苍白轨'] as const;
 export const HORSE_PAYOUTS=[14,9,5,2] as const;
@@ -39,7 +41,7 @@ export function createDarkHorse(ctx:MainMatchInitContext,rng:RandomSource):DarkH
   for(const signal of ctx.socialSignals){const source=intel[signal.subjectId]?.[0];if(source&&intel[signal.observerId])intel[signal.observerId]!.push({...source,sourceId:signal.subjectId,...(!signal.truthful?{delta:source.delta===4?-2:source.delta+1}:{})});}
   return {gameId:'darkHorseRace',matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',players,contracts:copy(ctx.contracts),relationships:copy(ctx.relationships),events,intel,claims:[],exchanged:false,
     shareModes:Object.fromEntries(players.map(p=>[p.id,ctx.contracts.some(c=>c.members.includes(p.id)&&c.tactical?.type==='horse_intel'&&c.plannedBetrayerIds.includes(p.id))?'LIE':'TRUTH'])),
-    prices:[5,5,5,5],positions:[0,0,0,0],cash:Object.fromEntries(players.map(p=>[p.id,initial])),shares:Object.fromEntries(players.map(p=>[p.id,[0,0,0,0]])),scores:Object.fromEntries(players.map(p=>[p.id,initial])),orders:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:copy(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false};
+    prices:[5,5,5,5],positions:[0,0,0,0],cash:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,initial,ctx.day)])),shares:Object.fromEntries(players.map(p=>[p.id,[0,0,0,0]])),scores:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,initial,ctx.day)])),orders:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:copy(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false};
 }
 export function setHorseShareMode(s:DarkHorseState,id:string,mode:'TRUTH'|'LIE'):DarkHorseState {
   if(s.round!==1||s.status!=='DECLARE'||s.exchanged||!s.players.some(p=>p.id===id)||!['TRUTH','LIE'].includes(mode))throw new Error('只能在首轮情报交换前修改共享口径。');
@@ -60,7 +62,8 @@ function exchangeHorseIntel(s:DarkHorseState):DarkHorseState {
 /** This is the only decision boundary: no unrevealed event table or other actor's private information. */
 export function buildHorseObservation(s:DarkHorseState,actorId:string) {
   const actor=s.players.find(p=>p.id===actorId);if(!actor)throw new Error('观察者无效。');
-  return {actor:copy(actor),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,prices:[...s.prices],positions:[...s.positions],cash:s.cash[actorId]!,shares:[...s.shares[actorId]!],
+  const publicWorth=Object.fromEntries(s.players.map(p=>[p.id,s.cash[p.id]!+s.shares[p.id]!.reduce((sum,q,t)=>sum+q*s.prices[t]!,0)])),threat=publicLeaderThreat(s.players,actorId,publicWorth);
+  return {actor:copy(actor),...(threat?{leaderThreat:threat}:{}),...(s.matchId?{matchId:s.matchId}:{}),round:s.round,prices:[...s.prices],positions:[...s.positions],cash:s.cash[actorId]!,shares:[...s.shares[actorId]!],
     participants:s.players.map(p=>({id:p.id,codename:p.codename,cash:s.cash[p.id]!,shares:[...s.shares[p.id]!]})),history:copy(s.history),intel:copy(s.intel[actorId]??[]),
     announcements:(s.loopholes?.uses??[]).filter(u=>u.gameId==='darkHorseRace'&&u.round<=s.round&&!u.exposed).map(u=>({sourceId:u.humanId,claimedDelta:u.claimedDelta!,eventId:u.eventId!,trackIndex:u.trackIndex!,eventRound:u.eventRound!,round:u.round})),
     relationships:copy(s.relationships[actorId]??{}),contracts:copy(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:copy(s.profileSnapshot)};
@@ -84,9 +87,14 @@ export function chooseHorseOrder(o:HorseObservation,rng:RandomSource):HorseOrder
   const pact=o.contracts.find(c=>c.tactical?.type==='horse_pool'&&o.round<=4),pactTrack=pact?.tactical?.trackIndex??0;
   const signal=pact?.tactical?.signal,plansBetray=policy?.noFirstBetrayal?false:policy?.abandonLosingGroup?true:Boolean(pact?.plannedBetrayerIds.includes(o.actor.id))&&!(signal==='warn'&&rng()<.3);
   const risk=forcedHeavy(policy)?1:mentalPersonality(o.actor,{gameId:'darkHorseRace',round:o.round}).risk,noise=o.difficulty==='rookie'?4:o.difficulty==='god'?.5:1.5;
-  const preferred=[0,1,2,3].sort((a,b)=>(expected[b]!-o.prices[b]!)-(expected[a]!-o.prices[a]!)||a-b)[0]!;
+  const rival=o.leaderThreat?o.participants.find(p=>p.id===o.leaderThreat!.targetId):undefined;
+  const edge=(t:number)=>expected[t]!-o.prices[t]!-(rival?Math.max(0,rival.shares[t]!-o.shares[t]!)*o.leaderThreat!.weight*2:0);
+  const preferred=[0,1,2,3].sort((a,b)=>edge(b)-edge(a)||a-b)[0]!;
   const chosen=pact&&!plansBetray?pactTrack:rng()<noise*.1?Math.floor(rng()*4):preferred;
-  const push=Math.min(o.cash,Math.max(0,Math.floor((pact&&!plansBetray?2:risk*3)+(signal==='switch'?1:0))));
+  const basePush=Math.max(0,Math.floor((pact&&!plansBetray?2:risk*3)+(signal==='switch'?1:0)));
+  // Add pressure within legal headroom; collapse plus a switch signal must also respect the three-chip cap.
+  const extraPush=o.leaderThreat?Math.max(0,Math.min(3-basePush,Math.ceil(o.leaderThreat.weight*2))):0;
+  const push=Math.min(3,o.cash,basePush+extraPush);
   const sellTrack=[0,1,2,3].filter(t=>o.shares[t]!>0).sort((a,b)=>(o.prices[b]!-expected[b]!)-(o.prices[a]!-expected[a]!))[0];
   const dumping=plansBetray&&o.shares[pactTrack]!>0;
   if(dumping||sellTrack!==undefined&&o.prices[sellTrack]!>expected[sellTrack]!+1){const t=dumping?pactTrack:sellTrack!;

@@ -10,7 +10,7 @@ import type { RandomSource } from '../../utils/rng';
 import { chooseMinorityDeclaration, chooseMinorityVote } from './ai';
 import type { DifficultyLevel } from '../../v2/types';
 import type { PlayerProfile } from '../../types/meta';
-import { difficultyPersonality, leaderPressure } from '../../v2/difficulty';
+import { difficultyPersonality, leaderPressure,backgroundLeaderPressure,publicLeaderThreat,type PublicLeaderThreat } from '../../v2/difficulty';
 import { debtPersonality } from '../../m2/debtPolicy';
 import { activeTactic } from '../../m2/matchTactics';
 import type { TacticalTerms } from '../../m2/types';
@@ -61,6 +61,7 @@ export interface MinorityState extends MinorityInput, WithLoopholes {
 }
 
 export interface MinorityObservation {
+  leaderThreat?:PublicLeaderThreat;
   control?:ReturnType<typeof ownMinorityControl>;
   matchId?: string;
   m2Enabled?: boolean;
@@ -117,6 +118,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
   const actor = participant(state, playerId);
   const ownContracts = state.contracts.filter((c) => !c.isBroken && c.dayCreated === state.day && c.members.includes(playerId) && activeTactic(c, state.round, state.m2Enabled));
   const adjusted = {...structuredClone(actor), personality: difficultyPersonality(actor.personality, state.difficulty, state.profileSnapshot)};
+  const alive=state.players.filter(p=>state.activeIds.includes(p.id)),publicScores=state.modifier?.hideMidStats?{}:state.scores,threat=publicLeaderThreat(alive,playerId,publicScores);
   if (state.m2Enabled) adjusted.personality = debtPersonality(adjusted, {game: 'minority', round: state.round,
     participantCount: state.activeIds.length, allyCount: ownContracts.length,
     maxGrudge: Math.max(0, ...Object.values(state.relationships[playerId] ?? {}).map((edge) => edge.grudge)),
@@ -125,6 +127,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
     scoreGap: state.scores[playerId] - Math.max(...Object.values(state.scores)),
   });
   return {
+    ...(threat?{leaderThreat:threat}:{}),
     actor: adjusted, control:ownMinorityControl(state,playerId), matchId:state.matchId, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     participants: state.players.filter((player) => state.activeIds.includes(player.id)).map((player) => ({
@@ -133,7 +136,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
     declarations: { ...state.declarations },
     relations: Object.fromEntries(state.activeIds.filter((id) => id !== playerId).map((id) => [id, {
       trust: state.relationships[playerId]?.[id]?.trust ?? 0,
-      grudge: (state.relationships[playerId]?.[id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, id, state.difficulty) * 20 : 0),
+      grudge: (state.relationships[playerId]?.[id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, id, state.difficulty,publicScores) : backgroundLeaderPressure(alive,id,publicScores))*20,
     }])),
     contracts: state.contracts.filter((contract) => !contract.isBroken && contract.dayCreated === state.day
       && contract.members.includes(playerId) && contract.members.every((id) => state.activeIds.includes(id)) && activeTactic(contract, state.round, state.m2Enabled))

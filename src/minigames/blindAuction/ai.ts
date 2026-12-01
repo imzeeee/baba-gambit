@@ -3,7 +3,7 @@ import type { Player } from '../../types/game';
 import type { WeightedCandidate } from '../../types/ai';
 import type { RandomSource } from '../../utils/rng';
 import type { AuctionState } from './engine';
-import { difficultyPersonality, leaderPressure } from '../../v2/difficulty';
+import { difficultyPersonality, leaderPressure,backgroundLeaderPressure,publicLeaderThreat,type PublicLeaderThreat } from '../../v2/difficulty';
 import type { TacticalTerms } from '../../m2/types';
 import { activeTactic } from '../../m2/matchTactics';
 import { debtPersonality } from '../../m2/debtPolicy';
@@ -26,6 +26,7 @@ export interface AuctionObservation {
   difficulty?: AuctionState['difficulty'];
   profileSnapshot?: AuctionState['profileSnapshot'];
   m2Enabled?: boolean;
+  leaderThreat?:PublicLeaderThreat;
 }
 
 /** Only public bids from completed rounds are projected; truth labels and other actors' plans stay hidden. */
@@ -33,7 +34,9 @@ export function buildAuctionObservation(state: AuctionState, playerId: string): 
   const actor = state.players.find((player) => player.id === playerId);
   if (!actor) throw new Error('竞拍观察者不在存活名单中。');
   const schedule = [2, 3, 4, 5, 6];
+  const publicScores=state.modifier?.hideMidStats?{}:state.scores,threat=publicLeaderThreat(state.players,playerId,publicScores);
   return {
+    ...(threat?{leaderThreat:threat}:{}),
     playerId, matchId:state.matchId, day: state.day, round: state.round, gem: schedule[state.round - 1]!, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
     remainingGemValue: schedule.slice(state.round - 1).reduce((sum, value) => sum + value, 0),
@@ -42,7 +45,7 @@ export function buildAuctionObservation(state: AuctionState, playerId: string): 
       id: player.id, chips: player.tempChips,
       meanBid: state.difficulty === 'rookie' ? 0 : state.history.length ? state.history.reduce((sum, record) => sum + record.bids[player.id], 0) / state.history.length : 0,
       trust: state.relationships[playerId]?.[player.id]?.trust ?? 0,
-      grudge: (state.relationships[playerId]?.[player.id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, player.id, state.difficulty) * 20 : 0),
+      grudge: (state.relationships[playerId]?.[player.id]?.grudge ?? 0) + (state.difficulty && state.difficulty !== 'rookie' ? leaderPressure(state.players, player.id, state.difficulty,publicScores) : backgroundLeaderPressure(state.players,player.id,publicScores))*20,
     })),
     promises: state.contracts.filter((contract) => contract.dayCreated === state.day && !contract.isBroken && contract.scope === 'NO_ATTACK' && contract.members.includes(playerId)
       && activeTactic(contract, state.round, state.m2Enabled))
@@ -110,6 +113,13 @@ export function chooseAuctionBid(observation: AuctionObservation, actor: Player,
     { action: { bid: bid(base * 1.4 + aggressiveBelief), strategy: 'PRESSURE' }, utility: 32 + risk * 35 + observation.gem * 3 + (hasPlannedBetrayal ? 40 : 0) + distrust * vengeance * 0.3 - (claimedAllies.length ? loyalty * 35 : 0) },
     { action: { bid: bid(base * 0.6), strategy: 'SALVAGE' }, utility: 39 + logic * 8 + (1 - risk) * 18 + (historyPressure > base ? 15 : 0) - (claimedAllies.length ? loyalty * 20 : 0) },
   ];
+  if(observation.leaderThreat&&observation.declarations[observation.leaderThreat.targetId]){
+    // Contest the public leader's declared claim, never their sealed bid.
+    const pressure=observation.leaderThreat.weight;
+    for(const candidate of candidates){if(candidate.action.strategy==='SNIPE'||candidate.action.strategy==='PRESSURE'){
+      candidate.utility+=pressure*32;candidate.action.bid=bid(candidate.action.bid+Math.ceil(pressure*2));
+    }else if(candidate.action.bid===0)candidate.utility-=pressure*12;}
+  }
   if(policy){
     const memory=mentalMemory(actor);
     for(const c of candidates){if(c.action.bid===0)c.utility+=memory.alliance*25;else c.utility+=memory.betrayal*25+(policy.revengeTargetId&&observation.declarations[policy.revengeTargetId]?70:0);}

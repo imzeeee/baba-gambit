@@ -23,6 +23,12 @@ export function isLoopholeKnown(value:unknown,gameId:string):boolean {
   return !!loophole&&(state.clues.includes(gameId)||state.marks.includes(loophole.clauseId));
 }
 export interface MarkResult {state:BookState;hit:boolean;changed:boolean;message:string}
+/** The audit skill points to adjacent printed wording, never to a hidden game value. */
+export function isAuditNeighbour(gameId:string,clauseId:string):boolean {
+  const book=getRulebookDefinition(gameId),blind=getLoopholeDefinition(gameId);if(!book||!blind)return false;
+  const index=book.clauses.findIndex(c=>c.id===clauseId),loophole=book.clauses.findIndex(c=>c.id===blind.clauseId);
+  return index>=0&&loophole>=0&&Math.abs(index-loophole)===1;
+}
 /** Marking a blind clause gives a lead, never a paid privilege or an outcome guarantee. */
 export function markRuleClause(value:unknown,gameId:string,clauseId:string):MarkResult {
   const state=readBookState(value),clause=getRulebookDefinition(gameId)?.clauses.find(line=>line.id===clauseId);

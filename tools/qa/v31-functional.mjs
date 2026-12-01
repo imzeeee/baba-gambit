@@ -1,7 +1,7 @@
 import {spawn} from 'node:child_process';
 import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const baseUrl=process.env.QA_BASE_URL??'http://127.0.0.1:4175/';
-const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.1-a-qa'}/`,import.meta.url),fixtures=JSON.parse(readFileSync(new URL('fixtures.json',root),'utf8')),report={version:process.env.QA_SUITE==='v3.1-b-qa'?'v3.1-B':'v3.1-A',headless:true,isolatedStorage:true,checks:[],consoleErrors:[]};
+const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.1-a-qa'}/`,import.meta.url),fixtures=JSON.parse(readFileSync(new URL('fixtures.json',root),'utf8')),report={version:process.env.QA_SUITE==='v3.2-qa'?'v3.2.0':process.env.QA_SUITE==='v3.1-b-qa'?'v3.1-B':'v3.1-A',headless:true,isolatedStorage:true,checks:[],consoleErrors:[]};
 const pause=ms=>new Promise(r=>setTimeout(r,ms));mkdirSync(new URL('screenshots',root),{recursive:true});
 const chrome=spawn(process.env.BROWSER_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check','--remote-debugging-port=9226',`--user-data-dir=${decodeURIComponent(new URL('functional-profile',root).pathname).replace(/^\//,'').replaceAll('/','\\')}`,'about:blank'],{windowsHide:true,stdio:'ignore'});
 let ws,send,ev;

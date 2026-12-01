@@ -1,8 +1,9 @@
+import {evolveBackgroundPsyche} from '../../v32/psychePerks';
 import type {Player} from '../../types/game';
 import type {SeasonState} from '../../types/season';
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {NpcPsyche,PsycheEvent} from './types';
-import {readPsyche,evolvePsyche,psycheRelationship,GAME_NAMES,recordTellObservation} from './engine';
+import {readPsyche,psycheRelationship,GAME_NAMES,recordTellObservation} from './engine';
 import {runtimePsychPlayers} from './runtime';
 import {seasonSpoken,stampSpoken} from './tableDialogue';
 
@@ -33,7 +34,7 @@ export function syncCampaignPsychology(previous:SeasonState,raw:SeasonState,acti
   const human=next.players.find(p=>p.isHuman)!,oldHuman=previous.players.find(p=>p.isHuman)!,gameId=currentGame(next),gameName=GAME_NAMES[gameId]??gameId;
   next={...next,players:next.players.map(p=>{const edge=next.relationships[p.id]?.[human.id],old=previous.relationships[p.id]?.[human.id],input=raw.players.find(a=>a.id===p.id)?.psyche;return {...p,psyche:readPsyche(input??p.psyche,p,!p.isHuman&&edge&&(edge.trust!==old?.trust||edge.grudge!==old?.grudge)?edge:undefined)};})};
   const base={day:next.day,round:0,gameId,gameName};
-  const emit=(id:string,event:PsycheEvent)=>{next={...next,players:next.players.map(p=>p.id===id&&!p.isHuman?{...p,psyche:evolvePsyche(p.psyche??readPsyche(undefined,p),p,event)}:p)};};
+  const emit=(id:string,event:PsycheEvent)=>{next={...next,players:next.players.map(p=>p.id===id&&!p.isHuman?{...p,psyche:evolveBackgroundPsyche(p.psyche??readPsyche(undefined,p),p,event,next.players)}:p)};};
   if(action?.kind==='PROBE'&&action.targetId&&raw!==previous)emit(action.targetId,{...base,id:`${next.sessionId}:${next.day}:social-probe:${previous.rngStep??0}:${previous.actionPoints}:${action.targetId}`,kind:'PROBE',targetId:human.id,severity:25});
   for(const p of next.players.filter(p=>!p.isHuman)){
     const old=previous.players.find(a=>a.id===p.id);if(!old)continue;

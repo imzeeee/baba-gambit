@@ -1,3 +1,4 @@
+import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import { adjustRelationship, breakContract } from '../../ai/relationships';
@@ -64,7 +65,7 @@ export function createAuction(input: AuctionInput): AuctionState {
   return {
     ...input,
     ...(input.modifier?.resourceMultiplier?{initialChips:modifierInitialResource(input.initialChips??30,input.modifier)}:{}),
-    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: modifierInitialResource(input.initialChips??30,input.modifier) })),
+    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: backgroundInitialResource(player,modifierInitialResource(input.initialChips??30,input.modifier),input.day) })),
     contracts: input.contracts.map((contract) => ({ ...contract, members: [...contract.members], plannedBetrayerIds: [...contract.plannedBetrayerIds], ...(contract.tactical ? {tactical: {...contract.tactical}} : {}) })),
     round: 1, status: 'DECLARE', actionPoints: 0, declarations: {}, bids: {},
     scores: Object.fromEntries(survivors.map((player) => [player.id, 0])),

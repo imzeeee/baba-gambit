@@ -50,18 +50,18 @@ export default function SeasonEnding() {
     <span className="section-label">{isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
     {isTrue && <div className="true-ending-seal" aria-label="永久徽章：打破黑箱">◇<span>FREE VARIABLE</span></div>}
     <h1>{isTrue ? '打破黑箱' : mirrorDefeat ? '覆写未遂' : victory ? '完美受试者' : '本轮观测结束'}</h1>
-    <p className="ending-intro">{isTrue ? '镜像已断线。主持协议第一次无法为你的选择命名。你不再是它的下一份样本。'
-      : mirrorDefeat ? '镜像回收了覆写权限。常规赛冠军记录仍属于你，未完成的出口留给下一次循环。'
-      : victory ? '你赢得了所有规则允许的胜利。终端却没有给出离场指令。金属匹斯的背面，似乎还藏着另一套规则。'
-      : `你在第 ${season.day} 天离场。已经找到的暗纹与档案，会替下一次的你保留线索。`}</p>
+    <p className="ending-intro">{isTrue ? '镜像观测单元已停机。黑箱底账导出完成，前07号老周的失踪记录已恢复。'
+      : mirrorDefeat ? '覆写未完成。常规赛冠军与清算回执有效，黑箱底账仍处于封存状态。'
+      : victory ? '标的¥2,400,000连带担保已核销。离场回执已签发，带缺口的金属币仍在陈砚口袋里。'
+      : `第 ${season.day} 天参赛终止。已取得的账页、暗纹与档案继续归档。`}</p>
     <div className="ending-summary"><span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span><span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
       {season.mirrorScores && <span>覆写战比分 <b>{season.mirrorScores.human} : {season.mirrorScores.ai}</b></span>}</div>
     <div className="ending-progress"><span>黑箱档案 <b>{meta.unlockedArchives.length} / 4</b></span><span>暗纹拓印 <b>{meta.imprints.length} / 4</b></span><span>覆写密钥 <b>{isCircuitClosed(meta.puzzleSlots) ? '电路闭合' : '等待拼合'}</b></span><span>永久徽章 <b>{meta.trueEndingUnlocked ? '打破黑箱 · 已获得' : '尚未获得'}</b></span></div>
-    {!isTrue && <p className="ending-hint">晋级第 {season.config?.days ?? 3} 天决赛前，恢复四份黑箱档案并闭合四残片电路；带着密钥赢得冠军，才能让系统暴露下一层。</p>}
+    {!isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}
     <div className="ending-stats-grid"><StatsCard title="本局战报" profile={season.runProfile ?? {}} /><StatsCard title="跨周目生涯" profile={meta.playerProfile} /></div>
     <details className="ending-event-log"><summary>查看完整本局记录（{season.log.length} 条）</summary><ol>{season.log.map((line, index) => <li key={index}>{line}</li>)}</ol></details>
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}
     <button className="button primary new-cycle-button" onClick={() => { restart(); playSfx('click'); }}>开启新周目 · 保留档案与徽章</button>
   </section>;
-  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion} story={season.presentation?.comic} facts={{pieces:human.pieces.length,survivors:season.players.filter(p=>p.isAlive).length,alive:human.isAlive}} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,useSeasonStore.getState().loadEpoch)}>{content}</EndingCG>:content;
+  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG modern={true} kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion} story={season.presentation?.comic} facts={{pieces:human.pieces.length,survivors:season.players.filter(p=>p.isAlive).length,alive:human.isAlive}} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,useSeasonStore.getState().loadEpoch)}>{content}</EndingCG>:content;
 }

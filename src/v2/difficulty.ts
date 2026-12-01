@@ -1,6 +1,7 @@
 import type { PersonalityVector, Player } from '../types/game';
 import type { PlayerProfile } from '../types/meta';
 import type { DifficultyLevel } from './types';
+import {backgroundId} from '../v32/backgrounds';
 
 export interface DifficultyConfig {
   level: DifficultyLevel;
@@ -46,13 +47,33 @@ export function difficultyPersonality(
 }
 
 /** A public leader can attract attention; this does not disclose intentions, ballots or cards. */
-export function leaderPressure(players: readonly Player[], targetId: string, level: DifficultyLevel = 'pro'): number {
+export function backgroundLeaderPressure(players:readonly Player[],targetId:string,publicScores:Readonly<Record<string,number>>={}):number {
+  const target=players.find(p=>p.id===targetId&&p.isHuman&&p.isAlive);
+  if(!target||backgroundId(target)!=='insolvency_risk')return 0;
+  const others=players.filter(p=>p.isAlive&&p.id!==targetId);if(!others.length)return 0;
+  const wealthMargin=target.pieces.length-Math.max(...others.map(p=>p.pieces.length));
+  // An empty/partial scoreboard (including the fog modifier) grants no score-based knowledge.
+  const complete=[target,...others].every(p=>Number.isFinite(publicScores[p.id]));
+  const scoreMargin=complete?publicScores[targetId]!-Math.max(...others.map(p=>publicScores[p.id]!)):0;
+  const margin=Math.max(wealthMargin,scoreMargin);
+  return margin>0?.18*(1+Math.min(4,margin)):0;
+}
+export interface PublicLeaderThreat {targetId:string;weight:number}
+/** Only the explicitly active build, public pieces and the supplied public scoreboard are inspected. */
+export function publicLeaderThreat(players:readonly Player[],actorId:string,publicScores:Readonly<Record<string,number>>={}):PublicLeaderThreat|undefined {
+  const target=players.find(p=>p.isHuman&&p.isAlive);
+  if(!target||target.id===actorId)return undefined;
+  const weight=backgroundLeaderPressure(players,target.id,publicScores);
+  return weight?{targetId:target.id,weight}:undefined;
+}
+export function leaderPressure(players: readonly Player[], targetId: string, level: DifficultyLevel = 'pro',publicScores:Readonly<Record<string,number>>={}): number {
   const target = players.find((player) => player.id === targetId && player.isAlive);
   if (!target) return 0;
   const others = players.filter((player) => player.isAlive && player.id !== targetId);
   if (!others.length) return 0;
   const nextWealth = Math.max(...others.map((player) => player.pieces.length));
   const margin = target.pieces.length - nextWealth;
-  if (level === 'rookie' || margin < (level === 'god' ? 0 : 3)) return 0;
-  return getDifficultyConfig(level).leaderPressure * (1 + Math.max(0, margin));
+  const experiencePressure=backgroundLeaderPressure(players,targetId,publicScores);
+  if (level === 'rookie' || margin < (level === 'god' ? 0 : 3)) return experiencePressure;
+  return getDifficultyConfig(level).leaderPressure * (1 + Math.max(0, margin))+experiencePressure;
 }

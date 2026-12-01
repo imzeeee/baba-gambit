@@ -7,7 +7,7 @@ import {createMinorityGame,declareMinorityRound} from '../../src/minigames/minor
 import {createPsyche} from '../../src/v3/psychology/engine';
 import {createSeededRng} from '../../src/utils/rng';
 enableM5Plugins();
-const root=new URL('../../artifacts/v3.1-b-qa/',import.meta.url);mkdirSync(root,{recursive:true});
+const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.1-b-qa'}/`,import.meta.url);mkdirSync(root,{recursive:true});
 function fixture(kind:'buy'|'refuse'|'hedge'){
   const seed=313181,season=createConfiguredSeason(`qa-b-${kind}`,createSeasonConfig({mode:'grand_5d',difficulty:'pro',rngSeed:seed,modifierMode:'off',skipStory:true}));
   season.phase='MAIN_MATCH';season.mainSchedule=['minorityGame',...season.mainSchedule!.filter(g=>g!=='minorityGame')].slice(0,5);season.mainMatchId=`${season.sessionId}-main-1`;

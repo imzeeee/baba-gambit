@@ -38,6 +38,7 @@ export interface PlayerMemory {
 }
 
 export interface Player {
+  background?: import('../v32/backgrounds').BackgroundState;
   id: string;
   name: string;
   codename: string;

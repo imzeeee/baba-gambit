@@ -1,3 +1,4 @@
+import {activeBackground,backgroundId} from '../v32/backgrounds';
 import { adjustRelationship, attachContract, syncPlayerMemories } from '../ai/relationships';
 import { getMainMetadata } from '../minigames/catalog';
 import type { Player } from '../types/game';
@@ -8,7 +9,7 @@ import { shuffle, type RandomSource } from '../utils/rng';
 import { evaluateNegotiation } from './negotiation';
 import { buildRoomLayout, getRoomName, getRoomOccupants, isRoomId, secludedRoom } from './rooms';
 import {mentalPolicy} from '../v3/psychology/decision';
-import {emotionBand,evolvePsyche} from '../v3/psychology/engine';
+import {emotionBand,evolvePsyche,readPsyche} from '../v3/psychology/engine';
 import {generateModularDialogue} from '../v3/psychology/dialogue';
 import type { M2State, NegotiationRecord, NegotiationResponse, PoachInput, ProposalOption, ProposeTacticInput, RoomId,
   TacticalProposal, TacticalProposalType, TemporarySquad } from './types';
@@ -290,6 +291,17 @@ export function proposeTactic(input: SeasonState, offer: ProposeTacticInput): Se
   return outcome.status === 'accepted' ? signAgreement(state, record) : recordNegotiationSpeech(state,record);
 }
 
+function markBrokerWaiver(state:SeasonState):SeasonState {
+  const background=activeBackground(state.players);if(!background)return state;
+  const updated={...background,brokerWaiverUsed:true};return {...state,background:updated,players:state.players.map(p=>p.isHuman?{...p,background:updated}:p),log:[...state.log,'本季首笔保证金反条件已免除，未转移匹斯。']};
+}
+function riskRefusal(state:SeasonState,targetId:string):SeasonState {
+  if(backgroundId(state.players)!=='insolvency_risk')return state;const me=human(state),relationships=adjustRelationship(state.relationships,targetId,me.id,{grudge:10});
+  return {...state,relationships,players:syncPlayerMemories(state.players.map(p=>p.id===targetId&&p.psyche?{...p,psyche:readPsyche(p.psyche,p,relationships[p.id]?.[me.id])}:p),relationships)};
+}
+export function canWaiveNegotiationDeposit(state:SeasonState,record:NegotiationRecord|undefined):boolean {
+  return Boolean(record?.state==='pending'&&record.outcome.counterCondition==='deposit'&&record.outcome.counterProposal?.depositPieces===1&&backgroundId(state.players)==='debt_broker'&&!activeBackground(state.players)?.brokerWaiverUsed);
+}
 export function respondNegotiation(input: SeasonState, response: NegotiationResponse): SeasonState {
   assertSocial(input);
   if (!['accept', 'raise', 'walk'].includes(response)) throw new Error('谈判回应无效。');
@@ -298,8 +310,10 @@ export function respondNegotiation(input: SeasonState, response: NegotiationResp
   if (!record || !record.outcome.counterProposal) throw new Error('当前没有等待回应的反提条件。');
   if (response === 'walk') {const stopped:SeasonState={...replaceRecord(state, {...record, state: 'walked'}), m2: {...state.m2!,
     negotiations: state.m2!.negotiations.map((entry) => entry.id === record.id ? {...entry, state: 'walked'} : entry), pendingNegotiationId: null},
-    log: [...state.log, '你掀桌离场，尚未转移任何保证金。']};return recordNegotiationSpeech(stopped,{...record,state:'walked'},'谈判到此为止。条件尚未成交，不扣保证金。');}
+    log: [...state.log, '你掀桌离场，尚未转移任何保证金。']};return recordNegotiationSpeech(riskRefusal(stopped,record.targetId),{...record,state:'walked'},'谈判到此为止。条件尚未成交，不扣保证金。');}
   let proposal = record.outcome.counterProposal;
+  const waived=response==='accept'&&canWaiveNegotiationDeposit(state,record);
+  if(waived)proposal={...proposal,depositPieces:0};
   if (response === 'raise') {
     if (record.attempts >= 1) throw new Error('已经还价一次，请成交或离场。');
     proposal = {...proposal, targetIds: [...proposal.targetIds], depositPieces: Math.max(proposal.depositPieces, Math.min(2, record.proposal.depositPieces + 1)),
@@ -317,7 +331,7 @@ export function respondNegotiation(input: SeasonState, response: NegotiationResp
         const waiting = replaceRecord(state, pending);
         return respondNegotiation({...waiting, m2: {...waiting.m2!, pendingNegotiationId: pending.id}}, 'accept');
       }
-      return signAgreement(state, updated);
+      return signAgreement(waived?markBrokerWaiver(state):state, updated);
     }
     const next={...state, m2: {...state.m2!, pendingNegotiationId: outcome.status === 'countered' ? record.id : null}, log: state.players.find(p=>p.id===record.targetId)?.psyche?state.log:[...state.log, `${state.players.find((player) => player.id === record.targetId)!.name}：${outcome.dialogueLine}`]};
     return recordNegotiationSpeech(next,updated);
@@ -338,9 +352,9 @@ export function respondNegotiation(input: SeasonState, response: NegotiationResp
         log:state.players.find(p=>p.id===stop.id)?.psyche?next.log:[...next.log, `${state.players.find((player) => player.id === stop.id)!.name}：${stop.outcome.dialogueLine}`]};
       return recordNegotiationSpeech(stopped,updated);
     }
-    return signAgreement(state, {...record, proposal, state: 'signed', privateIntentsById});
+    return signAgreement(waived?markBrokerWaiver(state):state, {...record, proposal, state: 'signed', privateIntentsById});
   }
-  return signAgreement(state, {...record, proposal, state: 'signed'});
+  return signAgreement(waived?markBrokerWaiver(state):state, {...record, proposal, state: 'signed'});
 }
 
 export function getWeakestSquadMember(state: SeasonState, squadId: string): string | null {

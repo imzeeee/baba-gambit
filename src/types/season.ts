@@ -21,6 +21,9 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  background?: import('../v32/backgrounds').BackgroundState;
+  backgroundPending?: boolean;
+  prologue?: import('../v32/storyState').PrologueProgress;
   presentation?: import('../v3/presentation/campaign').CampaignPresentation;
   intrigue?: import('../v3/intrigue/campaign').CampaignIntrigue;
   m2?: M2State;

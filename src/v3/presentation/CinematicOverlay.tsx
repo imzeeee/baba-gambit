@@ -1,11 +1,12 @@
 import {useEffect,useRef,useState} from 'react';
 import {cinematicPhase,type CinematicEvent} from './visualState';
 import type {ComicStoryState} from './comicState';
+import type {PrologueProgress} from '../../v32/storyState';
 import ManualIntro from './ManualIntro';
 export {IntroIllustration} from './IntroIllustration';
 
 export type CinematicCue='paper'|'broadcast'|'collar'|'impact';
-export interface CinematicOverlayProps {event:CinematicEvent;onComplete:(id:string)=>void;reducedMotion?:boolean;onCue?:(cue:CinematicCue)=>void;story?:ComicStoryState;onStoryChange?:(story:ComicStoryState)=>void}
+export interface CinematicOverlayProps {event:CinematicEvent;onComplete:(id:string)=>void;reducedMotion?:boolean;onCue?:(cue:CinematicCue)=>void;story?:ComicStoryState;onStoryChange?:(story:ComicStoryState)=>void;progress?:PrologueProgress;onProgressChange?:(progress:PrologueProgress)=>void}
 export default function CinematicOverlay(props:CinematicOverlayProps){return props.event.kind==='INTRO'?<ManualIntro {...props}/>:<TimedBroadcast {...props}/>;}
 /** Only short broadcasts and elimination stamps use a clock. The comic has none. */
 function TimedBroadcast({event,onComplete,reducedMotion=false,onCue}:CinematicOverlayProps){

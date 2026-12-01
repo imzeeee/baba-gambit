@@ -4,9 +4,10 @@ import {adjustRelationship} from '../../ai/relationships';
 import {readPsyche} from '../../v3/psychology/engine';
 import {latestLoophole} from '../../v3/intrigue/loopholeTypes';
 import type {RandomSource} from '../../utils/rng';
+import {backgroundId} from '../../v32/backgrounds';
 
 export interface MinorityHedge {id:string;round:number;humanId:string;targetId:string;humanSide:VoteSide;status:'COUNTER'|'ACCEPTED'|'REFUSED'|'TERMINATED';plannedBetrayal:boolean;settled?:'KEPT'|'BROKEN';betrayerId?:string}
-export interface MinorityControlEvent {id:string;round:number;kind:'HEDGE'|'BRIBE'|'BLUFF'|'KEPT'|'BROKEN';targetId?:string;line:string;accepted?:boolean;side?:VoteSide;betrayerId?:string}
+export interface MinorityControlEvent {id:string;round:number;kind:'HEDGE'|'BRIBE'|'BLUFF'|'KEPT'|'BROKEN';targetId?:string;line:string;accepted?:boolean;side?:VoteSide;betrayerId?:string;free?:boolean;declinedByPlayer?:boolean}
 export interface MinorityControl {version:1;round:number;remaining:number;closed:boolean;actionIds:string[];locks:Record<string,VoteSide>;indications:Record<string,'SWAYING'|'SILENT'>;biases:Record<string,{side:VoteSide;weight:number}>;hedges:MinorityHedge[];events:MinorityControlEvent[]}
 export type MinorityControlAction={kind:'HEDGE';targetId:string;humanSide:VoteSide;token:string}|{kind:'COUNTER';accept:boolean;token:string}|{kind:'BRIBE';targetId:string;side:VoteSide;token:string}|{kind:'BLUFF';crowdedSide:VoteSide;token:string};
 const isObject=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -21,16 +22,19 @@ export function readMinorityControl(value:unknown,round=1,playerIds:readonly str
   const empty=createMinorityControl(round);if(!isObject(value)||value.version!==1)return empty;
   const validId=(id:unknown):id is string=>text(id)&&(!playerIds.length||playerIds.includes(id));
   const hedges:MinorityHedge[]=Array.isArray(value.hedges)?value.hedges.filter((h):h is Record<string,unknown>=>isObject(h)&&text(h.id)&&roundNumber(h.round)&&validId(h.humanId)&&validId(h.targetId)&&h.humanId!==h.targetId&&side(h.humanSide)&&['COUNTER','ACCEPTED','REFUSED','TERMINATED'].includes(String(h.status))).slice(-100).map(h=>({id:h.id as string,round:h.round as number,humanId:h.humanId as string,targetId:h.targetId as string,humanSide:h.humanSide as VoteSide,status:h.status as MinorityHedge['status'],plannedBetrayal:h.plannedBetrayal===true,...(h.settled==='KEPT'||h.settled==='BROKEN'?{settled:h.settled}:{}),...(validId(h.betrayerId)?{betrayerId:h.betrayerId}:{})})):[];
-  const events:MinorityControlEvent[]=Array.isArray(value.events)?value.events.filter((e):e is Record<string,unknown>=>isObject(e)&&text(e.id)&&roundNumber(e.round)&&text(e.line)&&['HEDGE','BRIBE','BLUFF','KEPT','BROKEN'].includes(String(e.kind))).slice(-120).map(e=>({id:e.id as string,round:e.round as number,kind:e.kind as MinorityControlEvent['kind'],line:e.line as string,...(validId(e.targetId)?{targetId:e.targetId}:{}),...(typeof e.accepted==='boolean'?{accepted:e.accepted}:{}),...(side(e.side)?{side:e.side}:{}),...(validId(e.betrayerId)?{betrayerId:e.betrayerId}:{})})):[];
+  const events:MinorityControlEvent[]=Array.isArray(value.events)?value.events.filter((e):e is Record<string,unknown>=>isObject(e)&&text(e.id)&&roundNumber(e.round)&&text(e.line)&&['HEDGE','BRIBE','BLUFF','KEPT','BROKEN'].includes(String(e.kind))).slice(-120).map(e=>({id:e.id as string,round:e.round as number,kind:e.kind as MinorityControlEvent['kind'],line:e.line as string,...(validId(e.targetId)?{targetId:e.targetId}:{}),...(typeof e.accepted==='boolean'?{accepted:e.accepted}:{}),...(side(e.side)?{side:e.side}:{}),...(validId(e.betrayerId)?{betrayerId:e.betrayerId}:{}),...(e.kind==='BLUFF'&&e.free===true?{free:true}:{}),...(e.declinedByPlayer===true?{declinedByPlayer:true}:{})})):[];
   if(value.round!==round)return {...empty,hedges,events};
   const used=Array.isArray(value.actionIds)?[...new Set(value.actionIds.filter(text))].slice(-4):[];
   const locks:Record<string,VoteSide>={},indications:MinorityControl['indications']={},biases:MinorityControl['biases']={};
   if(isObject(value.locks))for(const [id,v] of Object.entries(value.locks))if(validId(id)&&side(v))locks[id]=v;
   if(isObject(value.indications))for(const [id,v] of Object.entries(value.indications))if(validId(id)&&(v==='SWAYING'||v==='SILENT'))indications[id]=v;
   if(isObject(value.biases))for(const [id,v] of Object.entries(value.biases))if(validId(id)&&isObject(v)&&side(v.side)&&typeof v.weight==='number'&&Number.isFinite(v.weight))biases[id]={side:v.side,weight:Math.max(0,Math.min(120,v.weight))};
-  return {...empty,remaining:Math.max(0,Math.min(2-used.length,typeof value.remaining==='number'&&Number.isInteger(value.remaining)?Math.max(0,value.remaining):0)),closed:value.closed===true,actionIds:used,locks,indications,biases,hedges,events};
+  return {...empty,remaining:Math.max(0,Math.min(2-used.filter(token=>!events.some(e=>e.id===token&&e.kind==='BLUFF'&&e.free)).length,typeof value.remaining==='number'&&Number.isInteger(value.remaining)?Math.max(0,value.remaining):0)),closed:value.closed===true,actionIds:used,locks,indications,biases,hedges,events};
 }
 export const minorityControl=(state:MinorityState)=>readMinorityControl(state.control,state.round,state.players.map(p=>p.id));
+export function brokerFreeBluffAvailable(state:MinorityState):boolean {
+  return backgroundId(state.players)==='debt_broker'&&!minorityControl(state).events.some(e=>e.round===state.round&&e.kind==='BLUFF');
+}
 export function validateMinorityControl(value:unknown,state:Pick<MinorityState,'round'|'players'>):boolean {if(value===undefined)return true;if(!isObject(value)||value.version!==1||value.round!==state.round||typeof value.remaining!=='number'||!Number.isInteger(value.remaining)||value.remaining<0||value.remaining>2)return false;return JSON.stringify(readMinorityControl(value,state.round,state.players.map(p=>p.id)))===JSON.stringify(value);}
 function human(state:MinorityState):Player {const p=state.players.find(p=>p.isHuman&&state.activeIds.includes(p.id));if(!p)throw Error('你已退出本轮，不能操盘。');return p;}
 function target(state:MinorityState,id:string):Player {const p=state.players.find(p=>p.id===id&&!p.isHuman&&state.activeIds.includes(p.id));if(!p)throw Error('只能向本轮在场对手提议。');return p;}
@@ -55,20 +59,27 @@ export function canPayMinorityBribe(state:MinorityState,playerId:string,reason:s
 }
 function event(c:MinorityControl,entry:MinorityControlEvent):MinorityControl{return {...c,events:[...c.events,entry].slice(-120)};}
 function spend(c:MinorityControl,token:string):MinorityControl {if(!text(token)||c.actionIds.includes(token))throw Error('这笔行动已经记账。');return {...c,remaining:c.remaining-1,actionIds:[...c.actionIds,token]};}
+function riskControlRefusal(state:MinorityState,targetId:string,receipt:string):MinorityState {
+  if(backgroundId(state.players)!=='insolvency_risk')return state;const me=human(state),p=target(state,targetId),before=readPsyche(p.psyche,p);
+  if(before.eventIds.includes(receipt))return state;
+  const relationships=adjustRelationship(state.relationships,p.id,me.id,{grudge:10}),psyche={...readPsyche(before,p,relationships[p.id]?.[me.id]),eventIds:[...before.eventIds,receipt]};
+  return {...state,relationships,players:state.players.map(actor=>actor.id===p.id?{...actor,psyche,memory:{...actor.memory,grudgeByTarget:{...actor.memory.grudgeByTarget,[me.id]:psyche.grudge}}}:actor)};
+}
 
 export function applyMinorityControl(state:MinorityState,action:MinorityControlAction,rng:RandomSource=Math.random):MinorityState {
-  let c=assertWindow(state,action.kind==='COUNTER');const me=human(state);if(!text(action.token)||c.actionIds.includes(action.token))throw Error('这笔行动已经记账。');
+  const freeBluff=action.kind==='BLUFF'&&brokerFreeBluffAvailable(state);
+  let c=assertWindow(state,action.kind==='COUNTER'||freeBluff);const me=human(state);if(!text(action.token)||c.actionIds.includes(action.token))throw Error('这笔行动已经记账。');
   if(action.kind==='COUNTER'){
     const pending=c.hedges.find(h=>h.round===state.round&&h.status==='COUNTER');if(!pending)throw Error('桌上没有待答复的反条件。');
     const p=target(state,pending.targetId),updated={...pending,status:action.accept?'ACCEPTED' as const:'TERMINATED' as const};
     c={...c,hedges:c.hedges.map(h=>h.id===pending.id?updated:h)};
     // Answering an already paid-for proposal uses no further AP; the receipt still prevents duplicate answers.
-    c=event(c,{id:action.token,round:state.round,kind:'HEDGE',targetId:p.id,accepted:action.accept,line:action.accept?`${p.name}：“就按这个分法。你先公开保证，赢了再分账。”`:`${p.name}收起了那份未签的约定。`});
+    c=event(c,{id:action.token,round:state.round,kind:'HEDGE',targetId:p.id,accepted:action.accept,...(!action.accept&&backgroundId(state.players)==='insolvency_risk'?{declinedByPlayer:true}:{}),line:action.accept?`${p.name}：“就按这个分法。你先公开保证，赢了再分账。”`:`${p.name}收起了那份未签的约定。`});
     const declarations=action.accept?{...state.declarations,[me.id]:pending.humanSide}:state.declarations;
-    return {...state,declarations,control:c};
+    const next={...state,declarations,control:c};return action.accept?next:riskControlRefusal(next,p.id,`${action.token}:declined`);
   }
   if(c.hedges.some(h=>h.round===state.round&&h.status==='COUNTER'))throw Error('先接受或终止桌上的反条件。');
-  c=spend(c,action.token);
+  c=freeBluff?{...c,actionIds:[...c.actionIds,action.token]}:spend(c,action.token);
   if(action.kind==='BRIBE'){
     const decision=previewMinorityBribe(state,action.targetId,action.side),p=target(state,action.targetId),coin=me.pieces[0]!;
     c=event({...c,locks:decision.accepted?{...c.locks,[p.id]:action.side}:c.locks},{id:action.token,round:state.round,kind:'BRIBE',targetId:p.id,side:action.side,accepted:decision.accepted,line:decision.reason});
@@ -96,12 +107,17 @@ export function applyMinorityControl(state:MinorityState,action:MinorityControlA
     const fear=Math.max(.12,Math.min(.93,.25+psy.panic*.005+(1-logic)*.3));
     if(rng()<fear){swayed++;indications[p.id]='SWAYING';biases[p.id]={side:opposite(action.crowdedSide),weight:30+psy.panic*.5};}
   }
-  c=event({...c,indications,biases},{id:action.token,round:state.round,kind:'BLUFF',side:action.crowdedSide,line:`你放话“${action.crowdedSide}边已经挤满了”。${swayed}人露出迟疑，${readers}人没有接话；这不代表他们的暗票。`});
+  c=event({...c,indications,biases},{id:action.token,round:state.round,kind:'BLUFF',side:action.crowdedSide,...(freeBluff?{free:true}:{}),line:`你放话“${action.crowdedSide}边已经挤满了”。${swayed}人露出迟疑，${readers}人没有接话；这不代表他们的暗票。`});
   return {...state,declarations,control:c,log:[...state.log,c.events.at(-1)!.line]};
 }
 export function closeMinorityControl(state:MinorityState):MinorityState {
   if(state.phase!=='VOTE'||Object.keys(state.votes).length)throw Error('当前不能封存操盘。');const c=minorityControl(state);
-  return {...state,control:{...c,closed:true,hedges:c.hedges.map(h=>h.round===state.round&&h.status==='COUNTER'?{...h,status:'TERMINATED'}:h)}};
+  let next:MinorityState={...state,control:{...c,closed:true,hedges:c.hedges.map(h=>h.round===state.round&&h.status==='COUNTER'?{...h,status:'TERMINATED'}:h)}};
+  if(backgroundId(state.players)==='insolvency_risk')for(const h of c.hedges.filter(h=>h.round===state.round&&h.status==='COUNTER')){
+    const id=`${h.id}:closed`;next={...next,control:event(next.control!,{id,round:state.round,kind:'HEDGE',targetId:h.targetId,accepted:false,declinedByPlayer:true,line:'你收回了未签的分流约定。对方把这次拒绝记入了账。'})};
+    next=riskControlRefusal(next,h.targetId,`${id}:declined`);
+  }
+  return next;
 }
 export function ownMinorityControl(state:MinorityState,actorId:string){const c=minorityControl(state),hedge=c.hedges.find(h=>h.round===state.round&&h.targetId===actorId&&h.status==='ACCEPTED');return {lockedSide:c.locks[actorId],hedgeSide:hedge?hedge.plannedBetrayal?hedge.humanSide:opposite(hedge.humanSide):undefined,bias:c.biases[actorId]};}
 export function settleMinorityControl(state:MinorityState):MinorityState {

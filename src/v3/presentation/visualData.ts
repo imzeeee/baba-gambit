@@ -4,14 +4,14 @@ export type EndingKind='NORMAL'|'TRUE'|'MIRROR_DEFEAT';
 export type IllustrationSlot=IntroPanelId|import('./comicData').ComicArtId|'ending_normal'|'ending_true'|'ending_mirror_defeat';
 export const IMAGE_OVERRIDES:Partial<Record<IllustrationSlot,string>>={};
 export const INTRO_PANELS:readonly {id:IntroPanelId;title:string;caption:string;detail:string}[]=[
-  {id:'debt',title:'01 / 催款通知',caption:'医院的预约单，被催款通知盖住了。',detail:'催收日期不断提前。你可以推迟接电话，却不能推迟下一次治疗。'},
-  {id:'invitation',title:'02 / 豁免邀请',caption:'一封没有寄件人的邀请函，承诺注销全部债务。',detail:'“自愿参赛。唯一胜者。永久豁免。”细小的条款，挤在签名栏旁边。'},
-  {id:'transport',title:'03 / 雨夜移送',caption:'黑色车辆驶过最后一盏路灯。',detail:'车窗没有倒影。登记员收走手机，把你的名字换成编号。'},
-  {id:'hall',title:'04 / 规则大厅',caption:'所有椅子，都朝着同一个出口。',detail:'冷白灯亮起。这里不讨论债务是否公平，只核对谁还能继续支付。'},
-  {id:'wrist',title:'05 / 账户启用',caption:'腕上的编号亮起。匹斯余额：零。',detail:'“协议已生效。请在规则允许的范围内，证明你值得被保留。”'},
+  {id:'debt',title:'01 / 异常流水',caption:'灰鲸保理的四笔坏账，汇入同一个空壳账户。',detail:'11月14日22:40。陈砚正在复核老周失踪前留下的平账记录。'},
+  {id:'invitation',title:'02 / 清算通知',caption:'无署名信封内装着通知单与NO.07参赛牌。',detail:'“封闭清算局。赢家全额代偿，输家抵债。明晚23:00，东区三号冷库。”'},
+  {id:'transport',title:'03 / 冷库接驳',caption:'车辆驶入东区三号冷库的卸货通道。',detail:'登记员核对07号参赛牌，收走通讯设备。'},
+  {id:'hall',title:'04 / 规则大厅',caption:'铁门合拢，七名参赛者已经坐在长桌旁。',detail:'“07号已到齐。第一日规则将在三分钟后公示。”'},
+  {id:'wrist',title:'05 / 参赛账户',caption:'NO.07账户启用。匹斯余额：零。',detail:'陈砚核对参赛编号，开始记录清算所的资金流向。'},
 ];
 export const ENDING_COPY:Readonly<Record<EndingKind,{label:string;title:string;monologue:string;detail:string}>>={
-  NORMAL:{label:'DEBT CLEARED / 观测完成',title:'完美受试者',monologue:'他们注销了我的债，却还没有删除我的编号。',detail:'清算单落在桌上。出口已经打开，监控仍然亮着。'},
-  TRUE:{label:'OBSERVATION ENDED / 自由变量',title:'打破黑箱',monologue:'这一次，屏幕没有替我写下下一步。',detail:'电缆垂落。第一次，没有人催促你在倒计时结束前作出选择。'},
-  MIRROR_DEFEAT:{label:'OVERRIDE REJECTED / 覆写未遂',title:'循环仍在',monologue:'门后的那个人，仍在使用我的习惯。',detail:'冠军记录并未被收回。未完成的出口，留给下一次循环。'},
+  NORMAL:{label:'DEBT CLEARED / 协议终结',title:'完美受试者',monologue:'两百四十万的担保注销了。老周的底账还得接着查。',detail:'冷库后门开放。离场回执已签发，带缺口的金属币随身保留。'},
+  TRUE:{label:'OBSERVATION ENDED / 底账已取证',title:'打破黑箱',monologue:'底账已经拷走。前07号老周的失踪记录，也在里面。',detail:'镜像观测单元停机。东区天亮，导出的账页与人员记录进入取证清单。'},
+  MIRROR_DEFEAT:{label:'OVERRIDE REJECTED / 覆写未遂',title:'底账仍封存',monologue:'担保已经核销。底账没拿到，先把现有证据带出去。',detail:'常规冠军与清算回执有效，镜像观测单元仍在运行。'},
 };

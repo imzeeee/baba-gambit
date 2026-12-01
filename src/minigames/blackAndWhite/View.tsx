@@ -50,7 +50,7 @@ const DIALOGUE: Record<string, DuelDialogue> = {
   'su-wan': {
     calm: '颜色是公开的。诚意就未必了。',
     smirk: '谢谢你，把机会留给了我。',
-    sweat: '别急，故事还没到最后一页。',
+    sweat: '先看这轮落下哪张牌。',
     tilt: '这笔账，我记下了。',
     victory: '合作愉快。可惜只有我能离开。',
     defeat: '你比传闻中更难说服。',

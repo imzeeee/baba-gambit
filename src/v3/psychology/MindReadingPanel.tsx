@@ -1,9 +1,9 @@
 import {useEffect,useRef,useState} from 'react';
 import type {DifficultyLevel} from '../../v2/types';
-import {performMindAction,type InsightRuntime,type MindActor,type MindChange,type VerbalProbeType} from './mindReading';
+import {performMindAction,type MindBackgroundContext,type InsightRuntime,type MindActor,type MindChange,type VerbalProbeType} from './mindReading';
 
 const probes:Record<VerbalProbeType,{title:string;line:string}>={question_hand:{title:'质疑牌力',line:'你真的有把握撑到揭晓吗？'},warn_betrayal:{title:'敲打盟约',line:'别告诉我，你准备把承诺留在上一轮。'},taunt_ego:{title:'激将施压',line:'只剩这点胆量，也敢继续跟庄？'}};
-export interface MindReadingPanelProps {initialTargetId?:string;matchId:string;round:number;day:number;gameId:string;gameName?:string;seed:number|string;difficulty:DifficultyLevel;actors:readonly MindActor[];runtime:InsightRuntime;betweenRounds:boolean;onChange:(change:MindChange)=>void}
+export interface MindReadingPanelProps {background?:MindBackgroundContext;initialTargetId?:string;matchId:string;round:number;day:number;gameId:string;gameName?:string;seed:number|string;difficulty:DifficultyLevel;actors:readonly MindActor[];runtime:InsightRuntime;betweenRounds:boolean;onChange:(change:MindChange)=>void}
 export default function MindReadingPanel(props:MindReadingPanelProps){
   const {actors,runtime,betweenRounds}=props,[target,setTarget]=useState(props.initialTargetId??actors[0]?.id??''),[probe,setProbe]=useState<VerbalProbeType>('question_hand'),[notice,setNotice]=useState('');
   const live=useRef(runtime);live.current=runtime;
@@ -13,9 +13,9 @@ export default function MindReadingPanel(props:MindReadingPanelProps){
   if(!actor)return null;
   const act=(kind:'INSIGHT'|'PROBE')=>{
     const token=`${props.matchId}:${props.round}:${actor.id}:${kind}`;
-    const change=performMindAction(live.current,{kind,actorId:actor.id,token,round:props.round,day:props.day,gameId:props.gameId,gameName:props.gameName,seed:props.seed,betweenRounds,probeType:probe},actor);
+    const change=performMindAction(live.current,{kind,actorId:actor.id,token,round:props.round,day:props.day,gameId:props.gameId,gameName:props.gameName,seed:props.seed,background:props.background,betweenRounds,probeType:probe},actor);
     if(!change){setNotice(kind==='PROBE'?'本轮已试探、次数用尽，或当前不在回合间隙。':'本轮已观察此人，或洞察点数已用尽。');return;}
-    live.current=change.runtime;props.onChange(change);setNotice(kind==='PROBE'?'试探已记录，回应正在形成……':'已消耗1点洞察，生理线索已写入行为履历。');
+    live.current=change.runtime;props.onChange(change);setNotice(kind==='PROBE'?change.runtime.probeRemaining===runtime.probeRemaining?'本次试探不计次数，回应已记录。':'试探已记录，回应正在形成……':'已消耗1点洞察，生理线索已写入行为履历。');
   };
   const observed=runtime.clues.some(c=>c.actorId===actor.id&&c.round===props.round&&c.kind==='INSIGHT'),probed=runtime.clues.some(c=>c.actorId===actor.id&&c.round===props.round&&c.kind==='PROBE');
   return <section className="mind-panel" aria-label="三层真读心控制台"><header><h2>观察，不等于透视。</h2><span>三层读心 / 资源独立</span></header>

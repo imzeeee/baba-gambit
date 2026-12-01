@@ -1,6 +1,6 @@
 import {spawn} from 'node:child_process';import {readFileSync,writeFileSync,mkdirSync} from 'node:fs';
 const baseUrl=process.env.QA_BASE_URL??'http://127.0.0.1:4175/';
-const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.1-a-qa'}/`,import.meta.url),fixtures=JSON.parse(readFileSync(new URL('fixtures.json',root),'utf8')),baseline=process.argv.includes('--baseline'),report={version:process.env.QA_SUITE==='v3.1-b-qa'?'v3.1-B':'v3.1-A',baseline,viewports:[{width:1280,height:800},{width:1440,height:900},{width:1280,height:720},{width:390,height:844},{width:320,height:740}],cases:[],consoleErrors:[],fixes:[]};
+const root=new URL(`../../artifacts/${process.env.QA_SUITE??'v3.1-a-qa'}/`,import.meta.url),fixtures=JSON.parse(readFileSync(new URL('fixtures.json',root),'utf8')),baseline=process.argv.includes('--baseline'),report={version:process.env.QA_SUITE==='v3.2-qa'?'v3.2.0':process.env.QA_SUITE==='v3.1-b-qa'?'v3.1-B':'v3.1-A',baseline,viewports:[{width:1280,height:800},{width:1440,height:900},{width:1280,height:720},{width:390,height:844},{width:320,height:740}],cases:[],consoleErrors:[],fixes:[]};
 if(baseline)report.viewports=report.viewports.slice(0,1);
 if(process.argv.includes('--probe'))report.viewports=[{width:1280,height:720}];
 const pause=ms=>new Promise(r=>setTimeout(r,ms));mkdirSync(new URL('screenshots',root),{recursive:true});

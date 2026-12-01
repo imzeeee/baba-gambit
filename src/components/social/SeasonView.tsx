@@ -22,7 +22,7 @@ import PsychMatchHost from '../../v3/psychology/PsychMatchHost';
 import IntelInventory from '../../v3/intrigue/IntelInventory';
 import Rulebook from '../../v3/intrigue/RulebookPanel';
 import {scheduleReveal} from '../../v3/presentation/reveal';
-import {motivationEcho} from '../../v3/presentation/comicState';
+import {backgroundId} from '../../v32/backgrounds';
 import './season.css';
 import '../../minigames/mainMatch.css';
 
@@ -142,11 +142,12 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
       <div className="season-heading"><div><span className="section-label">SEASON / {finalDay === 5 ? '五日债务生存' : '三日经典赛季'}</span><h1>{season.phase === 'PRE_MATCH_SOCIAL' ? '赛前密谋' : season.phase === 'MAIN_MATCH' ? season.developerSkipMain ? '主赛调试舱' : '正式主赛' : season.phase === 'ELIMINATION_PICK' ? '指定淘汰赛对手' : season.phase === 'DEATH_MATCH_SELECT' ? '钦点淘汰赛项目' : season.phase === 'DEATH_MATCH' ? '淘汰赛' : season.phase === 'NIGHT_SHIFT' ? '夜间战报' : '赛季结束'}</h1></div><span className="ap-counter">AP <b>{season.actionPoints}</b> 可用</span></div>
       <div className="season-phase-steps" aria-label="每日阶段">{(['PRE_MATCH_SOCIAL', 'MAIN_MATCH', 'ELIMINATION_PICK', 'DEATH_MATCH', 'NIGHT_SHIFT'] as const).map((phase, index) => <span key={phase} className={season.phase === phase ? 'current' : ''}>{['密谋', '主赛', '指定', '决斗', '夜间'][index]}</span>)}</div>
       {error && <p className="season-error" role="alert">{error}</p>}
-      {season.presentation?.comic?.motivation&&['PRE_MATCH_SOCIAL','ELIMINATION_PICK','NIGHT_SHIFT'].includes(season.phase)&&<p className="season-copy" aria-label="参赛执念">{motivationEcho(season.presentation.comic,'pressure')}</p>}
+      {season.background?.active&&['PRE_MATCH_SOCIAL','ELIMINATION_PICK','NIGHT_SHIFT'].includes(season.phase)&&<p className="season-copy" aria-label="案件目标">NO.07 陈砚｜核销240万元伪造连带担保，追查老周与清算所底账。</p>}
+      {season.phase==='PRE_MATCH_SOCIAL'&&season.background?.clues?.find(clue=>clue.day===season.day)&&<p className="season-copy" aria-label="异常流水线索">{season.background.clues.find(clue=>clue.day===season.day)!.text}</p>}
       {['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH'].includes(season.phase)&&<ModifierBanner modifier={season.activeModifier}/>}
       {season.phase!=='MAIN_MATCH'&&season.phase!=='DEATH_MATCH'&&<BehaviorLedger/>}
       {season.phase==='PRE_MATCH_SOCIAL'&&<IntelInventory season={season} onUse={action=>useSeasonStore.getState().useIntel(action)}/>}
-      {season.phase==='PRE_MATCH_SOCIAL'&&<Rulebook gameId={mainId} modifier={season.activeModifier} state={season.intrigue?.book} onChange={book=>useSeasonStore.getState().markRulebook(book,loadEpoch)}/>}
+      {season.phase==='PRE_MATCH_SOCIAL'&&<Rulebook gameId={mainId} backgroundId={backgroundId(season.players)} modifier={season.activeModifier} state={season.intrigue?.book} onChange={book=>useSeasonStore.getState().markRulebook(book,loadEpoch)}/>}
       {season.config?.difficulty === 'rookie' && <p className="v2-rookie-hint">菜鸟提示：先看资源与公开信息，再作决定。密谋可以提前结束；购买豁免仍须保留两名淘汰赛候选。</p>}
       {cards.length > 0 && <section className="blackbox-card-panel" aria-label="黑箱底牌栏"><h2>黑箱底牌 <small>{cards.filter((card) => !card.isUsed).length} 张可用</small></h2>{cards.map((card) => <div key={card.id}><span><b>资源补给</b><small>备战时兑换 2 枚匹斯，可带入下一场主赛或淘汰赛。</small></span><button className="button burn-button" disabled={card.isUsed || !canRedeem} onClick={() => { redeemCard(card.id); playSfx('chip'); }}>{card.isUsed ? '已兑现' : '兑现 · +2 匹斯'}</button></div>)}</section>}
 
