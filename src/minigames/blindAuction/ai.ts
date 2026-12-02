@@ -2,7 +2,7 @@ import { evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
 import type { Player } from '../../types/game';
 import type { WeightedCandidate } from '../../types/ai';
 import type { RandomSource } from '../../utils/rng';
-import type { AuctionState } from './engine';
+import { estimateAuctionValue, type AuctionClue, type AuctionState } from './engine';
 import { difficultyPersonality, leaderPressure,backgroundLeaderPressure,publicLeaderThreat,type PublicLeaderThreat } from '../../v2/difficulty';
 import type { TacticalTerms } from '../../m2/types';
 import { activeTactic } from '../../m2/matchTactics';
@@ -16,6 +16,8 @@ export interface AuctionObservation {
   day: number;
   round: number;
   gem: number;
+  ownClue: AuctionClue;
+  estimatedValue: number;
   remainingGemValue: number;
   ownChips: number;
   scores: Record<string, number>;
@@ -33,13 +35,15 @@ export interface AuctionObservation {
 export function buildAuctionObservation(state: AuctionState, playerId: string): AuctionObservation {
   const actor = state.players.find((player) => player.id === playerId);
   if (!actor) throw new Error('竞拍观察者不在存活名单中。');
-  const schedule = [2, 3, 4, 5, 6];
+  // Condition only on this actor's clue. Neither present nor future true values enter decisions.
+  const ownClue = {...state.hiddenLots[state.round - 1]!.clues[playerId]};
+  const estimatedValue = estimateAuctionValue(ownClue);
   const publicScores=state.modifier?.hideMidStats?{}:state.scores,threat=publicLeaderThreat(state.players,playerId,publicScores);
   return {
     ...(threat?{leaderThreat:threat}:{}),
-    playerId, matchId:state.matchId, day: state.day, round: state.round, gem: schedule[state.round - 1]!, ...(state.m2Enabled ? {m2Enabled: true} : {}),
+    playerId, matchId:state.matchId, day: state.day, round: state.round, gem: estimatedValue, ownClue, estimatedValue, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
-    remainingGemValue: schedule.slice(state.round - 1).reduce((sum, value) => sum + value, 0),
+    remainingGemValue: estimatedValue + (5 - state.round) * 30,
     ownChips: actor.tempChips, scores: { ...state.scores }, declarations: { ...state.declarations },
     opponents: state.players.filter((player) => player.id !== playerId).map((player) => ({
       id: player.id, chips: player.tempChips,
@@ -74,7 +78,7 @@ export function chooseAuctionDeclaration(observation: AuctionObservation, actor:
   if(policy?.collapse==='FOLLOW')return false;
   actor = auctionActor(observation, actor);
   return sampleSoftmax([
-    { action: true, utility: 25 + actor.personality.risk * 35 + observation.gem * 4 + Math.min(20, observation.ownChips) },
+    { action: true, utility: 25 + actor.personality.risk * 35 + observation.gem * 0.5 + Math.min(20, observation.ownChips) },
     { action: false, utility: 50 + (1 - actor.personality.risk) * 20 + (observation.ownChips < 5 ? 25 : 0) },
   ], actor.personality.logic, rng);
 }
@@ -109,8 +113,8 @@ export function chooseAuctionBid(observation: AuctionObservation, actor: Player,
   const bid = (value: number) => Math.max(0, Math.min(observation.ownChips, Math.round(value)));
   const candidates: { action: { bid: number; strategy: AuctionBidStrategy }; utility: number }[] = [
     { action: { bid: 0, strategy: 'PASS' }, utility: 20 + (1 - risk) * 20 + (claimedAllies.length ? loyalty * 65 : 0) + (observation.ownChips <= 3 ? 25 : 0) },
-    { action: { bid: bid(Math.max(base + 1 + logic, historyPressure + 1) + aggressiveBelief), strategy: 'SNIPE' }, utility: 42 + logic * 23 + observation.gem * 3 - (claimedAllies.length ? loyalty * 45 : 0) + (hasPlannedBetrayal ? 25 : 0) },
-    { action: { bid: bid(base * 1.4 + aggressiveBelief), strategy: 'PRESSURE' }, utility: 32 + risk * 35 + observation.gem * 3 + (hasPlannedBetrayal ? 40 : 0) + distrust * vengeance * 0.3 - (claimedAllies.length ? loyalty * 35 : 0) },
+    { action: { bid: bid(Math.max(base + 1 + logic, historyPressure + 1) + aggressiveBelief), strategy: 'SNIPE' }, utility: 42 + logic * 23 + observation.gem * 0.4 - (claimedAllies.length ? loyalty * 45 : 0) + (hasPlannedBetrayal ? 25 : 0) },
+    { action: { bid: bid(base * 1.4 + aggressiveBelief), strategy: 'PRESSURE' }, utility: 32 + risk * 35 + observation.gem * 0.4 + (hasPlannedBetrayal ? 40 : 0) + distrust * vengeance * 0.3 - (claimedAllies.length ? loyalty * 35 : 0) },
     { action: { bid: bid(base * 0.6), strategy: 'SALVAGE' }, utility: 39 + logic * 8 + (1 - risk) * 18 + (historyPressure > base ? 15 : 0) - (claimedAllies.length ? loyalty * 20 : 0) },
   ];
   if(observation.leaderThreat&&observation.declarations[observation.leaderThreat.targetId]){

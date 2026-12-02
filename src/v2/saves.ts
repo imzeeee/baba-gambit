@@ -1,3 +1,4 @@
+import {getRuntimeContract} from '../v34/runtimeRegistry';
 import type { SeasonState } from '../types/season';
 import type { NightAttempt } from '../types/night';
 import type { OverrideBattleState } from '../override/engine';
@@ -20,7 +21,7 @@ import {validateNineGridFlipRuntime} from '../minigames/nineGridFlip/engine';
 import {validateCrossGameCounter} from '../m6/crossGameProfile';
 import {getModifier,isCompatibleModifier} from '../m6/modifiers';
 import { listDeathMetadata, listMainMetadata } from '../minigames/catalog';
-import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
+import {upgradeTableRuntime,validateLegacyFormulaRuntime} from '../v31/runtimeUpgrade';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -185,6 +186,10 @@ function seasonValid(value: unknown): value is SeasonState {
 }
 
 export function runtimeValid(value: unknown): boolean {
+  try {return runtimeShapeValid(value);}catch{return false;}
+}
+
+function runtimeShapeValid(value: unknown): boolean {
   if (!(isRecord(value) && string(value.pluginId) && string(value.matchId) && integer(value.rngStep, 1_000_000)
     && isRecord(value.state) && isRecord(value.profileDelta)
     && Object.values(value.profileDelta).every((entry) => typeof entry === 'number' && Number.isFinite(entry) && entry >= 0)
@@ -196,15 +201,16 @@ export function runtimeValid(value: unknown): boolean {
   if (value.pluginId === 'silentContact') return validateSilentContactRuntime(value.state,undefined,value.matchId);
   if (value.pluginId === 'limitedRps') return validateLimitedRpsRuntime(value.state,undefined,value.matchId);
   if (value.pluginId === 'liarsDice') return validateLiarsDiceRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'formulaRush') return validateFormulaRushRuntime(value.state,undefined,value.matchId);
+  if (value.pluginId === 'formulaRush') return validateFormulaRushRuntime(value.state,undefined,value.matchId)||validateLegacyFormulaRuntime(value.state,undefined,value.matchId);
   if (value.pluginId === 'twelveShogi') return validateTwelveShogiRuntime(value.state,undefined,value.matchId);
   if (value.pluginId === 'nineGridFlip') return validateNineGridFlipRuntime(value.state,undefined,value.matchId);
   if (['commonsPlunder','goldenMean'].includes(String(value.pluginId))) return validateNewMainRuntime(value.state,undefined,value.matchId)&&value.state.gameId===value.pluginId;
+  if (!['blindAuction','minorityGame'].includes(value.pluginId)) return getRuntimeContract(value.pluginId)?.validate(value.state,value.matchId)??false;
   if (!Array.isArray(value.state.players) || !value.state.players.every(playerValid)) return false;
   const players = value.state.players as Player[];
   if (value.pluginId === 'blindAuction') return validateAuctionRuntime(value.state, players, value.matchId);
   if (value.pluginId === 'minorityGame') return validateMinorityRuntime(value.state, players, value.matchId);
-  return false;
+  return getRuntimeContract(value.pluginId)?.validate(value.state,value.matchId)??false;
 }
 
 function nightAttemptValid(value: unknown, key: string, sessionId: string): boolean {

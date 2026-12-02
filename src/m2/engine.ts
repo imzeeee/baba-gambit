@@ -129,7 +129,7 @@ export function ensureM2(state: SeasonState): SeasonState {
       return player.personality.loyalty < .9 && stream.next() < (1 - player.personality.loyalty) * .32;
     });
     for (let a = 0; a < squad.members.length; a++) for (let b = a + 1; b < squad.members.length; b++) {
-      if (['mean_anchor','mean_split','commons_trap','formula_share'].includes(proposal.type) && ![squad.members[a],squad.members[b]].includes(squad.leaderId)) continue;
+      if (['mean_anchor','mean_split','commons_trap','formula_share','unique_escort'].includes(proposal.type) && ![squad.members[a],squad.members[b]].includes(squad.leaderId)) continue;
       next = linkContract(next, [squad.members[a]!, squad.members[b]!], proposal, squad.id, betrayers) as typeof next;
     }
   }
@@ -253,7 +253,7 @@ function signAgreement(state: SeasonState, record: NegotiationRecord): SeasonSta
   const betrayers = Object.keys(intentions).filter((id) => intentions[id]);
   for (let a = 0; a < members.length; a++) for (let b = a + 1; b < members.length; b++) {
     // A three-member split is a star: both allies oppose the proposer, never an impossible odd cycle.
-    if (['vote_split','mean_anchor','mean_split','commons_trap','formula_share'].includes(proposal.type) && ![members[a], members[b]].includes(payer.id)) continue;
+    if (['vote_split','mean_anchor','mean_split','commons_trap','formula_share','unique_escort'].includes(proposal.type) && ![members[a], members[b]].includes(payer.id)) continue;
     next = linkContract(next, [members[a]!, members[b]!], proposal, squadId, betrayers);
   }
   for (const targetId of proposal.targetIds) next = {...next, relationships: adjustRelationship(next.relationships, targetId, payer.id, {trust: 9 + proposal.depositPieces * 4, grudge: -2})};

@@ -41,7 +41,7 @@ function jsonSafe(value:unknown):boolean {
 const validPieces=(v:unknown)=>Array.isArray(v)&&v.length<=100000&&new Set(v.map(p=>record(p)?p.id:null)).size===v.length&&v.every(p=>record(p)&&str(p.id)&&['MAIN_MATCH','DEATH_MATCH','ZERO_BETRAYAL','COMEBACK','TRADE'].includes(String(p.source))&&['NONE','A','B','C','D'].includes(String(p.glyphId))&&typeof p.isFlipped==='boolean'&&[0,90,180,270].includes(Number(p.rotation)));
 export function isModeRound(v:unknown):v is ModeRound {
   if(!record(v)||!str(v.matchId)||!str(v.gameId)||!['MAIN_MATCH','DEATH_MATCH'].includes(String(v.kind))||!int(v.seed,0xffffffff)||!diff(v.difficulty)||!validM3Players(v.players,v.kind==='MAIN_MATCH'?[3,8]:2)||v.players.filter(p=>p.isHuman).length!==1||!v.players.some(p=>p.id==='human'&&p.isHuman)||!v.players.every(p=>validPieces(p.pieces))||!record(v.burnLedger)||!Object.values(v.burnLedger).every(x=>int(x,100000)))return false;
-  const pool=v.kind==='MAIN_MATCH'?listMainMetadata():listDeathMetadata();if(!pool.some(p=>p.id===v.gameId))return false;
+  const pool=v.kind==='MAIN_MATCH'?listMainMetadata():listDeathMetadata();const meta=pool.find(p=>p.id===v.gameId);if(!meta||v.players.length<meta.minPlayers||v.players.length>meta.maxPlayers)return false;
   if(v.modifierId!==null&&(!str(v.modifierId)||!getModifier(String(v.modifierId))||!listCompatibleModifiers(String(v.gameId),v.kind==='MAIN_MATCH'?'main':'death').some(m=>m.id===v.modifierId)))return false;
   return v.runtime===null||runtimeValid(v.runtime)&&record(v.runtime)&&v.runtime.pluginId===v.gameId&&v.runtime.matchId===v.matchId;
 }

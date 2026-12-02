@@ -5,7 +5,7 @@ import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { Player } from '../../types/game';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
 import type { MainSocialSignal, RelationshipMatrix, SecretContract } from '../../types/social';
-import type { RandomSource } from '../../utils/rng';
+import { createSeededRng, randomIndex, type RandomSource } from '../../utils/rng';
 import { buildAuctionObservation, chooseAuctionBid, chooseAuctionDeclaration } from './ai';
 import type { DifficultyLevel } from '../../v2/types';
 import type { PlayerProfile } from '../../types/meta';
@@ -13,7 +13,15 @@ import { activeTactic } from '../../m2/matchTactics';
 import type {MatchModifier} from '../../v2/pluginTypes';
 import {modifierInitialResource} from '../../m6/modifiers';
 
+/** Pre-M1 archive schedule; new rounds award the settled hidden lot's true value. */
 export const GEM_SCORES = [2, 3, 4, 5, 6] as const;
+export const AUCTION_VALUE_BOUNDS = [10, 50] as const;
+export type AuctionClue =
+  | { kind: 'LOWER'; min: number }
+  | { kind: 'UPPER'; max: number }
+  | { kind: 'PARITY'; parity: 'ODD' | 'EVEN' }
+  | { kind: 'RANGE'; min: number; max: number };
+export interface AuctionLot { round: number; trueValue: number; clues: Record<string, AuctionClue> }
 export type AuctionStatus = 'DECLARE' | 'BIDDING' | 'AWAITING_REVEAL' | 'ROUND_RESULT' | 'FINISHED';
 export type AuctionPrivilege = 'CHIPS' | 'PEEK';
 export type BidBand = '低 0–4' | '中 5–10' | '高 11+';
@@ -24,6 +32,8 @@ export interface AuctionRoundRecord {
   bids: Record<string, number>;
   winnerId: string | null;
   cancelledBidLevels: number[];
+  trueValue?: number;
+  profitByPlayer?: Record<string, number>;
 }
 
 export interface AuctionInput {
@@ -39,6 +49,7 @@ export interface AuctionInput {
   modifier?: MatchModifier;
   allowExpandedPlayers?: boolean;
   m2Enabled?: boolean;
+  rngSeed?: number | string;
 }
 
 /** Private engine state. Render bids only from history, never the sealed bid map. */
@@ -55,9 +66,77 @@ export interface AuctionState extends AuctionInput, WithLoopholes {
   peekUsed: Record<string, boolean>;
   peekInfo: { round: number; targetId: string; band: BidBand } | null;
   keptPacts?: {contractId: string; round: number}[];
+  valuationVersion: 1;
+  /** Engine-only. Never pass this schedule to an opponent or render it directly. */
+  hiddenLots: AuctionLot[];
 }
 
-export function createAuction(input: AuctionInput): AuctionState {
+export function auctionClueMatches(clue: AuctionClue, value: number): boolean {
+  switch (clue.kind) {
+    case 'LOWER': return value >= clue.min;
+    case 'UPPER': return value <= clue.max;
+    case 'PARITY': return value % 2 === (clue.parity === 'ODD' ? 1 : 0);
+    case 'RANGE': return value >= clue.min && value <= clue.max;
+  }
+}
+
+export function describeAuctionClue(clue: AuctionClue): string {
+  switch (clue.kind) {
+    case 'LOWER': return `真值不低于 ${clue.min}`;
+    case 'UPPER': return `真值不高于 ${clue.max}`;
+    case 'PARITY': return `真值为${clue.parity === 'ODD' ? '奇数' : '偶数'}`;
+    case 'RANGE': return `真值在 ${clue.min}–${clue.max} 之间（含边界）`;
+  }
+}
+
+/** Uniform public prior conditioned on this actor's one truthful clue. */
+export function estimateAuctionValue(clue: AuctionClue): number {
+  const possible = Array.from({length: 41}, (_, i) => i + 10).filter(value => auctionClueMatches(clue, value));
+  return possible.length ? possible.reduce((sum, value) => sum + value, 0) / possible.length : 30;
+}
+
+function createHiddenLots(players: Pick<Player, 'id'>[], rng: RandomSource): AuctionLot[] {
+  return Array.from({length: 5}, (_, index) => {
+    const trueValue = 10 + randomIndex(41, rng);
+    const clues = Object.fromEntries(players.map(player => {
+      const kind = randomIndex(4, rng);
+      let clue: AuctionClue;
+      if (kind === 0) clue = {kind: 'LOWER', min: 10 + randomIndex(Math.max(1, trueValue - 10), rng)};
+      else if (kind === 1) clue = {kind: 'UPPER', max: trueValue + Math.min(50 - trueValue, 1 + randomIndex(Math.max(1, 50 - trueValue), rng))};
+      else if (kind === 2) clue = {kind: 'PARITY', parity: trueValue % 2 ? 'ODD' : 'EVEN'};
+      else {
+        const min = Math.max(10, trueValue - 3 - randomIndex(9, rng));
+        clue = {kind: 'RANGE', min, max: Math.min(50, Math.max(trueValue + 3, min + 15))};
+      }
+      return [player.id, clue];
+    }));
+    return {round: index + 1, trueValue, clues};
+  });
+}
+
+/** Upgrade legacy private snapshots without resetting chips, inventories, random cursors or sealed bids. */
+export function upgradeAuctionRuntime(old: Omit<AuctionState, 'hiddenLots' | 'valuationVersion'> & Partial<Pick<AuctionState, 'hiddenLots' | 'valuationVersion'>>): AuctionState {
+  if (old.hiddenLots?.length === 5 && old.valuationVersion === 1) return old as AuctionState;
+  return {...old, valuationVersion: 1, hiddenLots: createHiddenLots(old.players,
+    createSeededRng(old.rngSeed ?? `${old.matchId}:${old.day}:auction-values`))};
+}
+
+/** The only lot projection for UI: local clue and values from completed settlements. */
+export function buildAuctionPublicView(state: AuctionState, viewerId = state.players.find(p => p.isHuman)!.id) {
+  const ownClue = state.hiddenLots[state.round - 1]!.clues[viewerId];
+  if (!ownClue) throw new Error('竞拍观察者不在存活名单中。');
+  const settled = state.history.find(record => record.round === state.round);
+  return {
+    round: state.round, status: state.status, valueBounds: [...AUCTION_VALUE_BOUNDS],
+    ownClue: {...ownClue}, estimatedValue: estimateAuctionValue(ownClue),
+    currentValue: settled?.trueValue ?? null,
+    lots: Array.from({length: 5}, (_, i) => ({round: i + 1, trueValue: state.history.find(h => h.round === i + 1)?.trueValue ?? null})),
+    history: state.history.map(record => ({...record, bids: {...record.bids}, cancelledBidLevels: [...record.cancelledBidLevels],
+      ...(record.profitByPlayer ? {profitByPlayer: {...record.profitByPlayer}} : {})})),
+  };
+}
+
+export function createAuction(input: AuctionInput, rng: RandomSource = createSeededRng(input.rngSeed ?? `${input.matchId}:${input.day}:auction-values`)): AuctionState {
   const survivors = input.players.filter((player) => player.isAlive);
   if (survivors.length < (input.allowExpandedPlayers ? 3 : 4) || survivors.length > (input.allowExpandedPlayers ? 8 : 6) || survivors.filter((player) => player.isHuman).length !== 1
     || new Set(survivors.map((player) => player.id)).size !== survivors.length) throw new Error('竞拍需要三至八名存活者，且包含一名玩家。');
@@ -71,6 +150,7 @@ export function createAuction(input: AuctionInput): AuctionState {
     scores: Object.fromEntries(survivors.map((player) => [player.id, 0])),
     history: [], breaches: [], exchangeCount: {}, peekUsed: {}, peekInfo: null,
     ...(input.m2Enabled ? {keptPacts: []} : {}),
+    valuationVersion: 1, hiddenLots: createHiddenLots(survivors, rng),
   };
 }
 
@@ -160,12 +240,13 @@ export function resolveAuctionRound(state: AuctionState): AuctionState {
     next = breakContract(next, contract.id, betrayerId);
     newBreaches.push({ contractId: contract.id, betrayerId, round: state.round });
   }
-  const gem = GEM_SCORES[state.round - 1]!;
+  const gem = state.hiddenLots[state.round - 1]!.trueValue;
   return {
     ...next,
     players: next.players.map((player): Player => ({ ...player, tempChips: player.tempChips - state.bids[player.id], emotion: player.isTilted ? 'tilt' : player.id === winnerId ? 'smirk' : player.tempChips - state.bids[player.id] < 9 ? 'sweat' : 'calm' })),
     scores: { ...state.scores, ...(winnerId ? { [winnerId]: state.scores[winnerId]! + gem } : {}) },
-    history: [...state.history, { round: state.round, gem, bids: { ...state.bids }, winnerId, cancelledBidLevels }],
+    history: [...state.history, { round: state.round, gem, trueValue: gem, bids: { ...state.bids }, winnerId, cancelledBidLevels,
+      profitByPlayer: Object.fromEntries(state.players.map(player => [player.id, (player.id === winnerId ? gem : 0) - state.bids[player.id]])) }],
     breaches: [...state.breaches, ...newBreaches],
     status: state.round === 5 ? 'FINISHED' : 'ROUND_RESULT',
   };
@@ -190,6 +271,6 @@ export function getAuctionResult(state: AuctionState): MainMatchResult {
     breaches: state.breaches.map((entry) => ({ ...entry })),
     ...(state.m2Enabled ? {keptPacts: state.keptPacts?.map((fact) => ({...fact})) ?? []} : {}),
     playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0, betrayalsCommitted: state.breaches.filter((entry) => entry.betrayerId === human.id).length, piecesBurned: (state.exchangeCount[human.id] ?? 0) + Number(state.peekUsed[human.id] ?? false) },
-    summaryLog: state.history.map((record) => `竞拍 R${record.round}：${record.winnerId ? `${state.players.find((player) => player.id === record.winnerId)!.name}获得 ${record.gem} 分宝石` : '所有报价撞车，宝石流拍'}。`),
+    summaryLog: state.history.map((record) => `竞拍 R${record.round}：${record.winnerId ? `${state.players.find((player) => player.id === record.winnerId)!.name}获得真值 ${record.gem} 分拍品，出价 ${record.bids[record.winnerId]}，${record.gem >= record.bids[record.winnerId] ? '赚' : '超付'} ${Math.abs(record.gem - record.bids[record.winnerId])}` : '所有报价撞车，拍品流拍'}。`),
   };
 }

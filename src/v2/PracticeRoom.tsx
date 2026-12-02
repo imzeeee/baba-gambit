@@ -33,7 +33,9 @@ export default function PracticeRoom({onBack}: {onBack: () => void}) {
   const start = (gameId: string, kind: PracticeSession['kind']) => {
     const seed = newRunSeed();
     const all = createV2SeasonPlayers(8, createSeededRng(seed));
-    const players = all.slice(0, kind === 'DEATH_MATCH' ? 2 : count).map((player) => ({...player, pieces: privilege ? [{id: `practice-${seed}-${player.id}`, source: 'TRADE' as const, glyphId: 'NONE' as const, isFlipped: false, rotation: 0 as const}] : []}));
+    const game = kind==='MAIN_MATCH'?getMainPlugin(gameId):getDeathPlugin(gameId);
+    const actualCount = kind==='DEATH_MATCH'?2:Math.max(game.minPlayers,Math.min(game.maxPlayers,count));
+    const players = all.slice(0, actualCount).map((player) => ({...player, pieces: privilege ? [{id: `practice-${seed}-${player.id}`, source: 'TRADE' as const, glyphId: 'NONE' as const, isFlipped: false, rotation: 0 as const}] : []}));
     completed.current = false; runtime.current = null; setResult(null);
     setSession({id: `practice-${seed}-${Date.now()}`, gameId, kind, players, seed, difficulty});
   };

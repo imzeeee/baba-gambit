@@ -5,7 +5,7 @@ import {readPsyche} from './engine';
 import {readInsightRuntime,type InsightRuntime} from './mindReading';
 import type {NpcPsyche} from './types';
 
-const games=new Set(['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip']);
+const games=new Set(['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','uniqueMinimum','lifetimeAuction','auditLedger','smuggling']);
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=250;
 

@@ -4,6 +4,11 @@ export type ArchiveId = '01' | '02' | '03' | '04';
 export type PuzzleGlyphId = Exclude<GlyphId, 'NONE'>;
 
 export interface PlayerProfile {
+  sniperHands?:number;sniperRaises?:number;sniperShots?:number;sniperHits?:number;sniperPeeks?:number;sniperLures?:number;siegeMoves?:number;siegeWalls?:number;siegeBlasts?:number;siegeTerritory?:number;siegeZeroMoves?:number;unknownMoves?:number;unknownTriggers?:number;unknownPushes?:number;unknownExiles?:number;unknownDecodes?:number;
+  auditRounds?:number;auditCorrect?:number;auditQuestions?:number;auditExposures?:number;auditChecks?:number;
+  smugglingRounds?:number;smugglingLoads?:number;smugglingDoubts?:number;smugglingEmptyTraps?:number;smugglingTips?:number;smugglingScans?:number;
+  uniqueRounds?:number;uniqueWins?:number;uniqueCollisions?:number;uniqueEscorts?:number;uniquePeeks?:number;
+  timeRounds?:number;timeWins?:number;timeSecondsSpent?:number;timeZeroBids?:number;timePeeks?:number;timeTraps?:number;
   formulaRounds?:number; formulaExactHits?:number; formulaBids?:number; formulaBidSpent?:number; formulaPacts?:number; formulaBetrayals?:number; formulaBurns?:number;
   shogiMoves?:number; shogiCaptures?:number; shogiDrops?:number; shogiUndos?:number; shogiTryWins?:number;
   flipMoves?:number; flipCaptured?:number; flipCornerMoves?:number; flipPeeks?:number;

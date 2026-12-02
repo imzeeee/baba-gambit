@@ -79,7 +79,8 @@ function roster(seed:number,count:number,inventory:PieceItem[],archetypes?:strin
 }
 function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'>):ModeRound {
   const {gameId,kind}=endlessDraw(run.seed,run.round),seed=deriveRngSeed(run.seed,`endless-round-${run.round}`),difficulty=endlessDifficulty(run.initialDifficulty,run.streak);
-  const count=kind==='DEATH_MATCH'?2:3+Math.floor(createSeededRng(deriveRngSeed(seed,'size'))()*6);
+  const metadata=kind==='MAIN_MATCH'?getMainMetadata(gameId):getDeathMetadata(gameId);
+  const count=kind==='DEATH_MATCH'?2:metadata.minPlayers+Math.floor(createSeededRng(deriveRngSeed(seed,'size'))()*(metadata.maxPlayers-metadata.minPlayers+1));
   const matchId=`${run.id}-round-${run.round}`;
   return {matchId,gameId,kind,seed,difficulty,players:roster(seed,count,run.pieces).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
 }
@@ -139,7 +140,8 @@ export function burnModePiece(round:ModeRound,id:string,reason:string):ModeRound
 export function createArena(config:ArenaConfig,id=`arena-${config.seed}`):ArenaRun {
   const kind=config.kind==='MAIN_MATCH'?'main':'death';
   if(!Number.isInteger(config.count)||(kind==='main'?(config.count<3||config.count>8):config.count!==2)||!difficulties.includes(config.difficulty)||!Number.isInteger(config.seed)||config.seed<0||config.seed>0xffffffff||config.archetypes.length!==config.count-1||config.archetypes.some(id=>!Object.hasOwn(ARCHETYPES,id)))throw new Error('擂台阵容、难度或种子无效。');
-  if(kind==='main')getMainMetadata(config.gameId);else getDeathMetadata(config.gameId);
+  const meta=kind==='main'?getMainMetadata(config.gameId):getDeathMetadata(config.gameId);
+  if(config.count<meta.minPlayers||config.count>meta.maxPlayers)throw new Error('本项目的人数不符合入席条件。');
   if(config.modifierId&&!listCompatibleModifiers(config.gameId,kind).some(m=>m.id===config.modifierId))throw new Error('这款游戏不兼容所选词条。');
   return {id,config:structuredClone(config),stage:'PLAYING',result:null,current:{matchId:id,gameId:config.gameId,kind:config.kind,seed:config.seed,difficulty:config.difficulty,modifierId:config.modifierId,players:roster(config.seed,config.count,pieces(`${id}-opening`,3),config.archetypes),runtime:null,burnLedger:{}}};
 }

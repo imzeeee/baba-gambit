@@ -12,7 +12,7 @@ import {createNewMain,buildNewMainObservation,chooseNewMain} from '../src/m3/mai
 import {createDarkHorse,buildHorseObservation,chooseHorseOrder,isHorseOrderLegal} from '../src/minigames/darkHorseRace/engine';
 import {createPsyche} from '../src/v3/psychology/engine';
 import {createSilentContact,getSilentContactObservation,chooseContactAcceptance,chooseContactInvitation} from '../src/minigames/silentContact/engine';
-import {createFormulaRush,buildFormulaObservation,chooseFormulaBid,type FormulaCard} from '../src/minigames/formulaRush/engine';
+import {createFormulaRush,buildFormulaObservation,chooseFormulaBid,scoreFormulaPicks,type FormulaCard} from '../src/minigames/formulaRush/engine';
 import {createTrackedRng} from '../src/v2/random';
 import type {DifficultyLevel} from '../src/v2/types';
 import type {MainMatchInitContext} from '../src/v2/pluginTypes';
@@ -72,9 +72,9 @@ for(const difficulty of ['rookie','pro','god'] as const){
     assert.equal(chooseContactInvitation(before,()=>.5),'human');assert.notEqual(chooseContactInvitation(after,()=>.5),'human');
     assert.equal(chooseContactAcceptance(before,'human',()=>.5),true);assert.equal(chooseContactAcceptance(after,'human',()=>.5),false);
   });
-  test(`risk public lead raises actual formula symbol contest bids at ${difficulty}`,()=>{
+  test(`risk public lead raises formula public symbol denial priority at ${difficulty}`,()=>{
     const get=(active:boolean)=>{const s=createFormulaRush(context(active,difficulty),()=>.4),id=npc(s.players).id;s.scores=scores(s.players);s.target=10;s.hands[id]=[{id:'five',kind:'NUMBER',value:5},{id:'two',kind:'NUMBER',value:2},{id:'plus',kind:'OPERATOR',value:'+'}];s.pool=[{id:'times',kind:'OPERATOR',value:'×'}];return buildFormulaObservation(s,id);};
-    assert.ok(chooseFormulaBid(get(true),()=>.5).amount>chooseFormulaBid(get(false),()=>.5).amount);
+    const before=get(false),after=get(true);before.publicHands.human=[{id:'public-five',kind:'NUMBER',value:5},{id:'public-two',kind:'NUMBER',value:2},{id:'public-plus',kind:'OPERATOR',value:'+'}];after.publicHands.human=structuredClone(before.publicHands.human);assert.ok(scoreFormulaPicks(after,()=>.5)[0]!.utility>scoreFormulaPicks(before,()=>.5)[0]!.utility);assert.equal(chooseFormulaBid(after,()=>.5).cardId,'times');assert.equal(chooseFormulaBid(after,()=>.5).amount,0);
   });
 }
 
@@ -101,7 +101,7 @@ test('all seven pressure paths ignore sealed choices, undisclosed events, other 
   for(const game of ['commonsPlunder','goldenMean'] as const){const s=createNewMain(game,ctx);s.scores=scores(ctx.players);forbid(s,'choices');assert.ok(buildNewMainObservation(s,id).leaderThreat);}
   const horse=createDarkHorse(ctx,()=>.4);horse.cash.human=40;forbid(horse,'events');forbid(horse,'orders');const intel=horse.intel;horse.intel=new Proxy(intel,{get(target,key:string){if(key!==id)throw Error('other private intel read');return target[key];}});assert.ok(buildHorseObservation(horse,id).leaderThreat);
   const contact=createSilentContact(ctx,()=>.4);contact.scores=scores(ctx.players);forbid(contact,'infected');forbid(contact,'choices');assert.ok(getSilentContactObservation(contact,id).leaderThreat);
-  const formula=createFormulaRush(ctx,()=>.4);formula.scores=scores(ctx.players);forbid(formula,'bids');const hands=formula.hands;formula.hands=new Proxy(hands,{get(target,key:string):FormulaCard[]{if(key!==id)throw Error('other hidden hand read');return target[key]!;}});assert.ok(buildFormulaObservation(formula,id).leaderThreat);
+  const formula=createFormulaRush(ctx,()=>.4);formula.scores=scores(ctx.players);forbid(formula,'bids');const ultimates=formula.ultimates;formula.ultimates=new Proxy(ultimates,{get(target,key:string):FormulaCard{if(key!==id)throw Error('other hidden ultimate read');return target[key]!;}});assert.ok(buildFormulaObservation(formula,id).leaderThreat);
 });
 
 test('without an active experience every actual AI path keeps exactly its prior decision and RNG consumption',()=>{

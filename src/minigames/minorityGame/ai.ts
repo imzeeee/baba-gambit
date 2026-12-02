@@ -1,6 +1,6 @@
 import { clamp, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
 import type { RandomSource } from '../../utils/rng';
-import type { MinorityObservation, VoteSide } from './engine';
+import type { MinorityConfidence, MinorityObservation, VoteSide } from './engine';
 import {mentalPolicy,mentalPersonality,mentalMemory} from '../../v3/psychology/decision';
 import {resolveIntelDirective} from '../../v3/intrigue/intel';
 
@@ -14,8 +14,8 @@ export function chooseMinorityDeclaration(observation: MinorityObservation, rng:
   if (observation.m2Enabled && coop?.tactical?.type === 'target_focus') return opposite(coop.assignedSide);
   if (coop && (observation.actor.personality.loyalty >= 0.75 || coop.plannedBetrayal)) return coop.assignedSide;
   return sampleSoftmax([
-    { action: 'A' as const, utility: 45 + observation.actor.personality.risk * 15 },
-    { action: 'B' as const, utility: 45 + observation.actor.personality.logic * 15 },
+    { action: 'A' as const, utility: 45 + observation.actor.personality.risk * 15 + observation.odds.A * 2 },
+    { action: 'B' as const, utility: 45 + observation.actor.personality.logic * 15 + observation.odds.B * 2 },
   ], observation.actor.personality.logic, rng);
 }
 
@@ -48,13 +48,33 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
       probability = probability * 0.72 + (publicA > observation.participants.length / 2 ? 0.18 : 0.82) * 0.28;
       if (observation.difficulty === 'god') probability = probability * 0.8 + (probability > 0.5 ? 0.3 : 0.7) * 0.2;
     }
+    // The high-payoff side attracts a crowd; history supplies only aggregate crowding.
+    if (observation.difficulty !== 'rookie') {
+      const history = observation.history;
+      const totalA = history.reduce((sum, record) => sum + record.counts.A, 0);
+      const totalVotes = history.reduce((sum, record) => sum + record.counts.A + record.counts.B, 0);
+      const habit = totalVotes ? totalA / totalVotes : .5;
+      const oddsPressure = (observation.odds.A - observation.odds.B) * .035;
+      probability = clamp(probability * .82 + habit * .18 + oddsPressure, .08, .92);
+      if (observation.difficulty === 'god') probability = clamp(probability + (probability > .5 ? -.04 : .04), .08, .92);
+    }
     return [other.id, probability] as const;
   }));
   const expectedA = [...probabilityA.values()].reduce((sum, value) => sum + value, 0);
   const allSignals = observation.signals.reduce((sum, signal) => sum + signal.weight, 0);
   const candidates = (['A', 'B'] as VoteSide[]).map((vote) => {
     const same = vote === 'A' ? expectedA : others.length - expectedA;
-    let utility = 48 + (others.length - 2 * same) * (6 + logic * 5) + risk * 6;
+    // Poisson-binomial estimate from legal beliefs, never the sealed vote array.
+    let distribution = [1];
+    for (const probability of probabilityA.values()) {
+      const follows = vote === 'A' ? probability : 1 - probability;
+      const next = Array(distribution.length + 1).fill(0) as number[];
+      distribution.forEach((chance, count) => {next[count] += chance * (1 - follows); next[count + 1] += chance * follows;});
+      distribution = next;
+    }
+    const minorityChance = distribution.reduce((sum, chance, count) => sum + (count + 1 < observation.participants.length / 2 ? chance : 0), 0);
+    const expectedGain = minorityChance * (observation.odds[vote] + 1) - 1;
+    let utility = 48 + (others.length - 2 * same) * (4 + logic * 3) + expectedGain * (8 + logic * 12) + risk * 6;
     // Crowding the leader's announced camp can turn it into the losing majority.
     if(observation.leaderThreat&&vote===observation.declarations[observation.leaderThreat.targetId])utility+=observation.leaderThreat.weight*35;
     if(policy){
@@ -98,7 +118,7 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
     // Being probed makes a low-loyalty actor more prone to changing a public stance.
     if (observation.declarations[observation.actor.id] !== vote) utility += allSignals * (1 - loyalty) * 4;
     if(observation.control?.bias?.side===vote)utility+=observation.control.bias.weight;
-    return { action: vote, utility };
+    return { action: vote, utility, expectedGain, minorityChance };
   });
   const faithful = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE'
     && (policy?.noFirstBetrayal||!contract.plannedBetrayal && loyalty >= 0.9));
@@ -109,10 +129,18 @@ export function chooseMinorityVote(observation: MinorityObservation, rng: Random
   const { effective, candidates } = scoreMinorityVotes(observation);
   const command=resolveIntelDirective(observation.actor,'minorityGame',observation.matchId??'')?.command;
   const forced=observation.control?.lockedSide??observation.control?.hedgeSide??(command?.kind==='VOTE_A'?'A':command?.kind==='VOTE_B'?'B':null);
-  if(forced)return {vote:forced as VoteSide,probabilities:[{action:forced as VoteSide,utility:100,probability:1}],effective};
+  const vote = forced as VoteSide | null ?? sampleSoftmax(candidates, effective.personality.logic, rng);
+  const estimate = candidates.find(candidate => candidate.action === vote)?.expectedGain ?? -1;
+  const policy = mentalPolicy(observation.actor, {gameId: 'minorityGame', round: observation.round});
+  const memory = mentalMemory(observation.actor);
+  const scores = Object.values(observation.scores);
+  const gap = scores.length ? (observation.scores[observation.actor.id] ?? 0) - Math.max(...scores) : 0;
+  // Confidence costs score exposure only, never coins. Psychology modifies the risk budget.
+  const confidence: MinorityConfidence = policy?.collapse === 'ALL_IN' ? 2 : policy?.collapse === 'FOLLOW' ? 1
+    : estimate > .35 + effective.personality.logic * .15 - effective.personality.risk * .4 - Math.min(0, gap) * .01 + memory.voteAgainstPlayer * .02 ? 2 : 1;
   return {
-    vote: sampleSoftmax(candidates, effective.personality.logic, rng),
-    probabilities: softmax(candidates, effective.personality.logic),
+    vote, confidence,
+    probabilities: forced ? [{action: vote, utility: 100, probability: 1}] : softmax(candidates, effective.personality.logic),
     effective,
   };
 }

@@ -10,7 +10,7 @@ import {emptySaveSlots,createSaveRecord,serializeSaveSlots,parseSaveSlots,isRunS
 import {createMetaStore} from '../src/store/useMetaStore';
 import {ensureM2,enterRoom,proposeTactic,respondNegotiation} from '../src/m2/engine';
 import {validateTacticalTerms} from '../src/m2/persistence';
-import {createFormulaRush,prepareFormulaBids,lockFormulaBid,resolveFormulaAuction,lockFormulaExpression,searchFormula,resolveFormulaRound,advanceFormulaRound,getFormulaRushResult,type FormulaRushState} from '../src/minigames/formulaRush/engine';
+import {prepareFormulaDraft,lockFormulaPick,availableFormulaPool,formulaHand,createFormulaRush,prepareFormulaBids,lockFormulaBid,resolveFormulaAuction,lockFormulaExpression,searchFormula,resolveFormulaRound,advanceFormulaRound,getFormulaRushResult,type FormulaRushState} from '../src/minigames/formulaRush/engine';
 import {createTwelveShogi,legalShogiActions,applyShogiAction} from '../src/minigames/twelveShogi/engine';
 import {createNineGridFlip,placeFlipCard} from '../src/minigames/nineGridFlip/engine';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../src/v2/pluginTypes';
@@ -87,7 +87,7 @@ test('M5 profile fields persist and reloaded event IDs do not inflate lifetime s
   createMetaStore({storage}).getState().recordProfile(delta,'m5-profile');const restored=createMetaStore({storage});restored.getState().recordProfile(delta,'m5-profile');
   for(const [key,value] of Object.entries(delta))assert.equal(restored.getState().playerProfile[key as keyof typeof delta],value);
 });
-function playFormula(s:FormulaRushState,rng:()=>number):FormulaRushState{while(s.status!=='FINISHED'){s=prepareFormulaBids(s,rng);s=lockFormulaBid(s,'human',{cardId:null,amount:0});s=resolveFormulaAuction(s);s=lockFormulaExpression(s,'human',searchFormula(s.hands.human!,s.target,'pro'));s=resolveFormulaRound(s);if(s.status==='ROUND_RESULT')s=advanceFormulaRound(s,rng);}return s;}
+function playFormula(s:FormulaRushState,rng:()=>number):FormulaRushState{while(s.status!=='FINISHED'){s=prepareFormulaDraft(s,rng);while(s.status==='CHOOSING')s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,rng);s=lockFormulaExpression(s,'human',searchFormula(formulaHand(s,'human'),s.target,'pro'));s=resolveFormulaRound(s);if(s.status==='ROUND_RESULT')s=advanceFormulaRound(s,rng);}return s;}
 test('real formula main integrates with all five days and seeded seven-pool finals without survivor regression',()=>{
   let s=host(70);s={...s,mainSchedule:['formulaRush',...s.mainSchedule!.filter(id=>id!=='formulaRush')].slice(0,5)};const rng=createSeededRng(70);
   for(let day=1;day<=5;day++){

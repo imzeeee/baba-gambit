@@ -14,7 +14,7 @@ test('cold-store title keeps only five primary actions and the quiet global vers
   const markup=renderToStaticMarkup(createElement(TitleMenu,{canContinue:false,...callbacks}));
   for(const label of ['继续清算','开始新局','读取存档','纯玩模式','黑箱档案'])assert.ok(markup.includes(label),label);
   for(const action of TITLE_ACTIONS)assert.equal((markup.match(new RegExp(`data-title-action="${action}"`,'g'))??[]).length,1);
-  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('3.3.0'));
+  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('3.4.0'));
   assert.equal(markup.includes('v2-save-slots'),false);assert.equal(markup.includes('v2-practice-games'),false);assert.equal(markup.includes('m6-pure-menu'),false);
 });
 

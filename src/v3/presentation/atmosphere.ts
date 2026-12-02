@@ -1,7 +1,7 @@
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 export interface MatchAtmosphereFacts {id:string;death:boolean;critical:boolean;pressure:number;shock:boolean}
-const deathIds=new Set(['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip']);
+const deathIds=new Set(['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw']);
 const chipIds=new Set(['blindAuction','darkHorseRace','formulaRush','indianPoker','limitedRps']);
 /** A presentation DTO reads own resources and public phase only, never concealed cards/identities. */
 export function matchAtmosphereFacts(runtime:PluginRuntimeSnapshot|undefined,players:readonly Player[],id:string,gameId:string,highPressureCue=false):MatchAtmosphereFacts {

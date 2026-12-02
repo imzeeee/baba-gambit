@@ -6,7 +6,7 @@ import { chooseMinorityVote, scoreMinorityVotes } from '../src/minigames/minorit
 import {
   advanceMinorityRound, assignedCoopSide, buildMinorityObservation, burnGhostVote, createMinorityGame,
   declareMinorityRound, getMinorityPublicView, getMinorityResult, lockMinorityVote, lockMinorityVotes,
-  resolveMinorityRound, type MinorityState, type VoteSide,
+  resolveMinorityRound, upgradeMinorityRuntime, validateV34MinorityRuntime, minorityRoundOdds, type MinorityState, type VoteSide,
 } from '../src/minigames/minorityGame/engine';
 import type { PieceItem } from '../src/types/game';
 import type { SecretContract } from '../src/types/social';
@@ -45,63 +45,70 @@ test('minority initializes only season survivors and keeps every current season 
   assert.equal(createMinorityGame(withDead).activeIds.includes('chen-yu'), false);
 });
 
-test('odd-player strict minority wins, scores and reports an exhaustive ranking with earliest exits last', () => {
-  const state = resolveMinorityRound(locked(fixture(), ['A', 'A', 'B', 'B', 'B']));
-  assert.equal(state.phase, 'FINISHED');
-  assert.deepEqual(state.activeIds, ['human', 'lin-mo']);
-  assert.equal(state.scores.human, 1);
-  assert.ok(state.players.every((player) => player.isAlive), 'This game eliminates from the main event, not from the season.');
-  const result = getMinorityResult(state);
+function finish(state: MinorityState): MinorityState {
+  let next = state;
+  while (next.phase !== 'FINISHED') {
+    if (next.phase === 'ROUND_RESULT') next = advanceMinorityRound(next);
+    next = resolveMinorityRound(locked(next, next.activeIds.map(() => 'A')));
+  }
+  return next;
+}
+
+test('odd-player strict minority scores asymmetric odds while all players remain through five rounds', () => {
+  const start = fixture();
+  const state = resolveMinorityRound(locked(start, ['A', 'A', 'B', 'B', 'B']));
+  assert.equal(state.phase, 'ROUND_RESULT');
+  assert.deepEqual(state.activeIds, start.activeIds);
+  assert.equal(state.scores.human, start.odds.A);
+  assert.equal(state.scores['su-wan'], -1);
+  assert.ok(state.players.every(player => player.isAlive));
+  const ended = finish(state), result = getMinorityResult(ended);
+  assert.equal(ended.history.length, 5);
   assert.equal(result.gameId, 'minorityGame');
   assert.equal(result.matchId, 'minority-test');
-  assert.deepEqual(new Set(result.rankingIds), new Set(state.players.map((player) => player.id)));
-  assert.deepEqual(new Set(result.winnerIds), new Set(['human', 'lin-mo']));
-  assert.ok(['lu-xiao', 'su-wan', 'chen-yu'].includes(result.loserId));
+  assert.deepEqual(new Set(result.rankingIds), new Set(state.players.map(player => player.id)));
+  assert.deepEqual(result.winnerIds, [result.rankingIds[0]]);
   assert.equal(result.loserId, result.rankingIds.at(-1));
   assert.equal(result.detainedPlayerId, result.rankingIds.at(-2));
 });
 
-test('even-player tie triggers one revote without score or participant removal', () => {
+test('even-player tie deducts the confidence multiplier and advances without revoting or removal', () => {
   const start = fixture(4);
   const tied = resolveMinorityRound(locked(start, ['A', 'A', 'B', 'B']));
   assert.equal(tied.phase, 'ROUND_RESULT');
-  assert.equal(tied.history[0].outcome, 'REVOTE');
-  assert.equal(tied.tieStreak, 1);
+  assert.equal(tied.history[0].outcome, 'TIE');
+  assert.equal(tied.tieStreak, 0);
   assert.deepEqual(tied.activeIds, start.activeIds);
-  assert.deepEqual(tied.scores, start.scores);
+  assert.deepEqual(Object.values(tied.scores), [-1,-1,-1,-1]);
   const next = advanceMinorityRound(tied);
   assert.equal(next.round, 2);
   assert.deepEqual(next.votes, {});
+  assert.deepEqual(next.confidence, {});
   assert.deepEqual(next.declarations, {});
 });
 
-test('second tie removes the poorest participant with contestant-number tiebreak and then converges', () => {
+test('repeated ties keep everyone in play and finish with a deterministic total score ranking', () => {
   let state = fixture(4, true);
-  state = { ...state, players: state.players.map((player) => player.id === 'su-wan' ? { ...player, pieces: [] } : player) };
-  state = resolveMinorityRound(locked(state, ['A', 'A', 'B', 'B']));
-  state = resolveMinorityRound(locked(advanceMinorityRound(state), ['A', 'A', 'B', 'B']));
-  assert.equal(state.history.at(-1)!.outcome, 'FORCED');
-  assert.equal(state.history.at(-1)!.forcedId, 'su-wan');
-  assert.equal(state.activeIds.length, 3);
-  assert.equal(state.tieStreak, 0);
-  state = resolveMinorityRound(locked(advanceMinorityRound(state), ['A', 'B', 'B']));
-  assert.equal(state.phase, 'FINISHED');
-  assert.equal(state.activeIds.length, 1);
-  assert.equal(getMinorityResult(state).loserId, 'su-wan');
-});
-
-test('an empty camp cannot win a zero-versus-all ballot and repeated empty camps cannot deadlock', () => {
-  let state = fixture(6);
-  let attempts = 0;
-  while (state.phase !== 'FINISHED' && attempts < 20) {
-    state = resolveMinorityRound(locked(state, state.activeIds.map(() => 'A')));
-    attempts++;
-    if (state.phase === 'ROUND_RESULT') state = advanceMinorityRound(state);
+  state = {...state, players: state.players.map(player => player.id === 'su-wan' ? {...player, pieces: []} : player)};
+  for (let round = 1; round <= 5; round++) {
+    state = resolveMinorityRound(locked(state, ['A','A','B','B']));
+    assert.equal(state.activeIds.length, 4);
+    assert.equal(state.history.at(-1)!.outcome, 'TIE');
+    if (round < 5) state = advanceMinorityRound(state);
   }
   assert.equal(state.phase, 'FINISHED');
-  assert.equal(state.activeIds.length, 2);
-  assert.equal(attempts, 8);
-  assert.ok(state.history.every((record) => record.outcome !== 'MINORITY'));
+  assert.deepEqual(Object.values(state.scores), [-5,-5,-5,-5]);
+  assert.equal(getMinorityResult(state).loserId, 'su-wan');
+  assert.deepEqual(getMinorityResult(JSON.parse(JSON.stringify(state))), getMinorityResult(state));
+});
+
+test('empty camps cannot score and every unanimous game ends after exactly five rounds', () => {
+  const state = finish(fixture(6));
+  assert.equal(state.phase, 'FINISHED');
+  assert.equal(state.activeIds.length, 6);
+  assert.equal(state.history.length, 5);
+  assert.ok(state.history.every(record => record.outcome === 'TIE'));
+  assert.deepEqual(Object.values(state.scores), [-5,-5,-5,-5,-5,-5]);
 });
 
 test('ghost ballot reverses a real tie, consumes exactly one piece and keeps its owner out of public projection', () => {
@@ -111,7 +118,9 @@ test('ghost ballot reverses a real tie, consumes exactly one piece and keeps its
   assert.equal(burned.players[0].pieces.length, 0);
   const state = resolveMinorityRound(locked(burned, ['A', 'A', 'B', 'B']));
   assert.deepEqual(state.history[0].counts, { A: 2, B: 3 });
-  assert.deepEqual(state.activeIds, ['human', 'lin-mo']);
+  assert.deepEqual(state.activeIds, initial.activeIds);
+  assert.equal(state.scores.human, initial.odds.A);
+  assert.equal(state.scores['su-wan'], -1);
   const publicView = getMinorityPublicView(state, 'lin-mo');
   assert.equal('votes' in publicView, false);
   assert.equal('ghosts' in publicView, false);
@@ -124,7 +133,7 @@ test('ghost-only minority has no real survivor and must be treated as a standoff
   const state = resolveMinorityRound(locked(burnGhostVote(declarations(fixture(5, true)), 'human', 'B'), ['A', 'A', 'A', 'A', 'A']));
   assert.equal(state.phase, 'ROUND_RESULT');
   assert.deepEqual(state.history[0].counts, { A: 5, B: 1 });
-  assert.equal(state.history[0].outcome, 'REVOTE');
+  assert.equal(state.history[0].outcome, 'TIE');
   assert.equal(state.activeIds.length, 5);
 });
 
@@ -149,12 +158,12 @@ test('phase and duplicate ballot guards reject early reveals, repeat ballots and
   assert.throws(() => lockMinorityVote(voted, 'human', 'B'));
   assert.throws(() => lockMinorityVote(voted, 'unknown', 'A'));
   assert.throws(() => declareMinorityRound(declared, 'B'));
-  const finished = resolveMinorityRound(locked(initial, ['A', 'B', 'B', 'B', 'B']));
+  const finished = finish(resolveMinorityRound(locked(initial, ['A', 'B', 'B', 'B', 'B'])));
   assert.throws(() => advanceMinorityRound(finished));
   assert.throws(() => lockMinorityVotes(finished, 'A'));
 });
 
-test('honored opposite-camp contracts stay intact and ensure one partner reaches the strict minority', () => {
+test('honored opposite-camp contracts stay intact and award the strict minority without removing the other partner', () => {
   const initial = coop(fixture(), 'chen-yu');
   assert.equal(assignedCoopSide(initial, initial.contracts[0], 'chen-yu'), 'A');
   assert.equal(assignedCoopSide(initial, initial.contracts[0], 'human'), 'B');
@@ -176,7 +185,7 @@ test('a realized deceptive joint-vote betrayal updates trust, grudge, memory, em
   assert.equal(state.players.find((player) => player.isHuman)!.isTilted, true);
   assert.equal(state.players.find((player) => player.isHuman)!.emotion, 'tilt');
   assert.match(state.log.join('\n'), /苏晚违背联合投票约定/);
-  assert.equal(getMinorityResult(state).breaches.length, 1);
+  assert.equal(getMinorityResult(finish(state)).breaches.length, 1);
   assert.deepEqual(initial, snapshot);
 });
 
@@ -218,21 +227,82 @@ test('intelligence and believed rumors alter actual vote utilities while truthfu
   assert.notDeepEqual(scoreMinorityVotes(buildMinorityObservation(informed, 'lin-mo')).candidates, baseline.candidates);
 });
 
-test('human exit from the main event leaves a complete NPC-only continuation rather than a dead end', () => {
-  let state = resolveMinorityRound(locked(fixture(6), ['A', 'A', 'A', 'A', 'B', 'B']));
-  assert.equal(state.phase, 'FINISHED');
-  assert.equal(state.activeIds.includes('human'), false);
-  assert.ok(getMinorityResult(state).rankingIds.includes('human'));
-  // A standoff-forced human exit with three remaining NPCs must support both normal stage helpers.
-  const base = fixture(4);
-  let spectator = { ...base, players: base.players.map((player) => ({ ...player,
-    pieces: player.isHuman ? [] : [{ id: player.id, source: 'TRADE', glyphId: 'NONE', isFlipped: false, rotation: 0 } as PieceItem],
-  })) };
-  spectator = resolveMinorityRound(locked(spectator, ['A', 'A', 'B', 'B']));
-  spectator = resolveMinorityRound(locked(advanceMinorityRound(spectator), ['A', 'A', 'B', 'B']));
-  assert.equal(spectator.activeIds.includes('human'), false);
-  assert.equal(spectator.activeIds.length, 3);
-  state = declareMinorityRound(advanceMinorityRound(spectator), undefined, createSeededRng(9));
-  state = lockMinorityVotes(state, undefined, createSeededRng(10));
+test('human remains active through every round even after a majority loss or repeated ties', () => {
+  let state = resolveMinorityRound(locked(fixture(6), ['A','A','A','A','B','B']));
+  assert.equal(state.phase, 'ROUND_RESULT');
+  assert.equal(state.activeIds.includes('human'), true);
+  state = declareMinorityRound(advanceMinorityRound(state), 'A', createSeededRng(9));
+  state = lockMinorityVotes(state, 'B', createSeededRng(10), 2);
   assert.equal(state.phase, 'REVEAL');
+  assert.equal(state.confidence.human, 2);
+  assert.ok(getMinorityResult(finish(resolveMinorityRound(state))).rankingIds.includes('human'));
+});
+
+test('confidence locks atomically with a vote and doubles both gains and losses without spending pieces', () => {
+  const initial = declarations(fixture(5, true));
+  let state = lockMinorityVote(initial, 'human', 'A', 2);
+  assert.equal(state.confidence.human, 2);
+  assert.throws(() => lockMinorityVote(state, 'human', 'B', 1));
+  assert.throws(() => lockMinorityVotes(initial, 'A', () => .5, 3 as 2));
+  for (const id of initial.activeIds.filter(id => id !== 'human')) state = lockMinorityVote(state, id, 'B', 2);
+  state = resolveMinorityRound(state);
+  assert.equal(state.scores.human, initial.odds.A * 2);
+  assert.equal(state.scores['lin-mo'], -2);
+  assert.deepEqual(state.players.map(p => p.pieces), initial.players.map(p => p.pieces));
+  assert.equal(state.sealedRounds[0].confidence.human, 2);
+  assert.equal(state.sealedRounds[0].votes.human, 'A');
+  assert.deepEqual(state.sealedRounds[0].odds, initial.odds);
+  assert.equal(validateV34MinorityRuntime(state), true);
+});
+
+test('public observations never access sealed ballots, confidence, ghost owners or archived commitments at any difficulty', () => {
+  for (const difficulty of ['rookie','pro','god'] as const) {
+    const state = {...declarations(fixture()), difficulty};
+    for (const key of ['votes','confidence','ghosts','ghostUsed','sealedRounds']) Object.defineProperty(state,key,{get:()=>{throw Error(`${key} leaked`);}});
+    const observed = buildMinorityObservation(state, 'lin-mo');
+    assert.deepEqual(observed.odds, state.odds);
+    assert.deepEqual(chooseMinorityVote(observed, createSeededRng(42)), chooseMinorityVote(observed, createSeededRng(42)));
+  }
+});
+
+test('round odds are asymmetric, seeded and stable across reload and UI-independent random draws', () => {
+  const state = fixture();
+  const odds = Array.from({length: 5}, (_, index) => minorityRoundOdds(state, index + 1));
+  assert.ok(odds.every(value => value.A !== value.B && value.A + value.B === 6));
+  assert.deepEqual(odds, Array.from({length: 5}, (_, index) => minorityRoundOdds(JSON.parse(JSON.stringify(state)), index + 1)));
+  assert.ok(Array.from({length: 20}, (_, rngSeed) => minorityRoundOdds({...state,rngSeed},1)).some(value => value.A !== odds[0].A));
+});
+
+test('new runtime validator rejects forged confidence, missing seats and inconsistent round history', () => {
+  const state = fixture();
+  assert.equal(validateV34MinorityRuntime(state), true);
+  for (const changed of [{...state,confidence:{human:3}}, {...state,scores:{...state.scores,human:-11}}, {...state,activeIds:['human']}, {...state,round:6}, {...state,phase:'FINISHED'}]) assert.equal(validateV34MinorityRuntime(changed), false);
+});
+
+test('legacy upgrade preserves snapshot pieces, difficulty, day, spent ghost and paid control while safely restarting obsolete rounds', () => {
+  const initial = declarations(fixture(4, true));
+  initial.ghostUsed = ['human']; initial.players[0].pieces = [];
+  const old: Record<string, unknown> = {...initial, round: 2, phase: 'ROUND_RESULT', activeIds: ['lin-mo','su-wan'], history:[{round:1, counts:{A:1,B:3},survivorIds:['human'],eliminatedIds:initial.activeIds.slice(1),outcome:'MINORITY'}], control:{...initial.control!,round:2,remaining:1,actionIds:['paid'],locks:{'lin-mo':'B'}}};
+  for (const key of ['rulesVersion','maxRounds','odds','confidence','sealedRounds']) delete old[key];
+  const migrated = upgradeMinorityRuntime(old) as MinorityState;
+  assert.equal(migrated.round, 1); assert.equal(migrated.phase, 'DECLARE');
+  assert.deepEqual(migrated.players.map(p=>p.pieces), initial.players.map(p=>p.pieces));
+  assert.equal(migrated.day, initial.day); assert.equal(migrated.difficulty, initial.difficulty);
+  assert.deepEqual(migrated.ghostUsed, ['human']);
+  assert.equal(migrated.control!.remaining, 1); assert.equal(migrated.control!.locks['lin-mo'], 'B');
+  assert.equal(migrated.legacyHistory!.length, 1);
+  assert.equal(validateV34MinorityRuntime(migrated), true);
+  assert.deepEqual(upgradeMinorityRuntime(JSON.parse(JSON.stringify(migrated))), migrated);
+});
+
+test('legacy first-round sealed votes resume with 1x confidence and never charge or reopen preparations', () => {
+  const initial = lockMinorityVotes(declarations(fixture()), 'B', createSeededRng(82));
+  const old: Record<string, unknown> = {...initial};
+  for (const key of ['rulesVersion','maxRounds','odds','confidence','sealedRounds']) delete old[key];
+  const migrated = upgradeMinorityRuntime(old) as MinorityState;
+  assert.deepEqual(migrated.votes, initial.votes); assert.equal(migrated.phase, 'REVEAL');
+  assert.ok(Object.values(migrated.confidence).every(value=>value===1));
+  assert.deepEqual(migrated.players, initial.players);
+  assert.equal(validateV34MinorityRuntime(migrated), true);
+  assert.equal(resolveMinorityRound(migrated).phase, 'ROUND_RESULT');
 });

@@ -55,7 +55,7 @@ test('M3 printed tie, privacy and resource boundaries match existing game mechan
   const printed=(gameId:string)=>getRulebookDefinition(gameId)!.clauses.map(clause=>clause.text).join('\n');
   assert.match(printed('commonsPlunder'),/达到或超过2人/);assert.match(printed('minorityGame'),/完全没有真实成员/);assert.match(printed('indianPoker'),/10号牌.*最多3筹码/);
   assert.match(printed('liarsDice'),/1点不万能/);assert.match(printed('nineGridFlip'),/严格大于/);assert.match(printed('limitedRps'),/退还各自下注/);
-  assert.match(printed('dualCipher'),/后手保留.*平等追平/);assert.match(printed('twelveShogi'),/对方下一手无法立即吃将/);assert.match(printed('formulaRush'),/默认全支付暗标/);
+  assert.match(printed('dualCipher'),/后手保留.*平等追平/);assert.match(printed('twelveShogi'),/对方下一手无法立即吃将/);assert.match(printed('formulaRush'),/三轮蛇形轮抽/);assert.match(printed('formulaRush'),/每次取1张且立即移出可选池/);assert.match(printed('formulaRush'),/底牌及封存算式在本轮结算前不向他人开放/);assert.doesNotMatch(printed('formulaRush'),/默认全支付暗标/);
 });
 test('M3 reading rules and finding a clue do not prematurely light a permanent exploit record',()=>{
   const result=markRuleClause(undefined,'blindAuction','blindAuction:clause-3');assert.ok(result.hit);

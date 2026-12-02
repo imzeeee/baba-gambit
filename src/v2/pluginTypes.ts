@@ -8,6 +8,7 @@ import type { RandomSource } from '../utils/rng';
 import type { DifficultyLevel, MatchModifier } from './types';
 export type {MatchModifier} from './types';
 import type { MainGameMetadata, DeathGameMetadata } from '../minigames/catalog';
+import type {LedgerFrame} from '../v3/ledger';
 import type { ProposalTemplate } from '../m2/types';
 
 export interface PluginRuntimeSnapshot {
@@ -25,6 +26,11 @@ export interface MainMatchInitContext extends Omit<DeathMatchInitContext, 'contr
   m2Enabled?: boolean;
 }
 export interface MainMatchPlugin<TState = unknown> {
+  /** Public projections only: never expose a raw checkpoint to a generic renderer. */
+  Replay?: ComponentType<{runtime:PluginRuntimeSnapshot;viewerId:string}>;
+  getPublicLedger?: (state:TState,viewerId:string)=>LedgerFrame;
+  /** Validate accepts current and explicitly migratable versions before upgrade runs. */
+  upgradeRuntime?: (state:unknown)=>unknown;
   id: string; name: string; title: string; subtitle: string; kind: 'MAIN_MATCH';
   archetype: 'math' | 'bluff' | 'social'; minPlayers: number; maxPlayers: number;
   supportedProposals: string[]; View: ComponentType<MainMatchPluginProps>;
@@ -38,6 +44,11 @@ export interface MainMatchPlugin<TState = unknown> {
   onModifierMount?: (ctx: MainMatchInitContext, modifier: MatchModifier) => MainMatchInitContext;
 }
 export interface DeathMatchPlugin<TState = unknown> {
+  /** Public projections only: never expose a raw checkpoint to a generic renderer. */
+  Replay?: ComponentType<{runtime:PluginRuntimeSnapshot;viewerId:string}>;
+  getPublicLedger?: (state:TState,viewerId:string)=>LedgerFrame;
+  /** Validate accepts current and explicitly migratable versions before upgrade runs. */
+  upgradeRuntime?: (state:unknown)=>unknown;
   id: string; name: string; title: string; subtitle: string; kind: 'DEATH_MATCH';
   archetype: 'math' | 'bluff' | 'board'; minPlayers: number; maxPlayers: number;
   View: ComponentType<MinigamePluginProps>;
@@ -57,7 +68,7 @@ export class GameRegistry {
   private death = new Map<string, DeathMatchPlugin>();
   registerMain<T>(plugin: MainMatchPlugin<T>): void {
     if (this.main.has(plugin.id) || this.death.has(plugin.id)) throw new Error('插件 ID 不能重复。');
-    if (!plugin.id || plugin.minPlayers > 3 || plugin.maxPlayers < 8) throw new Error('主赛必须支持三至八人。');
+    if (!plugin.id || !Number.isInteger(plugin.minPlayers) || !Number.isInteger(plugin.maxPlayers) || plugin.minPlayers < 3 || plugin.minPlayers > 8 || plugin.maxPlayers !== 8) throw new Error('主赛人数必须在三至八人范围内，并支持八人。');
     this.main.set(plugin.id, plugin as unknown as MainMatchPlugin);
     this.hooks.main?.(plugin as unknown as MainMatchPlugin);
   }
@@ -73,6 +84,7 @@ export class GameRegistry {
   listDeath(): DeathMatchPlugin[] { return [...this.death.values()]; }
   createMain(id: string, ctx: MainMatchInitContext): unknown {
     const plugin = this.getMain(id);
+    if(ctx.players.length<plugin.minPlayers||ctx.players.length>plugin.maxPlayers)throw new Error('当前人数不符合本场入席条件。');
     if (ctx.modifier && ctx.modifier.appliesTo === 'death') throw new Error('淘汰赛词条不能挂载到主赛。');
     if (ctx.modifier && !plugin.onModifierMount) throw new Error('本插件尚未启用规则词条。');
     return plugin.createInitialState(ctx.modifier ? plugin.onModifierMount!(ctx, ctx.modifier) : ctx);

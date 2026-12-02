@@ -3,9 +3,9 @@ import test from 'node:test';
 import { createRelationshipMatrix, attachContract } from '../src/ai/relationships';
 import { createSeasonPlayers } from '../src/data/npcs';
 import {
-  burnAuctionPiece, canBurnAuctionPiece, createAuction, declareAuctionInterest, getAuctionRanking,
+  auctionClueMatches, buildAuctionPublicView, burnAuctionPiece, canBurnAuctionPiece, createAuction, declareAuctionInterest, getAuctionRanking,
   getAuctionResult, lockAuctionBid, nextAuctionRound, prepareAuctionBids, resolveAuctionRound,
-  type AuctionState,
+  upgradeAuctionRuntime, type AuctionState,
 } from '../src/minigames/blindAuction/engine';
 import { buildAuctionObservation, chooseAuctionBid } from '../src/minigames/blindAuction/ai';
 import type { PieceItem } from '../src/types/game';
@@ -52,9 +52,9 @@ test('all-pay charges every valid bid, awards the gem only once and preserves th
   const snapshot = structuredClone(state);
   const next = settle(state, [10, 9, 2, 0]);
   assert.deepEqual(next.players.map((player) => player.tempChips), [20, 21, 28, 30]);
-  assert.equal(next.scores.human, 2);
+  assert.equal(next.scores.human, state.hiddenLots[0]!.trueValue);
   assert.equal(next.history[0]!.winnerId, 'human');
-  assert.equal(Object.values(next.scores).reduce((sum, value) => sum + value, 0), 2);
+  assert.equal(Object.values(next.scores).reduce((sum, value) => sum + value, 0), state.hiddenLots[0]!.trueValue);
   assert.deepEqual(state, snapshot);
 });
 
@@ -64,7 +64,7 @@ test('collided high levels cancel recursively until the highest remaining unique
   assert.equal(next.history[0]!.winnerId, 'chen-yu');
   assert.deepEqual(next.history[0]!.cancelledBidLevels, [10, 7]);
   assert.equal(next.players.find((player) => player.id === 'human')!.tempChips, 20);
-  assert.equal(next.scores['chen-yu'], 2);
+  assert.equal(next.scores['chen-yu'], state.hiddenLots[0]!.trueValue);
 });
 
 test('all collided bids discard the gem, while a unique zero bid may still win', () => {
@@ -147,8 +147,8 @@ test('five full rounds stop exactly once, rank points then remaining chips then 
   }
   assert.equal(state.status, 'FINISHED');
   assert.equal(state.history.length, 5);
-  assert.equal(state.scores.human, 12);
-  assert.equal(state.scores['lin-mo'], 8);
+  assert.equal(state.scores.human, state.hiddenLots.filter((_, i) => i % 2 === 0).reduce((sum, lot) => sum + lot.trueValue, 0));
+  assert.equal(state.scores['lin-mo'], state.hiddenLots.filter((_, i) => i % 2 === 1).reduce((sum, lot) => sum + lot.trueValue, 0));
   const result = getAuctionResult(state);
   assert.deepEqual(result.rankingIds, ['human', 'lin-mo', 'lu-xiao', 'su-wan']);
   assert.deepEqual(result.winnerIds, ['human']);
@@ -260,4 +260,84 @@ test('funded NPCs can use the same emergency exchange without touching another p
   assert.equal(next.players.find((player) => player.id === 'lu-xiao')!.pieces.length, 0);
   assert.strictEqual(next.players[0], state.players[0]);
   assert.equal(npcBefore.pieces.length, 1);
+});
+
+test('five hidden true values are seeded integers in 10–50 and every actor receives one truthful local clue', () => {
+  const kinds = new Set<string>();
+  for (let seed = 0; seed < 100; seed++) {
+    const base = fixture();
+    const state = createAuction({...base, rngSeed: seed});
+    assert.equal(state.hiddenLots.length, 5);
+    for (const lot of state.hiddenLots) {
+      assert.ok(Number.isInteger(lot.trueValue) && lot.trueValue >= 10 && lot.trueValue <= 50);
+      assert.deepEqual(Object.keys(lot.clues), state.players.map(player => player.id));
+      for (const clue of Object.values(lot.clues)) {
+        assert.ok(auctionClueMatches(clue, lot.trueValue));
+        kinds.add(clue.kind);
+      }
+    }
+    assert.deepEqual(state.hiddenLots, createAuction({...base, rngSeed: seed}).hiddenLots);
+  }
+  assert.deepEqual([...kinds].sort(), ['LOWER','PARITY','RANGE','UPPER']);
+  const base = fixture();
+  assert.equal(createAuction(base, () => 0).hiddenLots[0]!.trueValue, 10);
+  assert.equal(createAuction(base, () => 0.999999).hiddenLots[0]!.trueValue, 50);
+  assert.throws(() => createAuction(base, () => 1));
+  assert.notDeepEqual(createAuction({...base, rngSeed: 1}).hiddenLots, createAuction({...base, rngSeed: 2}).hiddenLots);
+});
+
+test('opponent pricing never reads hidden true values, future lots, other clues or current sealed bids', () => {
+  const state = fixture();
+  const actor = state.players[1]!;
+  const expected = buildAuctionObservation(state, actor.id);
+  const poisoned = structuredClone(state);
+  const forbidden = () => {throw new Error('private information accessed');};
+  Object.defineProperty(poisoned, 'bids', {get: forbidden});
+  poisoned.hiddenLots.forEach(lot => {
+    Object.defineProperty(lot, 'trueValue', {get: forbidden});
+    Object.keys(lot.clues).filter(id => id !== actor.id).forEach(id => Object.defineProperty(lot.clues, id, {get: forbidden}));
+  });
+  for (let i = 1; i < 5; i++) Object.defineProperty(poisoned.hiddenLots, i, {get: forbidden});
+  assert.deepEqual(buildAuctionObservation(poisoned, actor.id), expected);
+  assert.deepEqual(chooseAuctionBid(buildAuctionObservation(poisoned, actor.id), actor, createSeededRng(42)), chooseAuctionBid(expected, actor, createSeededRng(42)));
+  assert.equal('hiddenLots' in expected, false);
+  assert.equal('trueValue' in expected, false);
+  assert.equal('clues' in expected, false);
+});
+
+test('public projection reveals only the local clue before settlement and true value with all-pay profit afterwards', () => {
+  const state = fixture(4);
+  const before = buildAuctionPublicView(state);
+  assert.deepEqual(before.ownClue, state.hiddenLots[0]!.clues.human);
+  assert.equal(before.currentValue, null);
+  assert.ok(before.lots.every(lot => lot.trueValue === null));
+  assert.equal('bids' in before, false);
+  assert.equal('hiddenLots' in before, false);
+  const settled = settle(state, [30, 29, 1, 0]);
+  const after = buildAuctionPublicView(settled);
+  assert.equal(after.currentValue, state.hiddenLots[0]!.trueValue);
+  assert.equal(after.history[0]!.profitByPlayer!.human, state.hiddenLots[0]!.trueValue - 30);
+  assert.equal(after.history[0]!.profitByPlayer!['lin-mo'], -29);
+  assert.ok(after.lots.slice(1).every(lot => lot.trueValue === null));
+  assert.throws(() => resolveAuctionRound(settled));
+  const second = buildAuctionPublicView(nextAuctionRound(settled));
+  assert.equal(second.currentValue, null);
+  assert.deepEqual(second.ownClue, state.hiddenLots[1]!.clues.human);
+});
+
+test('legacy runtime upgrades deterministically without resetting resources, sealed bids, history or seed', () => {
+  const original = prepareAuctionBids(declareAuctionInterest(burnAuctionPiece(fixture(4, 2), 'human', 'CHIPS'), 'human', true), createSeededRng(12));
+  const {hiddenLots: _lots, valuationVersion: _version, ...old} = original;
+  const before = structuredClone(old);
+  const upgraded = upgradeAuctionRuntime(old);
+  assert.deepEqual(old, before);
+  assert.deepEqual(upgraded.players, original.players);
+  assert.deepEqual(upgraded.bids, original.bids);
+  assert.deepEqual(upgraded.exchangeCount, original.exchangeCount);
+  assert.deepEqual(upgraded.history, original.history);
+  assert.deepEqual(upgradeAuctionRuntime(old), upgraded);
+  assert.strictEqual(upgradeAuctionRuntime(upgraded), upgraded);
+  const settled = resolveAuctionRound(lockAuctionBid(upgraded, 'human', 1));
+  assert.equal(settled.history.length, 1);
+  assert.equal(settled.scores[settled.history[0]!.winnerId!], settled.hiddenLots[0]!.trueValue);
 });

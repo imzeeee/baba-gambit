@@ -6,7 +6,7 @@ import {
 } from '../src/minigames/blindAuction/engine';
 import {
   createMinorityGame, declareMinorityRound, lockMinorityVote, resolveMinorityRound,
-  getMinorityResult,
+  getMinorityResult, advanceMinorityRound,
 } from '../src/minigames/minorityGame/engine';
 import { createSeason, social, enterMainMatch, completeMainMatch } from '../src/season/engine';
 import { getScheduledMainMatch } from '../src/minigames/registry';
@@ -45,14 +45,15 @@ test('a real minority ballot writes the broken pact back while keeping all five 
     contracts: host.contracts, socialSignals: host.socialSignals, day: 2, matchId: host.mainMatchId }), 'B', createSeededRng(5));
   for (const id of game.activeIds) game = lockMinorityVote(game, id, id === 'human' || id === 'chen-yu' ? 'A' : 'B');
   game = resolveMinorityRound(game);
+  while(game.phase!=='FINISHED'){game=declareMinorityRound(advanceMinorityRound(game),'B',createSeededRng(game.round));for(const id of game.activeIds)game=lockMinorityVote(game,id,id==='human'?'A':'B');game=resolveMinorityRound(game);}
   const result = getMinorityResult(game);
-  assert.deepEqual(new Set(result.winnerIds), new Set(['human', 'chen-yu']));
+  assert.deepEqual(result.winnerIds,['human']);
   const settled = completeMainMatch(host, result, host.mainMatchId);
   assert.equal(settled.players.filter((player) => player.isAlive).length, 5);
   assert.deepEqual(settled.relationships['chen-yu']['human'], game.relationships['chen-yu']['human']);
   assert.ok(settled.players.find((player) => player.id === 'chen-yu')!.isTilted);
-  assert.equal(settled.players.reduce((sum, player) => sum + player.pieces.length, 0), 4);
-  assert.equal(settled.players.filter((player) => player.hasImmunity).length, 2);
+  assert.equal(settled.players.reduce((sum, player) => sum + player.pieces.length, 0), 2);
+  assert.equal(settled.players.filter((player) => player.hasImmunity).length, 1);
   assert.strictEqual(completeMainMatch(settled, result, host.mainMatchId), settled);
 });
 

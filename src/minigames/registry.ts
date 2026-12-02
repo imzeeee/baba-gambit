@@ -1,3 +1,5 @@
+import {createElement} from 'react';
+import {registerRuntimeContract} from '../v34/runtimeRegistry';
 import type { MainGameId, MainMatchPluginProps } from '../types/mainMatch';
 import type { MinigameResult } from '../types/minigame';
 import type { Player } from '../types/game';
@@ -5,24 +7,25 @@ import type { PlayerProfile } from '../types/meta';
 import BlindAuctionView from './blindAuction/View';
 import MinorityGameView from './minorityGame/View';
 import BlackAndWhiteView from './blackAndWhite/View';
-import { createAuction, getAuctionResult } from './blindAuction/engine';
+import { createAuction, getAuctionResult, upgradeAuctionRuntime } from './blindAuction/engine';
 import { buildAuctionObservation, chooseAuctionBid, chooseAuctionDeclaration } from './blindAuction/ai';
-import { createMinorityGame, getMinorityResult, buildMinorityObservation } from './minorityGame/engine';
+import { createMinorityGame, getMinorityResult, buildMinorityObservation, upgradeMinorityRuntime } from './minorityGame/engine';
 import { chooseMinorityVote, chooseMinorityDeclaration } from './minorityGame/ai';
 import { createMatch, buildAiObservation, lockCard, resolveRound, advanceRound, resolveTiebreak, type BlackAndWhiteState } from './blackAndWhite/engine';
 import { chooseCard } from './blackAndWhite/ai';
 import { getMainGameId, getMainGameTitle } from './schedule';
+import type {MainMatchInitContext,DeathMatchInitContext} from '../v2/pluginTypes';
 import { GameRegistry, type MainMatchPlugin, type DeathMatchPlugin } from '../v2/pluginTypes';
 import { getMainMetadata, getDeathMetadata, registerMainMetadata, registerDeathMetadata } from './catalog';
 import { validateAuctionRuntime, validateMinorityRuntime, validateBlackWhiteRuntime } from '../v2/pluginRuntime';
 import { getDifficultyConfig } from '../v2/difficulty';
 
 export const gameRegistry = new GameRegistry({
-  main: (plugin) => registerMainMetadata({...({id: plugin.id as MainGameId, name: plugin.name, title: plugin.title,
+  main: (plugin) => {registerRuntimeContract(plugin.id,{upgrade:plugin.upgradeRuntime,ledger:plugin.getPublicLedger,replay:plugin.Replay?(runtime,viewerId)=>createElement(plugin.Replay!,{runtime,viewerId}):undefined,validate:(state,matchId)=>{const s=state as MainMatchInitContext;return plugin.validateRuntime(state,{...s,matchId});}});registerMainMetadata({...({id: plugin.id as MainGameId, name: plugin.name, title: plugin.title,
     kind: 'MAIN_MATCH', minPlayers: plugin.minPlayers, maxPlayers: plugin.maxPlayers, initialTempChips: 0,
     maxWinners: 1, reward: 'WINNERS', breachScope: 'NO_ATTACK', maxRounds: 100, privileges: {}} as const), ...plugin.metadata,
-    id: plugin.id, name: plugin.name, title: plugin.title, ruleSummary: plugin.ruleSummary, proposalTemplates: plugin.proposalTemplates}),
-  death: (plugin) => registerDeathMetadata(plugin.metadata ?? {id: plugin.id, name: plugin.name, title: plugin.title, kind: 'DEATH_MATCH', minPlayers: 2, maxPlayers: 2}),
+    id: plugin.id, name: plugin.name, title: plugin.title, ruleSummary: plugin.ruleSummary, proposalTemplates: plugin.proposalTemplates});},
+  death: (plugin) => {registerRuntimeContract(plugin.id,{upgrade:plugin.upgradeRuntime,ledger:plugin.getPublicLedger,replay:plugin.Replay?(runtime,viewerId)=>createElement(plugin.Replay!,{runtime,viewerId}):undefined,validate:(state,matchId)=>plugin.validateRuntime(state,{...(state as DeathMatchInitContext),matchId})});registerDeathMetadata(plugin.metadata ?? {id: plugin.id, name: plugin.name, title: plugin.title, kind: 'DEATH_MATCH', minPlayers: 2, maxPlayers: 2});},
 });
 gameRegistry.registerMain({
   id: 'blindAuction', name: '盲注竞拍', title: '盲注竞拍', subtitle: '暗标与资源定价', kind: 'MAIN_MATCH', archetype: 'bluff',
@@ -34,7 +37,7 @@ gameRegistry.registerMain({
     const observation = buildAuctionObservation({...state, difficulty}, actorId);
     return state.status === 'DECLARE' ? chooseAuctionDeclaration(observation, actor, rng) : chooseAuctionBid(observation, actor, rng);
   },
-  getResult: getAuctionResult, validateRuntime: (state, ctx) => validateAuctionRuntime(state, ctx.players, ctx.matchId),
+  getResult: getAuctionResult, upgradeRuntime: state=>upgradeAuctionRuntime(state as Parameters<typeof upgradeAuctionRuntime>[0]), validateRuntime: (state, ctx) => validateAuctionRuntime(state, ctx.players, ctx.matchId),
 });
 gameRegistry.registerMain({
   id: 'minorityGame', name: '少数决', title: '少数决', subtitle: '匿名分流与承诺', kind: 'MAIN_MATCH', archetype: 'social',
@@ -44,7 +47,7 @@ gameRegistry.registerMain({
     const observation = buildMinorityObservation({...state, difficulty}, actorId);
     return state.phase === 'DECLARE' ? chooseMinorityDeclaration(observation, rng) : chooseMinorityVote(observation, rng);
   },
-  getResult: getMinorityResult, validateRuntime: (state, ctx) => validateMinorityRuntime(state, ctx.players, ctx.matchId),
+  getResult: getMinorityResult, upgradeRuntime: upgradeMinorityRuntime, validateRuntime: (state, ctx) => validateMinorityRuntime(state, ctx.players, ctx.matchId),
 });
 
 interface DeathPluginState { match: BlackAndWhiteState; players: Player[]; day: number; profileSnapshot?: Partial<PlayerProfile> }

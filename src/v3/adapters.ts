@@ -1,3 +1,4 @@
+import {getRuntimeContract} from '../v34/runtimeRegistry';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import type {Player} from '../types/game';
 import type {LedgerFrame} from './ledger';
@@ -31,7 +32,7 @@ export function buildRuntimeLedgerFrame(runtime:PluginRuntimeSnapshot,players:re
         if(pair.length!==2||!pair.some(p=>p.isHuman)||!pair.some(p=>!p.isHuman))return empty;
         frame=buildBlackWhiteLedgerFrame(runtime.state as Parameters<typeof buildBlackWhiteLedgerFrame>[0],pair,runtime.matchId);break;
       }
-      default:return empty;
+      default:frame=getRuntimeContract(runtime.pluginId)?.ledger?.(runtime.state,humanId)??empty;
     }
     return {...frame,matchId:runtime.matchId};
   } catch {

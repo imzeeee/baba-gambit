@@ -1,3 +1,6 @@
+import {m4EventLines} from '../../v34m4/eventData';
+import {m3EventLines} from '../../v34m3/eventData';
+import {m2EventLines} from '../../v34m2/eventData';
 import type {Player} from '../../types/game';
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import {EVENT_LINES,type TableEventKind} from './eventDialogueData';
@@ -8,7 +11,7 @@ import type {NpcPsyche} from './types';
 export interface TableUtterance {id:string;actorId:string;round:number;line:string;emotion:string;event?:TableEventKind}
 export interface TableEvent {id:string;actorId:string;round:number;kind:TableEventKind;priority:number;day?:number}
 const hash=(text:string)=>{let n=2166136261;for(const c of text)n=Math.imul(n^c.charCodeAt(0),16777619);return n>>>0;};
-const kinds:readonly TableEventKind[]=['OUTBID','BETRAYED','BETRAYER','COLLAPSE','RISING','PRESSURED','LOOPHOLE'];
+const kinds:readonly TableEventKind[]=['OUTBID','BETRAYED','BETRAYER','COLLAPSE','RISING','PRESSURED','LOOPHOLE','COLLISION','UPSET','TIME_WIN','AUDIT_CAUGHT','AUDIT_DECEIVED','EMPTY_TRAP','SMUGGLE_CAUGHT','TIP_EXPOSED','SNIPE_HIT','SNIPE_ESCAPE','TERRITORY_SEALED','LAW_EXILE'];
 export function readTableLog(value:unknown):TableUtterance[]{
   if(!Array.isArray(value))return [];
   const result:TableUtterance[]=[],seen=new Set<string>();
@@ -32,7 +35,7 @@ export function selectTableDialogue(players:readonly Player[],events:readonly Ta
   for(const event of sorted){
     if(logs.some(l=>l.id===event.id)||logs.filter(l=>l.round===event.round).length>=2||logs.some(l=>l.round===event.round&&l.actorId===event.actorId))continue;
     const actor=players.find(p=>p.id===event.actorId&&!p.isHuman);if(!actor)continue;
-    const bank=(EVENT_LINES[actor.id]??EVENT_LINES.human)![event.kind],start=hash(`${seed}:${event.id}`)%bank.length;
+    const bank=m4EventLines(actor.id,event.kind)??m3EventLines(actor.id,event.kind)??m2EventLines(actor.id,event.kind)??(EVENT_LINES[actor.id]??EVENT_LINES.human)![event.kind as keyof typeof EVENT_LINES.human],start=hash(`${seed}:${event.id}`)%bank.length;
     const memory=event.kind==='BETRAYED'&&event.day!==undefined?[...(actor.psyche?.memoryTags??[])].filter(m=>m.day<event.day!&&['betrayed_by_player','broken_alliance'].includes(m.kind)).sort((a,b)=>b.severity-a.severity||b.day-a.day)[0]:undefined;
     const line=[...(memory?[memoryLine(memory)]:[]),...Array.from({length:bank.length},(_,i)=>bank[(start+i)%bank.length]!)].find(text=>!spoken.has(text));
     if(!line)continue;spoken.add(line);logs.push({id:event.id,actorId:event.actorId,round:event.round,line,emotion:emotionBand(readPsyche(actor.psyche,actor)),event:event.kind});

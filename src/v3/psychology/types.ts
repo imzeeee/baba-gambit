@@ -1,6 +1,6 @@
 import type {IntelDirective} from '../intrigue/intelTypes';
 /** Saved NPC cognition. None of these exact values belongs in a public dashboard DTO. */
-export type MemoryTagKind='betrayed_by_player'|'saved_by_player'|'humiliated_in_dm'|'broken_alliance'|'pushed_under_pressure'|'caught_player_lying'|'blackmailed_by_player'|'secret_protected_by_player'|'blood_pact_with_player'|'framed_by_rumor';
+export type MemoryTagKind='betrayed_by_player'|'saved_by_player'|'humiliated_in_dm'|'broken_alliance'|'pushed_under_pressure'|'caught_player_lying'|'blackmailed_by_player'|'secret_protected_by_player'|'blood_pact_with_player'|'framed_by_rumor'|'false_testimony_exposed';
 export interface MemoryTag {id:string;kind:MemoryTagKind;day:number;round:number;gameId:string;gameName:string;severity:number;targetId:string}
 export interface TellObservation {id:string;firstDay:number;lastDay:number;gameId:string;samples:number;text:string}
 export interface NpcPsyche {
@@ -15,7 +15,7 @@ export interface NpcPsyche {
 export interface PsychePersonality {logic:number;risk:number;loyalty:number;vengeance:number}
 export interface PsycheActor {id:string;personality:PsychePersonality;psyche?:NpcPsyche}
 export interface PsycheRelationship {trust:number;grudge:number}
-export type PsycheEventKind='LOSS'|'WIN'|'LOW_RESOURCE'|'NOMINATED'|'BETRAYED'|'SAVED'|'BROKEN_ALLIANCE'|'DM_PRESSURE'|'PROBE'|'CAUGHT_LIE'|'PRESSURE'|'PROFIT'|'IMMUNITY';
+export type PsycheEventKind='LOSS'|'WIN'|'LOW_RESOURCE'|'NOMINATED'|'BETRAYED'|'SAVED'|'BROKEN_ALLIANCE'|'DM_PRESSURE'|'PROBE'|'CAUGHT_LIE'|'PRESSURE'|'PROFIT'|'IMMUNITY'|'FALSE_TESTIMONY';
 export interface PsycheEvent {
   id:string;kind:PsycheEventKind;day:number;round?:number;gameId?:string;gameName?:string;
   actorId?:string;targetId?:string;severity?:number;amount?:number;pressureActorIds?:string[];

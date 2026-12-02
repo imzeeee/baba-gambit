@@ -1,3 +1,4 @@
+import {cipherFeedbackHidden} from '../minigames/dualCipher/engine';
 /** Public-view boundary for the seven death matches. No raw state escapes here. */
 import type {Player} from '../types/game';
 import type {LedgerActor,LedgerEvent,LedgerFrame} from './ledger';
@@ -64,7 +65,7 @@ export function buildBlackWhiteDashboard(s:BlackAndWhiteState){
 export function buildCipherDashboard(s:DualCipherState){
   const ids=seats(s.players);
   return {round:s.round,rows:s.players.map(p=>({actorId:p.id,name:p.name,
-    attempts:(s.attempts[p.id]??[]).map(a=>({round:a.round,symbols:a.guess.map(n=>CIPHER_SYMBOLS[n]??'?'),bulls:a.bulls,cows:a.cows}))})),
+    attempts:(s.attempts[p.id]??[]).map(a=>({round:a.round,symbols:a.guess.map(n=>CIPHER_SYMBOLS[n]??'?'),bulls:cipherFeedbackHidden(s,p.id,a)?0:a.bulls,cows:cipherFeedbackHidden(s,p.id,a)?0:a.cows,hidden:cipherFeedbackHidden(s,p.id,a)}))})),
     legalHints:(s.revealed[ids.human]??[]).map(n=>CIPHER_SYMBOLS[n]??'?'),symbols:[...CIPHER_SYMBOLS]};
 }
 
@@ -116,7 +117,7 @@ export function buildBlackWhiteLedgerFrame(s:BlackAndWhiteState,players:readonly
   return withPublicPieces({gameId:'blackAndWhite',matchId,round:s.round,actors:actors(players),events:s.history.flatMap(h=>(['human','ai'] as const).map(seat=>({id:`${h.round}:${seat}:play`,actorId:seatId[seat],round:h.round,kind:'play',label:`公开${h.colors[seat]==='black'?'黑':'白'}牌 · ${h.winner===seat?'得分':h.winner?'未得分':'平局'}`})))} ,players);
 }
 export function buildCipherLedgerFrame(s:DualCipherState):LedgerFrame{
-  return withPublicPieces({gameId:'dualCipher',matchId:s.matchId,round:s.round,actors:actors(s.players),events:s.players.flatMap(p=>(s.attempts[p.id]??[]).map((a,i)=>({id:`${a.round}:${p.id}:guess:${i}`,actorId:p.id,round:a.round,kind:'guess',value:a.bulls,max:4,label:`公开反馈 ${a.bulls} 全对 / ${a.cows} 仅符号对`})))} ,s.players);
+  return withPublicPieces({gameId:'dualCipher',matchId:s.matchId,round:s.round,actors:actors(s.players),events:s.players.flatMap(p=>(s.attempts[p.id]??[]).map((a,i)=>({id:`${a.round}:${p.id}:guess:${i}`,actorId:p.id,round:a.round,kind:'guess',...(cipherFeedbackHidden(s,p.id,a)?{label:'信号受扰 · 反馈暂封'}:{value:a.bulls,max:4,label:`公开反馈 ${a.bulls} 全对 / ${a.cows} 仅符号对`})})))} ,s.players);
 }
 export function buildShogiLedgerFrame(s:TwelveShogiState):LedgerFrame{
   return withPublicPieces({gameId:'twelveShogi',matchId:s.matchId,round:s.round,actors:actors(s.players),events:s.history.map((h,i)=>({id:`${h.round}:${h.actorId}:move:${i}`,actorId:h.actorId,round:h.round,kind:h.captured?'capture':'play',value:h.captured?1:0,label:h.line}))},s.players);

@@ -8,6 +8,7 @@ const MAIN=['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHor
 const DEATH=['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip'];
 const CHIPS=['blindAuction','formulaRush','darkHorseRace','indianPoker','limitedRps'];
 const SCORING=['commonsPlunder','goldenMean'];
+const FINAL_POINTS=[...SCORING,'uniqueMinimum','lifetimeAuction'];
 
 /** Rules own explicit allowlists. New plugins must opt in instead of inheriting an unsafe effect. */
 export class RuleModifierRegistry {
@@ -18,10 +19,15 @@ export class RuleModifierRegistry {
     if(rule.resourceMultiplier!==undefined&&(!Number.isFinite(rule.resourceMultiplier)||rule.resourceMultiplier<=0||rule.compatibleGameIds.some(id=>!CHIPS.includes(id))))throw new Error('局内筹码词条只能挂载筹码类游戏。');
     if(rule.roundLimit!==undefined&&(!Number.isInteger(rule.roundLimit)||rule.roundLimit<1||rule.compatibleGameIds.some(id=>!SCORING.includes(id))))throw new Error('缩轮词条仅适用支持缩轮的积分游戏。');
     if(rule.hideMidStats&&rule.compatibleGameIds.some(id=>!SCORING.includes(id)))throw new Error('迷雾词条仅适用支持私密中盘统计的游戏。');
-    if(rule.doubleFinalRound&&rule.compatibleGameIds.some(id=>!SCORING.includes(id)))throw new Error('末轮积分词条只能挂载积分游戏。');
+    if(rule.doubleFinalRound&&rule.compatibleGameIds.some(id=>!FINAL_POINTS.includes(id)))throw new Error('末轮积分词条只能挂载积分游戏。');
     if(rule.rewardMultiplier!==undefined&&(!Number.isFinite(rule.rewardMultiplier)||rule.rewardMultiplier<1))throw new Error('奖励倍率无效。');
     if(rule.winnerBonus!==undefined&&(!Number.isInteger(rule.winnerBonus)||rule.winnerBonus<0))throw new Error('悬赏奖励无效。');
     this.entries.set(rule.id,Object.freeze({...rule,compatibleGameIds:Object.freeze([...rule.compatibleGameIds])}));
+  }
+  extendCompatibility(id:string,gameIds:readonly string[]):void {
+    const previous=this.entries.get(id);if(!previous)throw new Error('词条未登记。');
+    const next={...previous,compatibleGameIds:[...new Set([...previous.compatibleGameIds,...gameIds])]};
+    const checked=new RuleModifierRegistry();checked.register(next);this.entries.set(id,checked.get(id)!);
   }
   get(id:string):RuleModifier|undefined{return this.entries.get(id);}
   list():RuleModifier[]{return [...this.entries.values()];}
@@ -71,3 +77,16 @@ export function mountMainModifier(gameId:string,ctx:MainMatchInitContext,modifie
 export function mountDeathModifier(gameId:string,ctx:DeathMatchInitContext,modifier:MatchModifier):DeathMatchInitContext {
   if(!isCompatibleModifier(gameId,'death',modifier))throw new Error('该淘汰赛不兼容此词条。');return {...ctx,modifier:{...getModifier(modifier.id)!}};
 }
+
+/** New game compatibility becomes visible together with its playable registrations. */
+export function enableV34M2ModifierSupport():void {
+  for(const id of ['no-burn','high-stakes','bounty','last-double'])ruleModifierRegistry.extendCompatibility(id,['uniqueMinimum','lifetimeAuction']);
+}
+
+/** Fixed money/round budgets stay intact; only matching reward and burn rules opt in. */
+export function enableV34M3ModifierSupport():void {
+  for(const id of ['no-burn','high-stakes','bounty'])ruleModifierRegistry.extendCompatibility(id,['auditLedger','smuggling']);
+}
+
+/** The new duels keep their fixed resources and board geometry. */
+export function enableV34M4ModifierSupport():void {for(const id of ['no-burn','bounty'])ruleModifierRegistry.extendCompatibility(id,['sniperPoker','siegeBlockade','unknownLaw']);}

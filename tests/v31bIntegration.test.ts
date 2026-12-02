@@ -51,7 +51,7 @@ test('prepared vote locks survive JSON checkpoints without consuming payment or 
 test('an old ballot snapshot stays unchanged and malformed optional control data cannot destroy its ballot',()=>{
   const {game,runtime}=setup(),legacy={...game};delete legacy.control;
   assert.equal(upgradeTableRuntime({...runtime,state:legacy}).state,legacy);
-  const repaired=upgradeTableRuntime({...runtime,state:{...game,control:{remaining:999},votes:{human:'A'}}}).state as typeof game;
+  const repaired=upgradeTableRuntime({...runtime,state:{...game,control:{remaining:999},votes:{human:'A'},confidence:{human:1}}}).state as typeof game;
   assert.equal(repaired.control!.remaining,2);assert.deepEqual(repaired.votes,{human:'A'});assert.equal(repaired.round,game.round);
 });
 test('hedge dividends split only newly earned coins, preserve old wealth and never mint currency',()=>{

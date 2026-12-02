@@ -8,13 +8,14 @@ export interface LoopholeRuntime {version:1;uses:LoopholeUse[];publicSuspicion?:
 export interface WithLoopholes {loopholes?:LoopholeRuntime}
 export const loopholeNoise=(seed:number,key:string):number=>{let h=seed>>>0;for(const c of key)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h/4294967296;};
 export const LOOPHOLE_GAMES=['blindAuction','darkHorseRace','minorityGame','commonsPlunder','silentContact','formulaRush'] as const;
+export const isLoopholeGame=(value:unknown):value is string=>LOOPHOLE_GAMES.includes(value as typeof LOOPHOLE_GAMES[number])||value==='uniqueMinimum'||value==='lifetimeAuction'||value==='auditLedger'||value==='smuggling'||value==='sniperPoker'||value==='siegeBlockade'||value==='unknownLaw';
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=300;
 export function readLoopholeRuntime(value:unknown):LoopholeRuntime|undefined {
   if(!obj(value)||value.version!==1||!Array.isArray(value.uses))return;
   const uses:LoopholeUse[]=[];
   for(const u of value.uses){
-    if(!obj(u)||!LOOPHOLE_GAMES.includes(u.gameId as typeof LOOPHOLE_GAMES[number])||!Number.isInteger(u.round)||Number(u.round)<1||Number(u.round)>1000||!id(u.humanId)||uses.some(p=>p.gameId===u.gameId&&p.round===u.round))continue;
+    if(!obj(u)||!isLoopholeGame(u.gameId)||!Number.isInteger(u.round)||Number(u.round)<1||Number(u.round)>1000||!id(u.humanId)||uses.some(p=>p.gameId===u.gameId&&p.round===u.round))continue;
     const clean:LoopholeUse={gameId:String(u.gameId),round:Number(u.round),humanId:u.humanId};
     for(const key of ['targetId','eventId'] as const)if(id(u[key]))clean[key]=u[key];
     for(const key of ['accepted','benefit','countered','exposed','fulfilled','reacted','exposureReacted'] as const)if(typeof u[key]==='boolean')clean[key]=u[key];

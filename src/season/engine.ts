@@ -288,7 +288,9 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
       emotion: player.isTilted ? 'tilt' : result.winnerIds.includes(player.id) ? 'smirk' : player.id === loserId ? 'sweat' : player.emotion,
     };
   });
-  const breachLog = [...breached].map((id) => {
+  // Time-auction participation remains sealed even when private pact accounting changes relations.
+  const timeSealed = result.gameId === 'lifetimeAuction';
+  const breachLog = (timeSealed ? [] : [...breached]).map((id) => {
     const event = result.breaches.find((entry) => entry.contractId === id)!;
     const contract = state.contracts.find((entry) => entry.id === id)!;
     const victimId = contract.members.find((member) => member !== event.betrayerId)!;
@@ -302,7 +304,7 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
       loserId, originalLoserId: result.loserId, detainedPlayerId: detainedId, immunityWinnerIds,
       ...(result.metaFacts?.lowResourceComeback === true ? { lowResourceComeback: true } : {}),
     },
-    log: [...state.log, ...result.summaryLog, ...(keptFacts.size ? [`本轮 ${keptFacts.size} 次战术履约已核实，对应双方信任上升。`] : []), ...breachLog,
+    log: [...state.log, ...result.summaryLog, ...(!timeSealed && keptFacts.size ? [`本轮 ${keptFacts.size} 次战术履约已核实，对应双方信任上升。`] : []), ...breachLog,
       `正式主赛《${getSeasonMainGameTitle(state)}》结算：${winners.map((player) => player.name).join('、')}获胜，匹斯奖励已发放；${actualLoser.name}须指定淘汰赛对手。`,
       ...(adjusted ? ['候选保护规则生效：保留已购买豁免，按原始排名依次发放有限主赛豁免，所有胜者匹斯奖励照常发放。'] : []),
       ...(loserId !== result.loserId ? [`${state.players.find((player) => player.id === result.loserId)!.name}受豁免保护，淘汰赛垫底顺延至${actualLoser.name}。`] : [])],

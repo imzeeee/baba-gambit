@@ -7,8 +7,8 @@ const bounded=(v:unknown,fallback=0)=>Math.max(0,Math.min(100,finite(v,fallback)
 const integer=(v:unknown,fallback=0)=>Math.max(0,Math.floor(finite(v,fallback)));
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,fallback='')=>typeof v==='string'?v.slice(0,500):fallback;
-const kinds:readonly MemoryTagKind[]=['betrayed_by_player','saved_by_player','humiliated_in_dm','broken_alliance','pushed_under_pressure','caught_player_lying','blackmailed_by_player','secret_protected_by_player','blood_pact_with_player','framed_by_rumor'];
-export const GAME_NAMES:Readonly<Record<string,string>>={blindAuction:'盲注竞拍',minorityGame:'少数决',commonsPlunder:'公地掠夺',goldenMean:'黄金均数',darkHorseRace:'暗股赛马',silentContact:'潜伏接触',formulaRush:'公式竞逐',blackAndWhite:'黑与白',indianPoker:'印第安扑克',dualCipher:'双向密码战',limitedRps:'限定卡片猜拳',liarsDice:'吹牛骰盅',twelveShogi:'十二将棋',nineGridFlip:'九宫翻色棋',social:'赛前密谋'};
+const kinds:readonly MemoryTagKind[]=['betrayed_by_player','saved_by_player','humiliated_in_dm','broken_alliance','pushed_under_pressure','caught_player_lying','blackmailed_by_player','secret_protected_by_player','blood_pact_with_player','framed_by_rumor','false_testimony_exposed'];
+export const GAME_NAMES:Readonly<Record<string,string>>={blindAuction:'盲注竞拍',minorityGame:'少数决',commonsPlunder:'公地掠夺',goldenMean:'黄金均数',darkHorseRace:'暗股赛马',silentContact:'潜伏接触',formulaRush:'公式竞逐',blackAndWhite:'黑与白',indianPoker:'印第安扑克',dualCipher:'双向密码战',limitedRps:'限定卡片猜拳',liarsDice:'吹牛骰盅',twelveShogi:'十二将棋',nineGridFlip:'九宫翻色棋',uniqueMinimum:'唯一最小数',lifetimeAuction:'寿命拍卖',auditLedger:'真伪账本',smuggling:'走私通关',sniperPoker:'狙击扑克',siegeBlockade:'围城封锁',unknownLaw:'未知法则',social:'赛前密谋'};
 
 export function createPsyche(actor:PsycheActor,relation?:PsycheRelationship):NpcPsyche{
   return {version:1,panic:Math.round(16+(1-actor.personality.risk)*10),greed:Math.round(28+actor.personality.risk*24),
@@ -64,6 +64,7 @@ export function evolvePsyche(input:NpcPsyche,actor:PsycheActor,event:PsycheEvent
     case 'SAVED':p={...p,panic:p.panic-13*power,trust:p.trust+17*power,grudge:p.grudge-12};note('saved_by_player');break;
     case 'BROKEN_ALLIANCE':p={...p,panic:p.panic+10*power,trust:p.trust-12*power,grudge:p.grudge+16*power};note('broken_alliance');break;
     case 'DM_PRESSURE':p={...p,panic:p.panic+14*power,grudge:p.grudge+13*power};note('humiliated_in_dm');break;
+    case 'FALSE_TESTIMONY':p={...p,panic:p.panic+18*power,greed:p.greed-8};note('false_testimony_exposed');break;
     case 'CAUGHT_LIE':p={...p,caughtPlayerLying:true,trust:p.trust-20*power,grudge:p.grudge+17*power};note('caught_player_lying');break;
     case 'PROBE':case 'PRESSURE':{
       const provoked=finite(event.amount)>0||event.kind==='PRESSURE';
@@ -87,6 +88,7 @@ export function memoryUtility(p:NpcPsyche,targetId='human'){
   for(const m of p.memoryTags.filter(m=>m.targetId===targetId)){
     const w=m.severity/100;
     if(['betrayed_by_player','broken_alliance','caught_player_lying'].includes(m.kind)){alliance-=w*.6;betrayal+=w*.4;voteAgainstPlayer+=w*.5;contactWithPlayer-=w*.5;targetBias+=w*.6;}
+    if(m.kind==='false_testimony_exposed')betrayal-=w*.4;
     if(m.kind==='saved_by_player'){alliance+=w*.7;betrayal-=w*.7;voteAgainstPlayer-=w*.5;contactWithPlayer+=w*.6;targetBias-=w*.5;}
     if(m.kind==='secret_protected_by_player'||m.kind==='blood_pact_with_player'){alliance+=w;betrayal-=w;voteAgainstPlayer-=w;contactWithPlayer+=w;targetBias-=w;}
     if(m.kind==='framed_by_rumor'){alliance-=w*.8;betrayal+=w*.7;voteAgainstPlayer+=w*.8;contactWithPlayer-=w*.8;targetBias+=w;}
@@ -102,6 +104,7 @@ export function getBehaviorPolicy(actor:PsycheActor,context:BehaviorContext={}):
   const p=readPsyche(actor.psyche,actor),memory=memoryUtility(p);
   policy.aggression=Math.max(.4,1+(p.greed-50)/180);policy.loyaltyBias=(p.trust-50)/100-p.grudge/180-memory.betrayal*.2;
   const mark=(id:string)=>policy.signatureIds.push(id);
+  if(p.memoryTags.some(m=>m.kind==='false_testimony_exposed')){policy.aggression*=.8;policy.bluffBias=-.35;}
   if(actor.id==='human'){
     const betrayal=[...p.memoryTags].reverse().find(t=>['betrayed_by_player','broken_alliance'].includes(t.kind));
     policy.noFirstBetrayal=!betrayal;policy.loyaltyBias=policy.noFirstBetrayal?1:-1;mark(policy.noFirstBetrayal?'chen-first-loyal':'chen-revenge');

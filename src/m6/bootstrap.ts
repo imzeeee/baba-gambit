@@ -1,4 +1,4 @@
-import {enableM5Plugins} from '../m5/register';
+import {enableV34M4Plugins} from '../v34m4/register';
 import {enableModifierHooks} from './registerModifiers';
-enableM5Plugins();
+enableV34M4Plugins();
 enableModifierHooks();

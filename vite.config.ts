@@ -4,6 +4,13 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 
 export default defineConfig({
   plugins: [react(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
+    // The release budget is enforced for future registrations, not merely hidden by a warning limit.
+    const chunks=Object.values(bundle).filter(c=>c.type==='chunk');
+    for(const c of chunks)if(Buffer.byteLength(c.code,'utf8')>=500_000)this.error(`Chunk ${c.fileName} reached the 500 kB release budget.`);
+    const files=new Set(chunks.map(c=>c.fileName)),edges=new Map(chunks.map(c=>[c.fileName,c.imports.filter(i=>files.has(i))]));
+    const visiting=new Set<string>(),visited=new Set<string>();
+    const visit=(id:string)=>{if(visiting.has(id))this.error(`Circular chunk dependency: ${id}`);if(visited.has(id))return;visiting.add(id);for(const child of edges.get(id)??[])visit(child);visiting.delete(id);visited.add(id);};
+    for(const file of files)visit(file);
     if(!process.env.QA_CHUNKS)return;
     const directory=`artifacts/${process.env.QA_SUITE??'v3.2-qa'}`;
     mkdirSync(directory,{recursive:true});
@@ -15,6 +22,19 @@ export default defineConfig({
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/(engine|ai|geometry)\.ts$/.test(path))return 'final-death-engines';
+        if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/(data|rules)\.ts$/.test(path)||/\/src\/v34m4\/(ruleData|loopholeData|eventData)\.ts$/.test(path))return 'final-death-data';
+        if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/[^/]+\.tsx$/.test(path))return 'final-death-tables';
+        if(/\/src\/minigames\/(auditLedger|smuggling)\/(engine|ai|money)\.ts$/.test(path))return 'audit-customs-engines';
+        if(/\/src\/minigames\/(auditLedger|smuggling)\/(data|metadata|rules)\.ts$/.test(path))return 'audit-customs-data';
+        if(/\/src\/minigames\/(auditLedger|smuggling)\/[^/]+\.tsx$/.test(path))return 'audit-customs-tables';
+        if(/\/src\/v34m3\/(ruleData|loopholeData|eventData)\.ts$/.test(path))return 'audit-customs-data';
+        if(/\/src\/minigames\/(uniqueMinimum|lifetimeAuction)\/(engine|ai|charge)\.ts$/.test(path))return 'new-main-engines';
+        if(/\/src\/minigames\/(uniqueMinimum|lifetimeAuction)\/(data|metadata|rules)\.ts$/.test(path))return 'new-main-data';
+        if(/\/src\/minigames\/(uniqueMinimum|lifetimeAuction)\/[^/]+\.tsx$/.test(path))return 'new-main-tables';
+        if(/\/src\/v34m2\/(ruleData|loopholeData|eventData)\.ts$/.test(path))return 'new-main-data';
+        if(path.endsWith('/src/v34m2/publicPacts.ts'))return 'plugin-contracts';
+        if(path.endsWith('/src/minigames/catalog.ts')||path.endsWith('/src/v34/runtimeRegistry.ts'))return 'plugin-contracts';
         if(/\/src\/v33\/(mainlineData|archiveData|menuData)\.ts$/.test(path))return 'case-story-data';
         if(/\/src\/v33\/.*\.tsx$/.test(path))return 'launch-views';
         if(/\/src\/v33\/mainline\.ts$/.test(path))return 'game-engines';
@@ -28,7 +48,12 @@ export default defineConfig({
         if(path.endsWith('/src/v3/presentation/comicAudio.ts'))return 'audio-engine';
         if(path.endsWith('/src/minigames/minorityGame/control.ts'))return 'game-engines';
         if(path.endsWith('/src/m2/persistence.ts'))return 'game-engines';
-        if(/\/src\/minigames\/[^/]+\/View\.tsx$/.test(path)||path.endsWith('/src/m3/MainGameView.tsx'))return 'game-tables';
+        // Renderers are independent leaves; pure settlement engines keep their shared dependency spine.
+        if(/\/src\/minigames\/(blindAuction|minorityGame|formulaRush)\/[^/]+\.tsx$/.test(path))return 'main-tables-a';
+        if(/\/src\/minigames\/(darkHorseRace|silentContact)\/[^/]+\.tsx$/.test(path)||path.endsWith('/src/m3/MainGameView.tsx'))return 'main-tables-b';
+        if(/\/src\/minigames\/(blackAndWhite|indianPoker|limitedRps|liarsDice)\/[^/]+\.tsx$/.test(path))return 'death-tables-a';
+        if(/\/src\/minigames\/(dualCipher|twelveShogi|nineGridFlip)\/[^/]+\.tsx$/.test(path))return 'death-tables-b';
+        if(/\/src\/minigames\/[^/]+\/View\.tsx$/.test(path))return 'additional-tables';
         if(/\/src\/v31\/(quicklookData|quicklook|drawerState|focusState|seats)\.ts$/.test(path))return 'table-guide-data';
         if(/\/src\/v31\/(BattleDrawer|BattleDock|QuickLookPanel)\.tsx$/.test(path))return 'table-drawers';
         if(/\/src\/v3\/presentation\/audio(Types|Synth|Director)\.ts$/.test(path)||path.endsWith('/src/utils/sfx.ts')||path.endsWith('/src/v3/presentation/reveal.ts'))return 'audio-engine';

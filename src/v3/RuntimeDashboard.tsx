@@ -1,3 +1,4 @@
+import {getRuntimeContract} from '../v34/runtimeRegistry';
 import type {Player} from '../types/game';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import {buildAuctionDashboard,buildMinorityDashboard,buildCommonsDashboard,buildGoldenDashboard,buildFormulaDashboard,readOwnMinorityVotes} from './mainAdapters';
@@ -39,7 +40,7 @@ export default function RuntimeDashboard({runtime,players,humanId='human'}:{runt
         const match='match' in s&&s.match&&typeof s.match==='object'?s.match:s;
         return <BlackWhiteDashboard data={buildBlackWhiteDashboard(match as Parameters<typeof buildBlackWhiteDashboard>[0])}/>;
       }
-      default:return null;
+      default:return getRuntimeContract(runtime.pluginId)?.replay?.(runtime,humanId)??null;
     }
   }catch{
     // Old or partial optional snapshots remain unavailable, never reconstructed from secrets.

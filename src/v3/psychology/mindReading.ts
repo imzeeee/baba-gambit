@@ -7,7 +7,7 @@ export interface MindBackgroundContext {id?:BackgroundId;deathMatch?:boolean}
 
 export type VerbalProbeType='question_hand'|'warn_betrayal'|'taunt_ego';
 /** The host may derive these two flags from a sealed intention. No card/identity enters here. */
-export interface MindTruth {bluff?:boolean;concealing?:boolean}
+export interface MindTruth {bluff?:boolean;concealing?:boolean;resourceBand?:'充裕'|'过半'|'告急'}
 export interface MindActor extends PsycheActor {name:string;avatarSeed:string;truth?:MindTruth}
 export interface PhysicalCue {intensity:'calm'|'uneasy'|'critical';glance:boolean;sweat:boolean;tremble:boolean}
 export interface MindClue {
@@ -69,6 +69,7 @@ export function performMindAction(runtime:InsightRuntime,action:MindAction,actor
     source={id:actor.id,name:actor.name,avatarSeed:actor.avatarSeed,personality:actor.personality,psyche};
   }
   const clue:MindClue={...base,kind:action.kind,...physiology(source,truth),...(reply?{reply,probeType:action.probeType}: {})};
+  if(action.gameId==='lifetimeAuction'&&truth.resourceBand)clue.behavioralHint+=` 寿命耗用判断：${truth.resourceBand}。这是宽泛行为线索，不是精确余额，也不证明本轮是否出价。`;
   if(action.background?.id==='insolvency_risk'&&readPsyche(source.psyche,source).panic>80){
     const mode=getBehaviorPolicy(source,{round:action.round,gameId:action.gameId}).collapse;
     clue.behavioralHint+=mode==='ALL_IN'?' 风控核验：其高压反应偏向追加风险，留意公开加码。':mode==='FOLLOW'?' 风控核验：其高压反应偏向缩减敞口，留意公开退让。':' 风控核验：风险倾向尚未定型，先核对公开加码和退让。';

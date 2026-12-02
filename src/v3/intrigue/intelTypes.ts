@@ -1,5 +1,5 @@
 /** Private tactical instructions. Never project these into public dashboards or ledgers. */
-export const INTEL_MAIN_GAMES=['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush'] as const;
+export const INTEL_MAIN_GAMES=['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','uniqueMinimum','lifetimeAuction','auditLedger','smuggling'] as const;
 export type IntelGameId=typeof INTEL_MAIN_GAMES[number];
 export type IntelCommand=
   | {kind:'YIELD_AUCTION'}
@@ -23,9 +23,13 @@ export function isIntelGameId(v:unknown):v is IntelGameId{return INTEL_MAIN_GAME
 export function readIntelCommand(value:unknown,gameId:IntelGameId):IntelCommand|undefined{
   if(!obj(value))return;
   switch(gameId){
+    case 'smuggling':
+    case 'lifetimeAuction':
     case 'blindAuction':return value.kind==='YIELD_AUCTION'?{kind:'YIELD_AUCTION'}:undefined;
+    case 'auditLedger':
     case 'minorityGame':return value.kind==='VOTE_A'||value.kind==='VOTE_B'?{kind:value.kind}:undefined;
     case 'commonsPlunder':return value.kind==='BUILD'?{kind:'BUILD'}:undefined;
+    case 'uniqueMinimum':
     case 'goldenMean':return value.kind==='LOW_NUMBER'?{kind:'LOW_NUMBER'}:undefined;
     case 'darkHorseRace':return value.kind==='PUSH_LANE'&&Number.isInteger(value.lane)&&Number(value.lane)>=0&&Number(value.lane)<4?{kind:'PUSH_LANE',lane:Number(value.lane) as 0|1|2|3}:undefined;
     case 'silentContact':return value.kind==='CONTACT_PLAYER'?{kind:'CONTACT_PLAYER'}:undefined;

@@ -23,7 +23,7 @@ import {createSeededRng} from '../src/utils/rng';
 import {evolveMatchRuntime,mindActors} from '../src/v3/psychology/runtime';
 import {createInsightRuntime,performMindAction,type InsightRuntime} from '../src/v3/psychology/mindReading';
 import {executeLoophole} from '../src/v3/intrigue/loopholes';
-import {declareMinorityRound,lockMinorityVote,resolveMinorityRound,getMinorityResult,type MinorityState} from '../src/minigames/minorityGame/engine';
+import {declareMinorityRound,lockMinorityVote,resolveMinorityRound,advanceMinorityRound,getMinorityResult,type MinorityState} from '../src/minigames/minorityGame/engine';
 
 enableM5Plugins();
 
@@ -179,7 +179,7 @@ test('v3 intrigue actual store completes a legal hedge vote and shares bounty on
     const raw=getMainPlugin('minorityGame').createInitialState({players:s.players,contracts:s.contracts,relationships:s.relationships,socialSignals:s.socialSignals,day:1,matchId:s.mainMatchId,difficulty:'pro',rngSeed:s.rngSeed,m2Enabled:true}) as MinorityState;
     const runtime:PluginRuntimeSnapshot={pluginId:'minorityGame',matchId:s.mainMatchId,state:raw,rngStep:3,profileDelta:{}};
     const hedged=executeLoophole(runtime,{humanId:'human',day:1,seed:s.rngSeed!,difficulty:'pro'},{gameId:'minorityGame',targetId:'lin-mo',side:'A'})!;assert.ok(hedged);
-    let voting=declareMinorityRound(hedged.runtime.state as MinorityState,'A',createSeededRng(117));for(const id of voting.activeIds)voting=lockMinorityVote(voting,id,id==='human'?'A':'B');const finished=resolveMinorityRound(voting),result=getMinorityResult(finished);assert.deepEqual(result.winnerIds,['human']);
+    let voting=declareMinorityRound(hedged.runtime.state as MinorityState,'A',createSeededRng(117));for(const id of voting.activeIds)voting=lockMinorityVote(voting,id,id==='human'?'A':'B');let finished=resolveMinorityRound(voting);while(finished.phase!=='FINISHED'){finished=declareMinorityRound(advanceMinorityRound(finished),'A',createSeededRng(finished.round));for(const id of finished.activeIds)finished=lockMinorityVote(finished,id,id==='human'?'A':'B');finished=resolveMinorityRound(finished);}const result=getMinorityResult(finished);assert.deepEqual(result.winnerIds,['human']);
     store.checkpointRuntime({...hedged.runtime,state:finished},store.loadEpoch);store.completeMain(result,s.sessionId,s.mainMatchId);await flush();store=useSeasonStore.getState();assert.equal(store.error,null);assert.equal(store.season.phase,'ELIMINATION_PICK');assert.equal(current(store.season,'human').pieces.length,2);assert.equal(current(store.season,'lin-mo').pieces.length,1);assert.equal(amount(store.season),3);assert.ok(store.season.log.some(line=>line.includes('交叉对冲按约分红')));
     const after=store.season;store.completeMain(result,s.sessionId,s.mainMatchId);await flush();assert.equal(useSeasonStore.getState().season,after);assert.equal(amount(useSeasonStore.getState().season),3);
   }finally{await clean();}

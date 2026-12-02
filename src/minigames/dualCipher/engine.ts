@@ -1,14 +1,31 @@
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import {mentalPolicy} from '../../v3/psychology/decision';
+import {readPsyche} from '../../v3/psychology/engine';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
 import {scoreMastermind} from '../../meta/puzzles';
 import {shuffle,type RandomSource} from '../../utils/rng';
 import {validM3Players} from '../../m3/validation';
 export const CIPHER_SYMBOLS=['◆','●','■','▲','✚','◇'] as const;
-export interface CipherGuess {round:number;guess:number[];bulls:number;cows:number}
+export interface CipherGuess {round:number;guess:number[];bulls:number;cows:number;obscuredUntilRound?:number}
+export type CipherTactic='JAM'|'BLUFF';
+export interface CipherTactics {version:1;remaining:Record<string,number>;used:Record<string,string[]>;jammed:Record<string,boolean>;reactions:{actorId:string;targetId:string;round:number;kind:CipherTactic;recognized:boolean;text:string}[]}
 export interface DualCipherState {matchId:string;players:Player[];status:'SETUP'|'PLAYING'|'TIEBREAK'|'FINISHED';round:number;turn:string;
-  secrets:Record<string,number[]>;attempts:Record<string,CipherGuess[]>;revealed:Record<string,number[]>;probeRounds:Record<string,number[]>;solvedAt:Record<string,number|null>;winnerId:string|null;difficulty:'rookie'|'pro'|'god';modifier?:DeathMatchInitContext['modifier']}
+  secrets:Record<string,number[]>;attempts:Record<string,CipherGuess[]>;revealed:Record<string,number[]>;probeRounds:Record<string,number[]>;solvedAt:Record<string,number|null>;winnerId:string|null;difficulty:'rookie'|'pro'|'god';modifier?:DeathMatchInitContext['modifier'];tactics?:CipherTactics}
+export function cipherTactics(s:DualCipherState):CipherTactics{return s.tactics??{version:1,remaining:Object.fromEntries(s.players.map(p=>[p.id,2])),used:{},jammed:{},reactions:[]};}
+export function upgradeDualCipherRuntime(value:unknown):unknown{if(!value||typeof value!=='object')return value;const s=value as DualCipherState;return Array.isArray(s.players)&&!s.tactics?{...s,tactics:cipherTactics(s)}:value;}
+/** One full reasoning turn is withheld; the next submission or terminal ruling releases it. */
+export function cipherFeedbackHidden(s:DualCipherState,id:string,a:CipherGuess):boolean{return s.status==='PLAYING'&&a.obscuredUntilRound!==undefined&&s.round<=a.obscuredUntilRound&&!s.attempts[id]?.some(next=>next.round>a.round);}
+export function canCipherTactic(s:DualCipherState,id:string,kind:CipherTactic):boolean{const t=cipherTactics(s);return s.status==='PLAYING'&&s.turn===id&&(t.remaining[id]??0)>0&&!(t.used[id]??[]).includes(`${s.round}:${kind}`);}
+export function applyCipherTactic(s:DualCipherState,id:string,kind:CipherTactic,rng:RandomSource):DualCipherState{
+  if(!['JAM','BLUFF'].includes(kind)||!canCipherTactic(s,id,kind))throw Error('战术点不足、回合错误或本轮已用该动作。');
+  const t=cipherTactics(s),targetId=other(s,id),target=s.players.find(p=>p.id===targetId)!;
+  const recognized=kind==='BLUFF'&&rng()<(s.difficulty==='god'?.7:s.difficulty==='pro'?.3:.08)*target.personality.logic;
+  const text=kind==='JAM'?'反馈灯断了一排。等下一轮，再核对。':recognized?'空喊没用。把你的推演记在纸上。':'手指停不住，先交一组再说。';
+  return {...s,players:s.players.map(p=>p.id!==targetId?p:{...p,emotion:recognized?'calm':'sweat',psyche:{...readPsyche(p.psyche,p),panic:Math.min(100,readPsyche(p.psyche,p).panic+(kind==='JAM'?8:recognized?2:24))}}),
+    tactics:{...t,remaining:{...t.remaining,[id]:t.remaining[id]!-1},used:{...t.used,[id]:[...(t.used[id]??[]),`${s.round}:${kind}`]},jammed:kind==='JAM'?{...t.jammed,[targetId]:true}:t.jammed,
+      reactions:[...t.reactions,{actorId:id,targetId,round:s.round,kind,recognized,text}]}};
+}
 export const validCipher=(value:unknown):value is number[]=>Array.isArray(value)&&value.length===4&&new Set(value).size===4&&value.every(n=>Number.isInteger(n)&&n>=0&&n<6);
 const other=(s:DualCipherState,id:string)=>s.players.find(p=>p.id!==id)!.id;
 export function createDualCipher(ctx:DeathMatchInitContext,rng:RandomSource):DualCipherState {
@@ -16,7 +33,7 @@ export function createDualCipher(ctx:DeathMatchInitContext,rng:RandomSource):Dua
   const players=structuredClone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman));
   const secrets=Object.fromEntries(players.map(p=>[p.id,p.isHuman?[]:shuffle([0,1,2,3,4,5],rng).slice(0,4)]));
   return {matchId:ctx.matchId,players,status:players.some(p=>p.isHuman)?'SETUP':'PLAYING',round:1,turn:players[0]!.id,secrets,
-    attempts:Object.fromEntries(players.map(p=>[p.id,[]])),revealed:Object.fromEntries(players.map(p=>[p.id,[]])),probeRounds:{},solvedAt:Object.fromEntries(players.map(p=>[p.id,null])),winnerId:null,difficulty:ctx.difficulty??'pro',modifier:ctx.modifier};
+    attempts:Object.fromEntries(players.map(p=>[p.id,[]])),revealed:Object.fromEntries(players.map(p=>[p.id,[]])),probeRounds:{},solvedAt:Object.fromEntries(players.map(p=>[p.id,null])),winnerId:null,difficulty:ctx.difficulty??'pro',modifier:ctx.modifier,tactics:{version:1,remaining:Object.fromEntries(players.map(p=>[p.id,2])),used:{},jammed:{},reactions:[]}};
 }
 export function setCipherSecret(s:DualCipherState,id:string,secret:number[]):DualCipherState {
   if(s.status!=='SETUP'||!s.players.some(p=>p.id===id)||s.secrets[id]?.length||!validCipher(secret))throw new Error('密码须为四个不同符号，设定后不能更改。');
@@ -25,7 +42,7 @@ export function setCipherSecret(s:DualCipherState,id:string,secret:number[]):Dua
 export function buildCipherObservation(s:DualCipherState,id:string) {
   if(!s.players.some(p=>p.id===id))throw new Error('观察者无效。');
   const actor=s.players.find(p=>p.id===id)!;
-  return {actorId:id,round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!),revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
+  return {actorId:id,round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!.filter(a=>!cipherFeedbackHidden(s,id,a))),usedGuesses:s.attempts[id]!.map(a=>[...a.guess]),tacticsRemaining:cipherTactics(s).remaining[id]??0,revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
 }
 export type CipherObservation=ReturnType<typeof buildCipherObservation>;
 export const ALL_CIPHERS:number[][]=[];
@@ -35,10 +52,10 @@ export function cipherCandidates(o:CipherObservation):number[][] {
 }
 export function chooseCipherGuess(o:CipherObservation,rng:RandomSource):number[] {
   const policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'dualCipher',round:o.round}):null;
-  const unused=(pool:number[][])=>pool.filter(c=>!o.attempts.some(a=>a.guess.join('')===c.join('')));
+  const unused=(pool:number[][])=>pool.filter(c=>!(o.usedGuesses??o.attempts.map(a=>a.guess)).some(a=>a.join('')===c.join('')));
   const candidates=unused(cipherCandidates(o));if(!candidates.length)throw new Error('反馈不一致，候选集为空。');
   if(candidates.length===1)return [...candidates[0]!];
-  if(policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))){const pool=unused(ALL_CIPHERS).filter(c=>o.revealed.every(n=>c.includes(n)));return [...pool[Math.floor(rng()*pool.length)]!];}
+  if(policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak')||(o.mentalActor?.psyche.panic??0)>65&&rng()<.3)){const pool=unused(ALL_CIPHERS).filter(c=>o.revealed.every(n=>c.includes(n)));return [...pool[Math.floor(rng()*pool.length)]!];}
   if(o.difficulty==='rookie'&&rng()<.18){const pool=unused(ALL_CIPHERS).filter(c=>o.revealed.every(n=>c.includes(n)));return [...pool[Math.floor(rng()*pool.length)]!];}
   if(o.difficulty!=='god'||o.attempts.length===0)return [...candidates[Math.floor(rng()*candidates.length)]!];
   // At most 96 probes × 360 candidates; first-move symmetry avoids needless exhaustive work.
@@ -51,7 +68,9 @@ export function chooseCipherGuess(o:CipherObservation,rng:RandomSource):number[]
 }
 export function submitCipherGuess(s:DualCipherState,id:string,guess:number[]):DualCipherState {
   if(s.status!=='PLAYING'||s.turn!==id||!validCipher(guess)||s.attempts[id]!.some(a=>a.guess.join('')===guess.join('')))throw new Error('轮次、符号或重复猜测无效。');
-  const feedback=scoreMastermind(s.secrets[other(s,id)]!,guess),attempts={...s.attempts,[id]:[...s.attempts[id]!,{round:s.round,guess:[...guess],...feedback}]};
+  const t=cipherTactics(s),jammed=t.jammed[id]===true;
+  const feedback=scoreMastermind(s.secrets[other(s,id)]!,guess),attempts={...s.attempts,[id]:[...s.attempts[id]!,{round:s.round,guess:[...guess],...feedback,...(jammed?{obscuredUntilRound:s.round+1}:{})}]};
+  s={...s,tactics:{...t,jammed:{...t.jammed,[id]:false}}};
   const solvedAt={...s.solvedAt,[id]:feedback.bulls===4?s.round:s.solvedAt[id]!};
   const first=s.players[0]!.id,last=s.players[1]!.id;
   if(id===first)return {...s,attempts,solvedAt,turn:last};
@@ -89,10 +108,13 @@ export function validateDualCipherRuntime(v:unknown,players?:readonly Player[],m
   if(!v||typeof v!=='object')return false;const s=v as DualCipherState;
   if(!validM3Players(s.players,2,players)||!['rookie','pro','god'].includes(s.difficulty)||matchId&&s.matchId!==matchId
     ||!Number.isInteger(s.round)||s.round<1||s.round>8||!['SETUP','PLAYING','TIEBREAK','FINISHED'].includes(s.status)||![s.secrets,s.attempts,s.probeRounds,s.revealed,s.solvedAt].every(o=>o&&typeof o==='object')||!s.players.some(p=>p.id===s.turn))return false;
+  if(s.tactics){const t=s.tactics,ids=s.players.map(p=>p.id);if(t.version!==1||!t.remaining||!t.used||!t.jammed||!Array.isArray(t.reactions)||t.reactions.length>4
+    ||ids.some(id=>t.used[id]!==undefined&&!Array.isArray(t.used[id])||!Number.isInteger(t.remaining[id])||t.remaining[id]!<0||t.remaining[id]!>2||(t.used[id]?.length??0)!==2-t.remaining[id]!||new Set(t.used[id]??[]).size!==(t.used[id]?.length??0)||t.used[id]!==undefined&&!Array.isArray(t.used[id])||(t.used[id]??[]).some(x=>!/^\d+:(JAM|BLUFF)$/.test(x)))
+    ||Object.entries(t.jammed).some(([id,x])=>!ids.includes(id)||typeof x!=='boolean')||t.reactions.some(r=>!ids.includes(r.actorId)||!ids.includes(r.targetId)||r.actorId===r.targetId||!['JAM','BLUFF'].includes(r.kind)||typeof r.recognized!=='boolean'||typeof r.text!=='string'||!Number.isInteger(r.round)||r.round<1||r.round>8))return false;}
   return s.players.every(p=>{const secret=s.secrets[p.id],attempts=s.attempts[p.id],hints=s.revealed[p.id];
     return Array.isArray(p.pieces)&&(s.status==='SETUP'&&p.isHuman&&Array.isArray(secret)&&secret.length===0||validCipher(secret))
       &&Array.isArray(attempts)&&attempts.length<=8&&attempts.every(a=>a&&typeof a==='object'&&validCipher(a.guess))&&new Set(attempts.map(a=>a.guess?.join(''))).size===attempts.length
-      &&attempts.every(a=>validCipher(a.guess)&&Number.isInteger(a.round)&&a.round>=1&&a.round<=8&&Number.isInteger(a.bulls)&&Number.isInteger(a.cows)&&(()=>{const f=scoreMastermind(s.secrets[other(s,p.id)]!,a.guess);return f.bulls===a.bulls&&f.cows===a.cows;})())
+      &&attempts.every(a=>validCipher(a.guess)&&Number.isInteger(a.round)&&a.round>=1&&a.round<=8&&(a.obscuredUntilRound===undefined||a.obscuredUntilRound===a.round+1)&&Number.isInteger(a.bulls)&&Number.isInteger(a.cows)&&(()=>{const f=scoreMastermind(s.secrets[other(s,p.id)]!,a.guess);return f.bulls===a.bulls&&f.cows===a.cows;})())
       &&Array.isArray(hints)&&new Set(hints).size===hints.length&&hints.length<=2&&hints.every(n=>s.secrets[other(s,p.id)]?.includes(n))
       &&(s.probeRounds[p.id]===undefined||Array.isArray(s.probeRounds[p.id])&&s.probeRounds[p.id]!.length<=2&&new Set(s.probeRounds[p.id]).size===s.probeRounds[p.id]!.length)
       &&(s.solvedAt[p.id]===null||Number.isInteger(s.solvedAt[p.id])&&attempts.some(a=>a.bulls===4&&a.round===s.solvedAt[p.id]));})

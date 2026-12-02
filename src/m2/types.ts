@@ -4,7 +4,7 @@ import type { StoryEvent } from './story';
 
 export type RoomId = 'hall' | 'dining' | 'smoking' | 'infirmary' | 'data_wall';
 export type FormulaOperator = '+' | '-' | '×' | '÷';
-export type TacticalProposalType = 'auction_yield' | 'auction_pressure' | 'vote_sync' | 'vote_split' | 'target_focus' | 'commons_pact' | 'commons_trap' | 'mean_anchor' | 'mean_split' | 'horse_intel' | 'horse_pool' | 'contact_guard' | 'contact_isolate' | 'formula_share' | 'formula_block';
+export type TacticalProposalType = 'auction_yield' | 'auction_pressure' | 'vote_sync' | 'vote_split' | 'target_focus' | 'commons_pact' | 'commons_trap' | 'mean_anchor' | 'mean_split' | 'horse_intel' | 'horse_pool' | 'contact_guard' | 'contact_isolate' | 'formula_share' | 'formula_block' | 'unique_escort' | 'unique_collision' | 'time_yield' | 'time_pressure' | 'audit_verify' | 'audit_mislead' | 'smuggle_cover' | 'smuggle_tip';
 export type TableSignalKind = 'hold' | 'switch' | 'warn' | 'name';
 export interface TacticalTerms {
   operator?: FormulaOperator;

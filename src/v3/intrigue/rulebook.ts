@@ -1,22 +1,27 @@
 import {deriveRngSeed} from '../../v2/random';
-import {getRulebookDefinition,getLoopholeDefinition,LOOPHOLE_DEFINITIONS,RULEBOOKS} from './rulebookData';
+import {getRulebookDefinition,getLoopholeDefinition,listLoopholeDefinitions,RULEBOOKS} from './rulebookData';
 
 export interface BookState {version:1;marks:string[];clues:string[]}
 const object=(value:unknown):Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const knownClauses=new Set(RULEBOOKS.flatMap(book=>book.clauses.map(clause=>clause.id)));
-const knownGames=new Set(LOOPHOLE_DEFINITIONS.map(loophole=>loophole.gameId));
+function knownClause(id:string):boolean {
+  if(knownClauses.has(id))return true;
+  const separator=id.lastIndexOf(':clause-');
+  return separator>0&&!!getRulebookDefinition(id.slice(0,separator))?.clauses.some(clause=>clause.id===id);
+}
+const knownGame=(id:string)=>!!getLoopholeDefinition(id);
 export const emptyBookState=():BookState=>({version:1,marks:[],clues:[]});
-/** Only static IDs survive migration. No arbitrary hidden state or prose is copied into the book. */
+/** Only authored or currently registered clause IDs survive; no arbitrary prose is copied. */
 export function readBookState(value:unknown):BookState {
   const raw=object(value);
   return {version:1,
-    marks:Array.isArray(raw.marks)?[...new Set(raw.marks.filter((id):id is string=>typeof id==='string'&&knownClauses.has(id)))]:[],
-    clues:Array.isArray(raw.clues)?[...new Set(raw.clues.filter((id):id is string=>typeof id==='string'&&knownGames.has(id)))]:[],
+    marks:Array.isArray(raw.marks)?[...new Set(raw.marks.filter((id):id is string=>typeof id==='string'&&knownClause(id)))]:[],
+    clues:Array.isArray(raw.clues)?[...new Set(raw.clues.filter((id):id is string=>typeof id==='string'&&knownGame(id)))]:[],
   };
 }
 export function discoverRuleClue(value:unknown,gameId:string):BookState {
   const state=readBookState(value);
-  return knownGames.has(gameId)&&!state.clues.includes(gameId)?{...state,clues:[...state.clues,gameId]}:state;
+  return knownGame(gameId)&&!state.clues.includes(gameId)?{...state,clues:[...state.clues,gameId]}:state;
 }
 export function isLoopholeKnown(value:unknown,gameId:string):boolean {
   const state=readBookState(value),loophole=getLoopholeDefinition(gameId);
@@ -43,8 +48,9 @@ export interface FoundRuleClue {gameId:string;text:string;state:BookState}
 export function pickRuleClue(context:RuleClueContext,value:unknown):FoundRuleClue|null {
   const state=readBookState(value);
   if(!Number.isInteger(context.seed)||!Number.isInteger(context.day)||context.day<1||!['room','night'].includes(context.source))return null;
-  const index=deriveRngSeed(context.seed,`v3-clue:${context.day}:${context.source}:${context.roomId??''}`)%LOOPHOLE_DEFINITIONS.length;
-  const clue=LOOPHOLE_DEFINITIONS[index]!;
+  const definitions=listLoopholeDefinitions();
+  const index=deriveRngSeed(context.seed,`v3-clue:${context.day}:${context.source}:${context.roomId??''}`)%definitions.length;
+  const clue=definitions[index]!;
   if(state.clues.includes(clue.gameId))return null;
   return {gameId:clue.gameId,text:context.source==='night'?`残缺笔记：${clue.clue}`:clue.clue,state:discoverRuleClue(state,clue.gameId)};
 }

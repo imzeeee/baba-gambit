@@ -1,7 +1,7 @@
-import type {AuctionState} from '../minigames/blindAuction/engine';
+import {buildAuctionPublicView,type AuctionState} from '../minigames/blindAuction/engine';
 import type {MinorityState,VoteSide} from '../minigames/minorityGame/engine';
 import type {NewMainState,CommonsChoice} from '../m3/mainEngine';
-import type {FormulaRushState} from '../minigames/formulaRush/engine';
+import {formulaHand,type FormulaRushState} from '../minigames/formulaRush/engine';
 import type {SecretContract} from '../types/social';
 import type {ContractBreach} from '../types/mainMatch';
 import type {LedgerEvent,LedgerFrame} from './ledger';
@@ -17,7 +17,7 @@ const frame=(s:{matchId:string;round:number})=>({matchId:s.matchId,round:s.round
 export function buildAuctionDashboard(s:AuctionState){
   return {...frame(s),gameId:'blindAuction' as const,
     actors:s.players.map(p=>({id:p.id,name:p.name,pieces:p.pieces.length,chips:p.tempChips,score:finite(s.scores[p.id])})),
-    lots:[2,3,4,5,6].map((points,i)=>({round:i+1,points,current:s.round===i+1})),
+    lots:buildAuctionPublicView(s).lots.map(l=>({round:l.round,points:l.trueValue,current:s.round===l.round})),
     history:s.history.map(r=>({round:r.round,points:r.gem,winnerId:r.winnerId,price:r.winnerId?finite(r.bids[r.winnerId]):null,highest:Math.max(0,...Object.values(r.bids).map(n=>finite(n))),bids:s.players.map(p=>({id:p.id,amount:finite(r.bids[p.id]),band:r.bids[p.id]<=4?'LOW':r.bids[p.id]<=10?'MID':'HIGH'}))})),
     clue:s.peekInfo?.round===s.round?{round:s.peekInfo.round,targetId:s.peekInfo.targetId,band:s.peekInfo.band}:null};
 }
@@ -49,11 +49,11 @@ export function buildGoldenDashboard(s:NewMainState){
     clue:s.peek[s.players.find(p=>p.isHuman)?.id??'']?{targetId:s.peek[s.players.find(p=>p.isHuman)!.id]!.targetId,band:s.peek[s.players.find(p=>p.isHuman)!.id]!.band}:null};
 }
 export function buildFormulaDashboard(s:FormulaRushState,viewerId:string,preview?:number){
-  const hand=s.hands[viewerId]??[];
+  const hand=formulaHand(s,viewerId);
   return {...frame(s),gameId:'formulaRush' as const,target:s.target,preview:typeof preview==='number'&&Number.isFinite(preview)?preview:null,
     distance:typeof preview==='number'&&Number.isFinite(preview)?Math.abs(preview-s.target):null,
     actors:s.players.map(p=>({id:p.id,name:p.name,pieces:p.pieces.length,chips:finite(s.cash[p.id]),score:finite(s.scores[p.id])})),
-    hand:hand.map(c=>({id:c.id,kind:c.kind,value:c.value})),pool:s.pool.map(c=>({id:c.id,kind:c.kind,value:c.value,awardedTo:s.auctionResolved?Object.keys(s.awards).find(id=>s.awards[id]===c.id)??null:null})),
+    hand:hand.map(c=>({id:c.id,kind:c.kind,value:c.value})),pool:s.pool.map(c=>({id:c.id,kind:c.kind,value:c.value,awardedTo:s.pickHistory?.find(p=>p.cardId===c.id)?.playerId??null})),
     history:s.history.map(r=>({round:r.round,target:r.target,results:s.players.map(p=>({id:p.id,text:r.expressions[p.id]!.text,value:r.expressions[p.id]!.value,gain:r.expressions[p.id]!.gain,bid:r.bids[p.id]!.amount}))}))};
 }
 

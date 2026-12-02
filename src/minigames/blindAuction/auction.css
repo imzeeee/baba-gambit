@@ -1,0 +1,38 @@
+.auction-plugin .auction-valuation{display:grid;grid-template-columns:100px minmax(0,1fr);gap:14px;padding:12px;border:1px solid #75683e;background:linear-gradient(110deg,#262b29,#14212b);color:#e2c76b;min-width:0}
+.auction-plugin .auction-valuation.revealed{border-color:#75d2c0;color:#75d2c0}
+.auction-plugin .auction-lot-seal{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0}
+.auction-plugin .auction-lot-seal svg{display:block;width:88px;height:64px}
+.auction-plugin .auction-lot-seal small,.auction-plugin .auction-local-clue>small{font-size:10px;letter-spacing:.08em}
+.auction-plugin .auction-local-clue{min-width:0;align-self:center}
+.auction-plugin .auction-local-clue h3{margin:5px 0;font-size:17px;overflow-wrap:anywhere}
+.auction-plugin .auction-local-clue svg{width:100%;height:54px;max-width:650px;display:block}
+.auction-plugin .auction-local-clue p{margin:0;color:#b2bfc8;font-size:10px;line-height:1.5}
+.auction-plugin .auction-local-clue .auction-profit{color:inherit;font-size:12px;font-weight:700;margin-bottom:3px}
+.auction-plugin .main-controls,.auction-plugin .main-privileges{min-width:0;max-width:100%;box-sizing:border-box}
+.auction-plugin .season-field,.auction-plugin .season-field select,.auction-plugin .season-field input{min-width:0;max-width:100%;box-sizing:border-box}
+.auction-plugin .main-actions{flex-wrap:wrap}
+.auction-plugin .main-roster{min-width:0}
+@media(min-width:1000px){
+  .battle-frame[data-game="blindAuction"] .auction-plugin{grid-template-rows:auto minmax(180px,1fr);gap:6px}
+  .battle-frame[data-game="blindAuction"] .auction-plugin .auction-valuation{padding:6px 10px;grid-template-columns:80px minmax(0,1fr);gap:10px}
+  .battle-frame[data-game="blindAuction"] .auction-lot-seal svg{height:45px;width:65px}
+  .battle-frame[data-game="blindAuction"] .auction-local-clue h3{font-size:14px;margin:3px 0}
+  .battle-frame[data-game="blindAuction"] .auction-local-clue svg{height:40px}
+}
+@media(max-width:600px){
+  .auction-plugin .auction-valuation{grid-template-columns:64px minmax(0,1fr);gap:8px;padding:8px}
+  .auction-plugin .auction-lot-seal svg{width:59px;height:45px}
+  .auction-plugin .auction-lot-seal b{font-size:11px}
+  .auction-plugin .auction-local-clue h3{font-size:13px;line-height:1.5}
+  .auction-plugin .auction-local-clue>small{font-size:9px;letter-spacing:0}
+  .auction-plugin .auction-local-clue svg{height:42px}
+  .auction-plugin .auction-local-clue p{font-size:9px}
+  .auction-plugin .main-privileges{display:flex;flex-wrap:wrap}
+  .auction-plugin .main-privileges .season-field{flex:1 1 100%;width:100%}
+  .auction-plugin .main-privileges select{width:100%}
+}
+
+@media(min-width:1000px){
+.battle-frame[data-game="blindAuction"] .main-controls>.main-actions>.button{flex:1 1 0;min-width:0;width:auto;padding:6px;max-width:100%;white-space:normal}
+.battle-frame[data-game="blindAuction"] .main-controls{align-self:start}
+}

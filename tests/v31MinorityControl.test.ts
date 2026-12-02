@@ -120,5 +120,5 @@ test('damaged optional public preparation data cannot crash a restored board',()
   assert.doesNotThrow(()=>getMinorityControlView(state));assert.equal(getMinorityControlView(state).remaining,2);assert.deepEqual(getMinorityControlView(state).hedges,[]);
 });
 test('ordinary manual ballots retain strict-minority and tie outcomes with no preparation used',()=>{
-  assert.deepEqual(resolveMinorityRound(manual(fixture(),['A','A','B','B','B'])).activeIds,['human','lin-mo']);assert.equal(resolveMinorityRound(manual(fixture(4),['A','A','B','B'])).history[0]!.outcome,'REVOTE');
+  const initial=fixture(),resolved=resolveMinorityRound(manual(initial,['A','A','B','B','B']));assert.deepEqual(resolved.activeIds,initial.activeIds);assert.equal(resolved.scores.human,initial.odds.A);assert.equal(resolved.scores['su-wan'],-1);assert.equal(resolveMinorityRound(manual(fixture(4),['A','A','B','B'])).history[0]!.outcome,'TIE');
 });

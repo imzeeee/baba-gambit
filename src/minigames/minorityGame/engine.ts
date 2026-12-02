@@ -1,4 +1,4 @@
-import {createMinorityControl,minorityControl,ownMinorityControl,settleMinorityControl,type MinorityControl} from './control';
+import {createMinorityControl,minorityControl,ownMinorityControl,readMinorityControl,settleMinorityControl,type MinorityControl} from './control';
 import type {MatchModifier} from '../../v2/types';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {latestLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
@@ -6,7 +6,7 @@ import { adjustRelationship, breakContract } from '../../ai/relationships';
 import type { ContractBreach, MainMatchResult } from '../../types/mainMatch';
 import type { Player } from '../../types/game';
 import type { MainSocialSignal, RelationshipMatrix, SecretContract } from '../../types/social';
-import type { RandomSource } from '../../utils/rng';
+import { createSeededRng, type RandomSource } from '../../utils/rng';
 import { chooseMinorityDeclaration, chooseMinorityVote } from './ai';
 import type { DifficultyLevel } from '../../v2/types';
 import type { PlayerProfile } from '../../types/meta';
@@ -16,9 +16,13 @@ import { activeTactic } from '../../m2/matchTactics';
 import type { TacticalTerms } from '../../m2/types';
 
 export type VoteSide = 'A' | 'B';
+export type MinorityConfidence = 1 | 2;
+export interface MinorityOdds { A: number; B: number }
+export const MINORITY_ROUNDS = 5;
 export type MinorityPhase = 'DECLARE' | 'VOTE' | 'REVEAL' | 'ROUND_RESULT' | 'FINISHED';
 
 export interface MinorityInput {
+  rngSeed?: number;
   modifier?:MatchModifier;
   players: Player[];
   day: number;
@@ -37,11 +41,23 @@ export interface MinorityRoundRecord {
   counts: Record<VoteSide, number>;
   survivorIds: string[];
   eliminatedIds: string[];
-  outcome: 'MINORITY' | 'REVOTE' | 'FORCED';
+  /** Legacy outcome tags are read only for safe save upgrades. */
+  outcome: 'MINORITY' | 'TIE' | 'REVOTE' | 'FORCED';
+  odds?: MinorityOdds;
+  minoritySide?: VoteSide | null;
+  /** Already-public differences between successive scoreboard totals; never ballot data. */
+  scoreChanges?: Record<string, number>;
   forcedId?: string;
 }
 
 export interface MinorityState extends MinorityInput, WithLoopholes {
+  rulesVersion: 2;
+  maxRounds: 5;
+  odds: MinorityOdds;
+  /** Private confidence choices, committed atomically with each ballot. */
+  confidence: Record<string, MinorityConfidence>;
+  sealedRounds: {round: number; odds: MinorityOdds; votes: Record<string, VoteSide>; confidence: Record<string, MinorityConfidence>}[];
+  legacyHistory?: MinorityRoundRecord[];
   control?:MinorityControl;
   phase: MinorityPhase;
   round: number;
@@ -61,6 +77,10 @@ export interface MinorityState extends MinorityInput, WithLoopholes {
 }
 
 export interface MinorityObservation {
+  odds: MinorityOdds;
+  maxRounds: number;
+  scores: Record<string, number>;
+  history: {round: number; counts: Record<VoteSide, number>; odds?: MinorityOdds; minoritySide?: VoteSide | null}[];
   leaderThreat?:PublicLeaderThreat;
   control?:ReturnType<typeof ownMinorityControl>;
   matchId?: string;
@@ -91,13 +111,19 @@ export function createMinorityGame(input: MinorityInput): MinorityState {
     throw new Error('少数决需要 3–8 名不同的存活参赛者。');
   }
   return {
-    ...input, players, relationships: structuredClone(input.relationships), contracts: structuredClone(input.contracts),
+    ...input, rulesVersion: 2, maxRounds: 5, odds: minorityRoundOdds(input, 1), confidence: {}, sealedRounds: [], players, relationships: structuredClone(input.relationships), contracts: structuredClone(input.contracts),
     socialSignals: structuredClone(input.socialSignals), phase: 'DECLARE', round: 1,
     activeIds: players.map((player) => player.id), scores: Object.fromEntries(players.map((player) => [player.id, 0])),
     declarations: {}, votes: {}, ghosts: {}, ghostUsed: [], tieStreak: 0, control:createMinorityControl(),
-    history: [], eliminatedGroups: [], breaches: [], log: ['公开表态后匿名投票。只有严格少数且存在真实成员的一方晋级。'],
+    history: [], eliminatedGroups: [], breaches: [], log: ['五轮全员留场。少数方按赔率与信心加分，多数或平票按信心扣分；总分决定最终排名。'],
     ...(input.m2Enabled ? {keptPacts: []} : {}),
   };
+}
+
+/** Round-local seed keeps odds stable across reloads without consuming the deal/AI stream. */
+export function minorityRoundOdds(input: Pick<MinorityInput, 'matchId' | 'day' | 'rngSeed'>, round: number): MinorityOdds {
+  const rng = createSeededRng(`${input.rngSeed ?? 0}:${input.matchId}:${input.day}:minority-odds:${round}`);
+  return rng() < .5 ? {A: 2, B: 4} : {A: 4, B: 2};
 }
 
 /** Camps follow explicit negotiated roles, or legacy contestant numbers; sealed ballots are never read. */
@@ -127,6 +153,8 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
     scoreGap: state.scores[playerId] - Math.max(...Object.values(state.scores)),
   });
   return {
+    odds: {...state.odds}, maxRounds: MINORITY_ROUNDS, scores: {...publicScores},
+    history: state.history.map(({round, counts, odds, minoritySide}) => ({round, counts: {...counts}, ...(odds ? {odds: {...odds}} : {}), ...(minoritySide !== undefined ? {minoritySide} : {})})),
     ...(threat?{leaderThreat:threat}:{}),
     actor: adjusted, control:ownMinorityControl(state,playerId), matchId:state.matchId, day: state.day, round: state.round, ...(state.m2Enabled ? {m2Enabled: true} : {}),
     ...(state.difficulty ? {difficulty: state.difficulty, profileSnapshot: state.profileSnapshot} : {}),
@@ -169,7 +197,8 @@ export function declareMinorityRound(state: MinorityState, humanSide?: VoteSide,
   return { ...state, phase: 'VOTE', declarations, socialSignals: [...state.socialSignals, ...misinformation] };
 }
 
-export function lockMinorityVote(state: MinorityState, playerId: string, side: VoteSide): MinorityState {
+export function lockMinorityVote(state: MinorityState, playerId: string, side: VoteSide, confidence: MinorityConfidence = 1): MinorityState {
+  if (confidence !== 1 && confidence !== 2) throw new Error('信心倍率只能选择 1x 或 2x。');
   if (state.phase !== 'VOTE' || !validSide(side)) throw new Error('当前不能提交匿名投票。');
   participant(state, playerId);
   if (state.votes[playerId]) throw new Error('本轮投票已锁定。');
@@ -178,25 +207,32 @@ export function lockMinorityVote(state: MinorityState, playerId: string, side: V
   if(hedge?.side&&playerId===hedge.targetId)side=hedge.side==='A'?'B':'A';
   const bought=minorityControl(state).locks[playerId];if(bought)side=bought;
   const votes = { ...state.votes, [playerId]: side };
-  return { ...state, votes, phase: state.activeIds.every((id) => votes[id]) ? 'REVEAL' : 'VOTE' };
+  return { ...state, votes, confidence: {...state.confidence, [playerId]: confidence}, phase: state.activeIds.every((id) => votes[id]) ? 'REVEAL' : 'VOTE' };
 }
 
 /** All AI votes are computed before any actual human vote is stored. */
-export function lockMinorityVotes(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = Math.random): MinorityState {
+export function lockMinorityVotes(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = Math.random, humanConfidence: MinorityConfidence = 1): MinorityState {
+  if (humanConfidence !== 1 && humanConfidence !== 2) throw new Error('信心倍率只能选择 1x 或 2x。');
   if (state.phase !== 'VOTE' || Object.keys(state.votes).length) throw new Error('本轮投票已锁定或无法提交。');
   const human = state.players.find((player) => player.isHuman && state.activeIds.includes(player.id));
   if (human && !validSide(humanSide)) throw new Error('请选择匿名投票 A 或 B。');
-  const choices = state.players.filter((entry) => state.activeIds.includes(entry.id)).map((player) => ({
-    id: player.id,
-    side: player.isHuman ? humanSide! : (():VoteSide=>{const d=resolveIntelDirective(player,'minorityGame',state.matchId),t=getIntelTarget(player,'minorityGame',state.matchId);return d?.command?.kind==='VOTE_A'?'A':d?.command?.kind==='VOTE_B'?'B':t&&validSide(state.declarations[t])?state.declarations[t] as VoteSide:chooseMinorityVote(buildMinorityObservation(state, player.id), rng).vote;})(),
-  }));
+  const choices = state.players.filter((entry) => state.activeIds.includes(entry.id)).map((player) => {
+    if (player.isHuman) return {id: player.id, side: humanSide!, confidence: humanConfidence};
+    const decision = chooseMinorityVote(buildMinorityObservation(state, player.id), rng);
+    const directive = resolveIntelDirective(player, 'minorityGame', state.matchId);
+    const target = getIntelTarget(player, 'minorityGame', state.matchId);
+    const side: VoteSide = directive?.command?.kind === 'VOTE_A' ? 'A' : directive?.command?.kind === 'VOTE_B' ? 'B'
+      : target && validSide(state.declarations[target]) ? state.declarations[target] : decision.vote;
+    return {id: player.id, side, confidence: decision.confidence};
+  });
   let next = state;
-  for (const choice of choices) next = lockMinorityVote(next, choice.id, choice.side);
+  for (const choice of choices) next = lockMinorityVote(next, choice.id, choice.side, choice.confidence);
   return next;
 }
 
 /** Host payment must be authorized before applying this pure local spend. */
 export function burnGhostVote(state: MinorityState, playerId: string, side: VoteSide): MinorityState {
+  if (state.modifier?.disablePieceBurn) throw new Error('本轮禁止烧匹斯。');
   if (state.phase !== 'VOTE' || !validSide(side)) throw new Error('只能在匿名投票锁定前投放幽灵票。');
   const player = participant(state, playerId);
   if (state.votes[playerId] || state.ghostUsed.includes(playerId)) throw new Error('本局幽灵票已使用或投票已锁定。');
@@ -243,75 +279,139 @@ export function resolveMinorityRound(state: MinorityState): MinorityState {
   for (const id of state.activeIds) { counts[state.votes[id]]++; members[state.votes[id]].push(id); }
   for (const side of Object.values(state.ghosts)) counts[side]++;
   const smaller: VoteSide | null = counts.A === counts.B ? null : counts.A < counts.B ? 'A' : 'B';
-  const standoff = smaller === null || members[smaller].length === 0;
-  let outcome: MinorityRoundRecord['outcome'] = 'MINORITY';
-  let survivorIds: string[];
-  let eliminatedIds: string[];
-  let forcedId: string | undefined;
-  if (standoff && state.tieStreak === 0) {
-    outcome = 'REVOTE'; survivorIds = [...state.activeIds]; eliminatedIds = [];
-  } else if (standoff) {
-    outcome = 'FORCED';
-    forcedId = [...state.activeIds].sort((a, b) => {
-      const left = next.players.find((player) => player.id === a)!;
-      const right = next.players.find((player) => player.id === b)!;
-      return left.pieces.length - right.pieces.length || left.codename.localeCompare(right.codename);
-    })[0]!;
-    eliminatedIds = [forcedId]; survivorIds = state.activeIds.filter((id) => id !== forcedId);
-  } else {
-    survivorIds = members[smaller!]; eliminatedIds = state.activeIds.filter((id) => !survivorIds.includes(id));
+  // A ghost may tip the count, but an empty real camp never generates a scorer.
+  const minoritySide = smaller !== null && members[smaller].length > 0 ? smaller : null;
+  const scores = {...next.scores};
+  for (const id of state.activeIds) {
+    const multiplier = state.confidence[id] ?? 1;
+    scores[id] += (minoritySide !== null && state.votes[id] === minoritySide ? state.odds[minoritySide] : -1) * multiplier;
   }
-  const scores = { ...next.scores };
-  if (outcome === 'MINORITY') for (const id of survivorIds) scores[id]++;
-  const record: MinorityRoundRecord = { round: state.round, counts, survivorIds: [...survivorIds], eliminatedIds: [...eliminatedIds], outcome, ...(forcedId ? { forcedId } : {}) };
-  const finished = survivorIds.length <= 2;
+  const scoreChanges = Object.fromEntries(state.activeIds.map(id => [id, scores[id] - next.scores[id]]));
+  const record: MinorityRoundRecord = {round: state.round, counts, odds: {...state.odds}, minoritySide, scoreChanges,
+    survivorIds: [...state.activeIds], eliminatedIds: [], outcome: minoritySide === null ? 'TIE' : 'MINORITY'};
   next = {
-    ...next, activeIds: survivorIds, scores, phase: finished ? 'FINISHED' : 'ROUND_RESULT',
-    tieStreak: outcome === 'REVOTE' ? 1 : 0, ghosts: {},
-    history: [...next.history, record],
-    eliminatedGroups: eliminatedIds.length ? [...next.eliminatedGroups, eliminatedIds] : next.eliminatedGroups,
-    players: next.players.map((player) => ({ ...player,
-      emotion: player.isTilted ? 'tilt' : eliminatedIds.includes(player.id) ? 'sweat' : survivorIds.includes(player.id) && outcome === 'MINORITY' ? 'smirk' : player.emotion,
-    })),
-    log: [...next.log, `第 ${state.round} 轮：A ${counts.A} / B ${counts.B}。${outcome === 'REVOTE' ? '平票或空边，原班人马重投一次。' : outcome === 'FORCED' ? `连续僵持，按匹斯数与编号移除 ${next.players.find((player) => player.id === forcedId)!.name}。` : `严格少数方晋级，本轮 ${survivorIds.length} 人留在少数决中。`}`],
+    ...next, scores, phase: state.round >= MINORITY_ROUNDS ? 'FINISHED' : 'ROUND_RESULT',
+    tieStreak: 0, ghosts: {}, history: [...next.history, record], eliminatedGroups: [],
+    sealedRounds: [...next.sealedRounds, {round: state.round, odds: {...state.odds}, votes: {...state.votes}, confidence: Object.fromEntries(state.activeIds.map(id => [id, state.confidence[id] ?? 1]))}],
+    players: next.players.map(player => ({...player, emotion: player.isTilted ? 'tilt'
+      : minoritySide && state.votes[player.id] === minoritySide ? 'smirk' : 'sweat'})),
+    log: [...next.log, `第 ${state.round} / ${MINORITY_ROUNDS} 轮：A ${counts.A} / B ${counts.B}。${minoritySide ? `${minoritySide} 为真实非空少数方，获得 ${state.odds[minoritySide]} × 信心倍率分；其余扣 1 × 信心倍率分。` : '平票或空边僵局，全员扣 1 × 信心倍率分。'}全员继续留场。`],
   };
   return next;
 }
 
 export function advanceMinorityRound(state: MinorityState): MinorityState {
-  if (state.phase !== 'ROUND_RESULT') throw new Error('当前无法开始下一轮。');
-  return { ...state, phase: 'DECLARE', round: state.round + 1, declarations: {}, votes: {}, ghosts: {},control:{...createMinorityControl(state.round+1),hedges:minorityControl(state).hedges,events:minorityControl(state).events} };
+  if (state.phase !== 'ROUND_RESULT' || state.round >= MINORITY_ROUNDS) throw new Error('当前无法开始下一轮。');
+  return { ...state, phase: 'DECLARE', round: state.round + 1, odds: minorityRoundOdds(state, state.round + 1), confidence: {}, declarations: {}, votes: {}, ghosts: {},control:{...createMinorityControl(state.round+1),hedges:minorityControl(state).hedges,events:minorityControl(state).events} };
 }
 
 /** Anonymous public projection deliberately excludes ballot ownership, hidden intentions and ghost owners. */
 export function getMinorityPublicView(state: MinorityState, viewerId = 'human') {
   return {
-    round: state.round, phase: state.phase, activeIds: [...state.activeIds], scores: { ...state.scores },
-    declarations: { ...state.declarations }, history: structuredClone(state.history), log: [...state.log],
-    ownVote: state.votes[viewerId] ?? null, ownGhostUsed: state.ghostUsed.includes(viewerId),
+    round: state.round, maxRounds: MINORITY_ROUNDS, odds: {...state.odds}, phase: state.phase, activeIds: [...state.activeIds], scores: { ...state.scores },
+    declarations: { ...state.declarations },
+    history: state.history.map(({round, counts, survivorIds, eliminatedIds, outcome, odds, minoritySide, scoreChanges}) => ({round, counts: {...counts}, survivorIds: [...survivorIds], eliminatedIds: [...eliminatedIds], outcome, ...(odds ? {odds: {...odds}} : {}), ...(minoritySide !== undefined ? {minoritySide} : {}), ...(scoreChanges ? {scoreChanges: {...scoreChanges}} : {})})), log: [...state.log],
+    ownVote: state.votes[viewerId] ?? null, ownConfidence: state.confidence[viewerId] ?? null, ownGhostUsed: state.ghostUsed.includes(viewerId),
     ownGhost: state.ghosts[viewerId] ?? null,
   };
 }
 
 export function getMinorityResult(state: MinorityState): MainMatchResult {
-  if (state.phase !== 'FINISHED' || !state.eliminatedGroups.length) throw new Error('少数决尚未结束。');
+  if (state.phase !== 'FINISHED' || state.round !== MINORITY_ROUNDS || state.history.length !== MINORITY_ROUNDS) throw new Error('少数决尚未结束。');
   const compare = (a: string, b: string) => state.scores[b] - state.scores[a]
     || state.players.find((player) => player.id === b)!.pieces.length - state.players.find((player) => player.id === a)!.pieces.length
-    || state.players.find((player) => player.id === a)!.codename.localeCompare(state.players.find((player) => player.id === b)!.codename);
+    || state.players.find((player) => player.id === a)!.codename.localeCompare(state.players.find((player) => player.id === b)!.codename, undefined, {numeric: true}) || a.localeCompare(b);
   const breachCount = (id: string) => state.breaches.filter((breach) => breach.betrayerId === id).length;
-  const rankingIds = [
-    ...[...state.activeIds].sort(compare),
-    ...[...state.eliminatedGroups].reverse().flatMap((group) => [...group].sort((a, b) => breachCount(a) - breachCount(b) || compare(a, b))),
-  ];
+  const rankingIds = [...state.activeIds].sort(compare);
   const human = state.players.find((player) => player.isHuman);
   return {
     gameId: 'minorityGame', matchId: state.matchId, rankingIds,
-    winnerIds: rankingIds.filter((id) => state.activeIds.includes(id)),
+    winnerIds: [rankingIds[0]!],
     loserId: rankingIds.at(-1)!, detainedPlayerId: rankingIds.at(-2), pieceRewards: {},
     breaches: state.breaches.map((breach) => ({ ...breach })),
     ...(state.m2Enabled ? {keptPacts: state.keptPacts?.map((fact) => ({...fact})) ?? []} : {}),
     playerStatsDelta: { bluffsAttempted: 0, bluffsCaught: 0,
       betrayalsCommitted: human ? breachCount(human.id) : 0, piecesBurned: Number(Boolean(human && state.ghostUsed.includes(human.id))) },
-    summaryLog: [...state.log, `少数决结束：${state.activeIds.map((id) => state.players.find((player) => player.id === id)!.name).join('、')}获胜。`],
+    summaryLog: [...state.log, `少数决结束：${state.players.find(player => player.id === rankingIds[0])!.name}以 ${state.scores[rankingIds[0]]} 分获胜；同分按匹斯与编号裁决。`],
   };
+}
+
+const runtimeObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+const runtimeInteger = (value: unknown, min: number, max: number) => Number.isSafeInteger(value) && Number(value) >= min && Number(value) <= max;
+
+/** New-rule structural guard. The host additionally checks players, resources, contracts and paid receipts. */
+export function validateV34MinorityRuntime(value: unknown): value is MinorityState {
+  if (!runtimeObject(value) || value.rulesVersion !== 2 || value.maxRounds !== MINORITY_ROUNDS
+    || !runtimeInteger(value.round, 1, MINORITY_ROUNDS) || !Array.isArray(value.players)
+    || value.players.length < 3 || value.players.length > 8 || !value.players.every(p => runtimeObject(p) && typeof p.id === 'string')) return false;
+  const ids = value.players.map(p => (p as Record<string, unknown>).id as string);
+  const idList = (list: unknown) => Array.isArray(list) && list.length === ids.length && new Set(list).size === ids.length && list.every(id => ids.includes(id));
+  const map = (data: unknown, valid: (entry: unknown) => boolean, full = false) => runtimeObject(data)
+    && Object.entries(data).every(([id, entry]) => ids.includes(id) && valid(entry)) && (!full || ids.every(id => valid(data[id])));
+  const confidence = (entry: unknown) => entry === 1 || entry === 2;
+  const odds = (data: unknown) => runtimeObject(data) && ((data.A === 2 && data.B === 4) || (data.A === 4 && data.B === 2));
+  if (new Set(ids).size !== ids.length || !idList(value.activeIds) || !map(value.scores, entry => runtimeInteger(entry, -10, 40), true)
+    || !odds(value.odds) || !map(value.votes, validSide) || !map(value.declarations, validSide) || !map(value.ghosts, validSide)
+    || !map(value.confidence, confidence) || !Array.isArray(value.ghostUsed) || new Set(value.ghostUsed).size !== value.ghostUsed.length
+    || !value.ghostUsed.every(id => ids.includes(id)) || value.tieStreak !== 0 || !Array.isArray(value.eliminatedGroups) || value.eliminatedGroups.length !== 0
+    || !Array.isArray(value.history) || !Array.isArray(value.sealedRounds) || value.history.length !== value.sealedRounds.length
+    || !Array.isArray(value.log) || !value.log.every(line => typeof line === 'string')
+    || !['DECLARE','VOTE','REVEAL','ROUND_RESULT','FINISHED'].includes(String(value.phase))) return false;
+  const votes = value.votes as Record<string, unknown>, confidences = value.confidence as Record<string, unknown>;
+  if (Object.keys(votes).length !== Object.keys(confidences).length || Object.keys(votes).some(id => !confidence(confidences[id]))) return false;
+  const resolved = value.phase === 'ROUND_RESULT' || value.phase === 'FINISHED';
+  const expectedHistory = Number(value.round) - (resolved ? 0 : 1);
+  if (value.history.length !== expectedHistory || (value.phase === 'FINISHED') !== (resolved && value.round === MINORITY_ROUNDS)
+    || value.phase === 'DECLARE' && (Object.keys(votes).length > 0 || Object.keys(value.declarations as object).length > 0)
+    || ['REVEAL','ROUND_RESULT','FINISHED'].includes(String(value.phase)) && Object.keys(votes).length !== ids.length) return false;
+  const settledScores = Object.fromEntries(ids.map(id => [id, 0]));
+  for (let index = 0; index < value.history.length; index++) {
+    const entry = value.history[index], sealed = value.sealedRounds[index];
+    if (!runtimeObject(entry) || entry.round !== index + 1 || !runtimeObject(entry.counts)
+      || !runtimeInteger(entry.counts.A, 0, ids.length * 2) || !runtimeInteger(entry.counts.B, 0, ids.length * 2)
+      || Number(entry.counts.A) + Number(entry.counts.B) < ids.length || Number(entry.counts.A) + Number(entry.counts.B) > ids.length * 2
+      || !odds(entry.odds) || !idList(entry.survivorIds) || !Array.isArray(entry.eliminatedIds) || entry.eliminatedIds.length !== 0
+      || !['MINORITY','TIE'].includes(String(entry.outcome)) || !(entry.minoritySide === null || validSide(entry.minoritySide))
+      || (entry.outcome === 'MINORITY') !== validSide(entry.minoritySide)
+      || !runtimeObject(sealed) || sealed.round !== index + 1 || !odds(sealed.odds)
+      || !map(sealed.votes, validSide, true) || !map(sealed.confidence, confidence, true)) return false;
+    const savedVotes = sealed.votes as Record<string, VoteSide>, savedConfidence = sealed.confidence as Record<string, MinorityConfidence>;
+    const savedOdds = sealed.odds as unknown as MinorityOdds;
+    const realA = ids.filter(id => savedVotes[id] === 'A').length, realB = ids.length - realA;
+    const smaller = entry.counts.A === entry.counts.B ? null : Number(entry.counts.A) < Number(entry.counts.B) ? 'A' : 'B';
+    const minoritySide = smaller && (smaller === 'A' ? realA : realB) > 0 ? smaller : null;
+    if (Number(entry.counts.A) < realA || Number(entry.counts.B) < realB || entry.minoritySide !== minoritySide
+      || (entry.odds as MinorityOdds).A !== savedOdds.A || (entry.odds as MinorityOdds).B !== savedOdds.B) return false;
+    if (entry.scoreChanges !== undefined && !map(entry.scoreChanges, change => runtimeInteger(change, -2, 8), true)) return false;
+    for (const id of ids) {
+      const change = (minoritySide && savedVotes[id] === minoritySide ? savedOdds[minoritySide] : -1) * savedConfidence[id];
+      if (entry.scoreChanges !== undefined && (entry.scoreChanges as Record<string, number>)[id] !== change) return false;
+      settledScores[id] += change;
+    }
+  }
+  return ids.every(id => (value.scores as Record<string, number>)[id] === settledScores[id]);
+}
+
+/** Called only after the host has validated the legacy resource envelope. Never charges or mints pieces. */
+export function upgradeMinorityRuntime(value: unknown): unknown {
+  if (!runtimeObject(value) || value.rulesVersion === 2 || value.rulesVersion !== undefined && value.rulesVersion !== 1
+    || !Array.isArray(value.players) || !Array.isArray(value.history) || !Array.isArray(value.activeIds)
+    || !runtimeInteger(value.round, 1, 100) || typeof value.matchId !== 'string' || !runtimeInteger(value.day, 1, 100)) return value;
+  const old = structuredClone(value) as unknown as MinorityState;
+  const ids = old.players.map(p => p.id);
+  const pristine = old.round === 1 && old.history.length === 0 && old.activeIds.length === ids.length;
+  const currentControl = readMinorityControl(old.control, old.round, ids);
+  const control = pristine ? currentControl : {...currentControl, round: 1,
+    // Current paid agreements keep their receipt and power; older agreements stay historical.
+    hedges: currentControl.hedges.filter(h => h.round === old.round).map(h => ({...h, round: 1})),
+    events: currentControl.events.map(e => e.round === old.round ? {...e, round: 1} : e)};
+  return {...old, rulesVersion: 2, maxRounds: MINORITY_ROUNDS, odds: minorityRoundOdds(old, 1),
+    round: 1, activeIds: ids, tieStreak: 0, eliminatedGroups: [], sealedRounds: [],
+    confidence: pristine ? Object.fromEntries(Object.keys(old.votes).map(id => [id, 1])) : {},
+    scores: Object.fromEntries(ids.map(id => [id, 0])), history: [],
+    ...(old.history.length ? {legacyHistory: old.history} : {}),
+    phase: pristine ? old.phase : 'DECLARE', declarations: pristine ? old.declarations : {},
+    votes: pristine ? old.votes : {}, ghosts: pristine ? old.ghosts : {},
+    control, log: [...old.log, pristine ? '旧档已升级为五轮积分；现有匹斯、幽灵票用量与已付操盘原样保留。'
+      : '旧淘汰式少数决已安全重开为五轮积分。当前实际匹斯、已付操盘、幽灵票用量、难度及赛季进度保留；旧记录已归档，不会重复收费或发奖。']};
 }

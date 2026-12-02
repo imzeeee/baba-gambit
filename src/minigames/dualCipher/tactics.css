@@ -1,0 +1,13 @@
+.cipher-tactics{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px;border:1px solid #657852;background:#17251b;min-width:0;flex:none}.cipher-tactics>b{font-size:11px;color:#d8d3a5}.cipher-tactics small{font-size:10px;line-height:1.5}.cipher-reaction{margin:0;padding:6px 9px;border-left:3px solid #b2a36e;background:#273021;color:#d1cfaf;font-size:11px;line-height:1.5;flex:none}.v3-cipher-jammed{color:#e2b975;border:1px dashed #b29459;padding:4px 8px;font-size:10px}
+
+/* A withheld-feedback badge has its own width; it must not turn one record into a tall text column. */
+.v3-cipher-record:has(.v3-cipher-jammed){grid-template-columns:12px minmax(0,1fr) 56px}
+.v3-cipher-record:has(.v3-cipher-jammed) .v3-feedback-pegs{display:block}
+.v3-cipher-jammed{display:inline-block;white-space:nowrap;line-height:20px;padding:0 3px;font-size:9px;box-sizing:border-box}
+@media(min-width:1000px){
+.battle-stage .cipher-tactics{padding:5px 7px;gap:6px}
+.battle-stage .cipher-tactics .button{padding:5px 8px;min-height:28px}
+.battle-stage .cipher-reaction{margin:0;padding:4px 7px;font-size:10px}
+.battle-frame[data-game=dualCipher] .v3-death-panel{min-height:350px;flex-basis:350px}
+}
+@media(max-width:580px){.v3-cipher-record:has(.v3-cipher-jammed){grid-template-columns:9px minmax(0,1fr) 38px}.v3-cipher-jammed{white-space:normal;line-height:12px;font-size:8px;padding:1px 2px}}

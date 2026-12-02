@@ -108,9 +108,9 @@ test('psych contact rejection follows remembered deceit without accessing real i
 test('psych horse follower holds and aggressive risk still produces an affordable legal market order',()=>{
   for(const id of ['chen-yu','lu-xiao']){const p=actor(id,{panic:99}),s=createDarkHorse(ctx(p),createSeededRng(3));Object.defineProperty(s,'events',{get:forbidden});const o=buildHorseObservation(s,p.id),order=chooseHorseOrder(o,createSeededRng(3));assert.equal(isHorseOrderLegal(s,p.id,order),true);if(id==='chen-yu')assert.equal(order.trade,'HOLD');}
 });
-test('psych formula collapse bids available cash and expression search remains legal',()=>{
+test('psych formula collapse picks public cards without a cash debit and expression search remains legal',()=>{
   const p=actor('lu-xiao',{panic:99}),s=createFormulaRush(ctx(p),createSeededRng(2)),o=buildFormulaObservation(s,p.id),bid=chooseFormulaBid(o,createSeededRng(2));
-  assert.equal(bid.amount,o.cash);assert.ok(o.pool.some(c=>c.id===bid.cardId));assert.ok(chooseFormulaExpression(o).every(id=>o.hand.some(c=>c.id===id)));
+  assert.equal(bid.amount,0);assert.ok(o.pool.some(c=>c.id===bid.cardId));assert.ok(chooseFormulaExpression(o).every(id=>o.hand.some(c=>c.id===id)));
 });
 test('psych cipher panic uses only own feedback and never guesses an invalid or already tried code',()=>{
   const p=actor('lu-xiao',{panic:99}),s=createDualCipher(death(p),createSeededRng(2));Object.defineProperty(s,'secrets',{get:forbidden});

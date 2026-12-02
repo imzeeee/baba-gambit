@@ -10,7 +10,7 @@ import type { ArchiveId, MetaState, PlayerProfile, PuzzleGlyphId } from '../type
 
 export const META_STORAGE_KEY = 'black-box-protocol-meta-v1';
 const VERSION = 2;
-const EXTRA_PROFILE_FIELDS=['commonsRounds','commonsRaids','commonsPacts','commonsBetrayals','meanGuesses','meanExactHits','pokerHands','pokerFolds','pokerRaises','pokerBluffs','cipherGuesses','cipherSolved',
+const EXTRA_PROFILE_FIELDS=['sniperHands','sniperRaises','sniperShots','sniperHits','sniperPeeks','sniperLures','siegeMoves','siegeWalls','siegeBlasts','siegeTerritory','siegeZeroMoves','unknownMoves','unknownTriggers','unknownPushes','unknownExiles','unknownDecodes','auditRounds','auditCorrect','auditQuestions','auditExposures','auditChecks','smugglingRounds','smugglingLoads','smugglingDoubts','smugglingEmptyTraps','smugglingTips','smugglingScans','uniqueRounds','uniqueWins','uniqueCollisions','uniqueEscorts','uniquePeeks','timeRounds','timeWins','timeSecondsSpent','timeZeroBids','timePeeks','timeTraps','commonsRounds','commonsRaids','commonsPacts','commonsBetrayals','meanGuesses','meanExactHits','pokerHands','pokerFolds','pokerRaises','pokerBluffs','cipherGuesses','cipherSolved',
   'horseTrades','horseDumps','horsePacts','horseBetrayals','horseIntelPeeks','contactRounds','contactAccepted','contactTests','contactPacts','contactInfectedBetrayals',
   'rpsRounds','rpsRaises','rpsFolds','rpsLocks','rpsRock','rpsScissors','rpsPaper','diceCalls','diceChallenges','diceChallengeWins','diceBluffs','dicePeeks','diceRounds',
   'formulaRounds','formulaExactHits','formulaBids','formulaBidSpent','formulaPacts','formulaBetrayals','formulaBurns',

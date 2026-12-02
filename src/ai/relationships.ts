@@ -1,6 +1,7 @@
 import type { AllianceContract, Player } from '../types/game';
 import type { RelationshipMatrix, SecretContract, SocialContext } from '../types/social';
 import { clamp } from './utilityCore';
+import {isSealedLifetimePact} from '../v34m2/publicPacts';
 
 export function createRelationshipMatrix(players: readonly Player[]): RelationshipMatrix {
   if (new Set(players.map((player) => player.id)).size !== players.length) throw new Error('参赛者代号不可重复。');
@@ -52,7 +53,7 @@ export function getVisibleContracts(contracts: readonly SecretContract[], viewer
     members: [...contract.members],
     dayCreated: contract.dayCreated,
     scope: contract.scope,
-    isBroken: contract.isBroken,
+    isBroken: isSealedLifetimePact(contract) ? false : contract.isBroken,
   }));
 }
 

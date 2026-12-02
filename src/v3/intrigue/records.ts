@@ -1,6 +1,6 @@
 import {create,type StoreApi,type UseBoundStore} from 'zustand';
 import type {StateStorage} from 'zustand/middleware';
-import {getLoopholeDefinition,LOOPHOLE_DEFINITIONS} from './rulebookData';
+import {getLoopholeDefinition} from './rulebookData';
 
 export const LOOPHOLE_STORAGE_KEY='black-box-protocol-loopholes-v3';
 export interface LoopholeRecord {gameId:string;firstDay:number;firstMatchId:string;benefit:number;successes:number}
@@ -18,11 +18,11 @@ const dayNumber=(value:unknown):value is number=>typeof value==='number'&&Number
 export const emptyLoopholeProgress=():LoopholeProgress=>({version:1,entries:{},processedIds:[]});
 export function readLoopholeProgress(value:unknown):LoopholeProgress {
   const raw=object(value),entries=object(raw.entries),clean=emptyLoopholeProgress();
-  for(const {gameId} of LOOPHOLE_DEFINITIONS){
+  for(const gameId of Object.keys(entries).filter(id=>!!getLoopholeDefinition(id))){
     const entry=object(entries[gameId]);
     if(entry.gameId===gameId&&dayNumber(entry.firstDay)&&validText(entry.firstMatchId)&&positive(entry.benefit)&&positive(entry.successes)&&Number.isInteger(entry.successes))clean.entries[gameId]={gameId,firstDay:entry.firstDay,firstMatchId:entry.firstMatchId,benefit:entry.benefit,successes:entry.successes};
   }
-  clean.processedIds=Array.isArray(raw.processedIds)?[...new Set(raw.processedIds.filter((id):id is string=>typeof id==='string'&&id.length<=450&&LOOPHOLE_DEFINITIONS.some(game=>id.startsWith(`${game.gameId}:`)&&id.length>game.gameId.length+1)))].slice(-1024):[];
+  clean.processedIds=Array.isArray(raw.processedIds)?[...new Set(raw.processedIds.filter((id):id is string=>typeof id==='string'&&id.length<=450&&!!getLoopholeDefinition(id.split(':')[0]??'')&&id.length>(id.split(':')[0]?.length??0)+1))].slice(-1024):[];
   return clean;
 }
 /** Only an already-settled positive benefit can light a permanent record; discovery is not success. */

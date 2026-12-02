@@ -12,6 +12,7 @@ export function memoryLine(memory:MemoryTag|undefined):string{
     case 'broken_alliance':return `${where}断掉的那份盟约，不是翻页就能消失。`;
     case 'humiliated_in_dm':return `${where}那次被逼到边缘的滋味，我没有忘。`;
     case 'pushed_under_pressure':return `${where}你一再逼问，这些停顿我也会记账。`;
+    case 'false_testimony_exposed':return `${where}我那份证词被当场核对过，这回不会再把口供当底账。`;
     case 'caught_player_lying':return `${where}你说过的谎言，我已经核实过了。`;
     case 'blackmailed_by_player':return `${where}你拿我的秘密压我，这笔账不会随着命令结束。`;
     case 'secret_protected_by_player':case 'blood_pact_with_player':return `${where}你替我封存了那份秘密，我会替你留住退路。`;

@@ -7,7 +7,7 @@ import {createRelationshipMatrix} from '../src/ai/relationships';
 import {createAuction,resolveAuctionRound} from '../src/minigames/blindAuction/engine';
 import {createMinorityGame} from '../src/minigames/minorityGame/engine';
 import {createNewMain,type NewMainState} from '../src/m3/mainEngine';
-import {createFormulaRush,type FormulaRushState} from '../src/minigames/formulaRush/engine';
+import {createFormulaRush,formulaHand,prepareFormulaDraft,lockFormulaPick,availableFormulaPool,lockFormulaExpression,resolveFormulaRound,type FormulaRushState} from '../src/minigames/formulaRush/engine';
 import {createSeededRng} from '../src/utils/rng';
 import {getModifier} from '../src/m6/modifiers';
 import type {SecretContract} from '../src/types/social';
@@ -22,11 +22,11 @@ function formula():FormulaRushState{return createFormulaRush(context(3),createSe
 function pact(id:string,members:[string,string]):SecretContract{return {id,members,scope:'NO_ATTACK',dayCreated:1,isBroken:false,plannedBetrayerIds:[members[1]]};}
 
 test('auction chart uses the highest unique clearing price, separate from cancelled top bids',()=>{
-  const s=auction(),d=buildAuctionDashboard(s);assert.equal(d.history[0]!.price,9);assert.equal(d.history[0]!.highest,12);assert.equal(d.history[0]!.points,2);
+  const s=auction(),d=buildAuctionDashboard(s);assert.equal(d.history[0]!.price,9);assert.equal(d.history[0]!.highest,12);assert.equal(d.history[0]!.points,26);assert.equal(d.lots[0]!.points,26);assert.ok(d.lots.slice(1).every(l=>l.points===null));
   assert.deepEqual(d.history[0]!.bids.map(b=>b.band),['HIGH','HIGH','MID','LOW','LOW','LOW']);assert.equal(d.actors[0]!.chips,18);assert.equal(d.lots.length,5);
 });
 test('auction chart cannot disclose sealed bids, private personalities or planned betrayals',()=>{
-  const s=auction(),changed=structuredClone(s);changed.bids={human:999};changed.players[1]!.personality.risk=.123456;changed.contracts=[pact('hidden-contract',[s.players[1]!.id,s.players[2]!.id])];
+  const s=auction(),changed=structuredClone(s);changed.bids={human:999};changed.players[1]!.personality.risk=.123456;changed.contracts=[pact('hidden-contract',[s.players[1]!.id,s.players[2]!.id])];changed.hiddenLots[1]!.trueValue=998877;changed.hiddenLots[1]!.clues[s.players[1]!.id]={kind:'RANGE',min:44,max:49};
   assert.deepEqual(buildAuctionDashboard(s),buildAuctionDashboard(changed));assert.deepEqual(buildAuctionLedgerFrame(s,'human'),buildAuctionLedgerFrame(changed,'human'));
 });
 test('auction legal peek exposes its band but never the sealed numeric bid',()=>{
@@ -72,17 +72,23 @@ test('golden chart and ledger ignore current numbers and other players private p
 test('golden fog preserves public numeric choices without leaking scores or round gains',()=>{
   const s=golden();s.modifier=getModifier('fog');const d=buildGoldenDashboard(s);assert.equal(d.history[0]!.choices[0]!.value,16);assert.ok(d.actors.every(a=>a.score===null));assert.ok(d.history[0]!.choices.every(c=>c.gain===null));
 });
-test('formula dashboard calculates only the viewer draft distance and never opens rival hands or current expressions',()=>{
-  const s=formula(),changed=structuredClone(s),npc=s.players[1]!.id;changed.hands[npc]=[{id:'hidden-SECRET',kind:'NUMBER',value:99991}];changed.expressions[npc]=['hidden-EXPRESSION'];changed.bids[npc]={cardId:'hidden-LOT',amount:99992};changed.awards[npc]='hidden-LOT';
+test('formula dashboard includes own ultimate and never opens rival ultimates or sealed expressions',()=>{
+  const s=formula(),changed=structuredClone(s),npc=s.players[1]!.id;changed.ultimates[npc]={id:'hidden-SECRET',kind:'NUMBER',value:99991};changed.expressions[npc]=['hidden-EXPRESSION'];changed.bids[npc]={cardId:'hidden-LOT',amount:99992};changed.awards[npc]='hidden-LOT';
   assert.deepEqual(buildFormulaDashboard(s,'human',32),buildFormulaDashboard(changed,'human',32));assert.deepEqual(buildFormulaLedgerFrame(s,'human'),buildFormulaLedgerFrame(changed,'human'));
-  const d=buildFormulaDashboard(s,'human',s.target+2);assert.equal(d.distance,2);assert.deepEqual(d.hand,s.hands.human);assert.equal(d.pool.length,s.pool.length);assert.ok(d.pool.every(c=>c.awardedTo===null));assert.equal(buildFormulaDashboard(s,'human',Infinity).preview,null);
+  const d=buildFormulaDashboard(s,'human',s.target+2);assert.equal(d.distance,2);assert.deepEqual(d.hand,formulaHand(s,'human'));assert.deepEqual(d.hand.at(-1),s.ultimates.human);assert.equal(d.pool.length,s.pool.length);assert.ok(d.pool.every(c=>c.awardedTo===null));assert.equal(buildFormulaDashboard(s,'human',Infinity).preview,null);
+  const serialized=JSON.stringify(buildFormulaDashboard(changed,'human',32));for(const canary of ['hidden-SECRET','99991','hidden-EXPRESSION','hidden-LOT','99992'])assert.ok(!serialized.includes(canary));
+  changed.ultimates=new Proxy(changed.ultimates,{get(target,key:string){if(key!=='human')throw Error('rival secret ultimate read');return target[key];}});assert.doesNotThrow(()=>buildFormulaDashboard(changed,'human'));assert.doesNotThrow(()=>buildFormulaLedgerFrame(changed,'human'));
 });
-test('formula completed history exposes public expressions and prices; current allocation stays sealed until auction reveal',()=>{
-  const s=formula(),npc=s.players[1]!.id;s.awards[npc]=s.pool[0]!.id;
-  assert.equal(buildFormulaDashboard(s,'human').pool[0]!.awardedTo,null);s.auctionResolved=true;assert.equal(buildFormulaDashboard(s,'human').pool[0]!.awardedTo,npc);
-  s.history=[{round:1,target:s.target,bids:Object.fromEntries(s.players.map(p=>[p.id,{cardId:null,amount:2}])),awards:{},expressions:Object.fromEntries(s.players.map(p=>[p.id,{text:'3 + 4',value:7,distance:Math.abs(s.target-7),gain:1}]))}];
-  assert.equal(buildFormulaDashboard(s,'human').history[0]!.results[0]!.text,'3 + 4');assert.equal(buildFormulaLedgerFrame(s,'human').events.filter(e=>e.kind==='bid').length,3);
+
+test('formula public picks reveal allocation immediately and settled history reveals expressions at zero bid cost',()=>{
+  let s=formula();const rng=createSeededRng(31),first=s.pool[0]!.id;
+  assert.equal(buildFormulaDashboard(s,'human').pool[0]!.awardedTo,null);s=lockFormulaPick(prepareFormulaDraft(s,rng),'human',first,rng);
+  assert.equal(s.auctionResolved,false);assert.equal(buildFormulaDashboard(s,'human').pool[0]!.awardedTo,'human');assert.ok(!availableFormulaPool(s).some(c=>c.id===first));
+  while(s.status==='CHOOSING')s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,rng);
+  assert.equal(buildFormulaDashboard(s,'human').history.length,0);s=lockFormulaExpression(s,'human',[s.hands.human![0]!.id]);assert.equal(buildFormulaDashboard(s,'human').history.length,0);s=resolveFormulaRound(s);
+  assert.equal(buildFormulaDashboard(s,'human').history[0]!.results[0]!.text,s.history[0]!.expressions.human!.text);const ledger=buildFormulaLedgerFrame(s,'human');assert.equal(ledger.events.filter(e=>e.kind==='bid').length,3);assert.ok(ledger.events.filter(e=>e.kind==='bid').every(e=>e.value===0));assert.equal(ledger.events.filter(e=>e.kind==='play').length,3);
 });
+
 test('ledger includes only viewer-known contracts resolved in public history and strips betrayal planning',()=>{
   const s=commons(),npc=s.players[1]!.id,other=s.players[2]!.id;s.contracts=[pact('own',['human',npc]),pact('secret',[npc,other])];
   s.breaches=[{contractId:'own',betrayerId:npc,round:1},{contractId:'secret',betrayerId:other,round:1},{contractId:'own',betrayerId:npc,round:3}];s.keptPacts=[{contractId:'own',round:1},{contractId:'secret',round:1}];

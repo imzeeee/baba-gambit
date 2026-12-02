@@ -20,7 +20,7 @@ for(const card of QUICK_LOOK_CARDS)test(`quicklook ${card.gameId} has a short go
 });
 test('quicklook examples preserve key v3.0 boundary rules rather than promising automatic wins',()=>{
   assert.match(getQuickLookCard('indianPoker')!.example.outcome,/最多.*3筹码/);assert.equal(getQuickLookCard('indianPoker')!.example.left,'弃10');
-  assert.match(getQuickLookCard('minorityGame')!.steps[2].text,/平票重投/);assert.match(getQuickLookCard('minorityGame')!.example.outcome,/空边不能赢/);
+  assert.match(getQuickLookCard('minorityGame')!.steps[2].text,/按赔率计分/);assert.match(getQuickLookCard('minorityGame')!.example.outcome,/平票.*扣2分/);
   assert.match(getQuickLookCard('liarsDice')!.steps[2].text,/1点不万能/);assert.match(getQuickLookCard('limitedRps')!.example.outcome,/弃牌也.*耗牌/);
   assert.match(getQuickLookCard('dualCipher')!.steps[2].text,/后手可追平/);assert.match(getQuickLookCard('nineGridFlip')!.example.outcome,/数值相同不翻/);
 });

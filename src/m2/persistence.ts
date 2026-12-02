@@ -5,7 +5,7 @@ import type { M2State } from './types';
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const integer = (value: unknown, max = 10000): value is number => Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= max;
 const text = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length < 1200;
-const types = ['auction_yield','auction_pressure','vote_sync','vote_split','target_focus','commons_pact','commons_trap','mean_anchor','mean_split','horse_intel','horse_pool','contact_guard','contact_isolate','formula_share','formula_block'];
+const types = ['auction_yield','auction_pressure','vote_sync','vote_split','target_focus','commons_pact','commons_trap','mean_anchor','mean_split','horse_intel','horse_pool','contact_guard','contact_isolate','formula_share','formula_block','unique_escort','unique_collision','time_yield','time_pressure','audit_verify','audit_mislead','smuggle_cover','smuggle_tip'];
 const expressions = ['calm','smirk','sweat','tilt'];
 const signals = ['hold','switch','warn','name'];
 

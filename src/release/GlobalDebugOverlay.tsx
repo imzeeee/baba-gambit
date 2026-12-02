@@ -52,7 +52,7 @@ export default function GlobalDebugOverlay(props:Props){
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
         }
       }}>
-        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v3.3.0">v3.3.0</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
+        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v3.4.0">v3.4.0</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
         <p className="global-debug-description">Alt + Shift + D 随时开关。审阅状态与原赛季分开，自动存档及三个手动槽保持原样。</p>
         <p className="global-debug-session" role="status">{props.debugSession?'当前：独立审阅状态 · 存档写入已隔离':'当前：原有进度 · 选择操作后进入审阅状态'}</p>
         <section aria-label="结局审阅区"><h3>结局审阅</h3><div className="global-debug-grid">
@@ -62,7 +62,7 @@ export default function GlobalDebugOverlay(props:Props){
         </div><p>两套结局均从漫画第一页开始；覆写战补齐前置并发放审阅匹斯。</p></section>
         <section aria-label="赛季与暗线跳关区"><h3>赛季与暗线跳关</h3><div className="global-debug-grid">
           <button data-debug-action="SKIP_MAIN" onClick={()=>props.onAction('SKIP_MAIN')}>跳过当前主赛</button>
-          <button data-debug-action="DEATH_CHOICE" onClick={()=>props.onAction('DEATH_CHOICE')}>直达淘汰赛 7 抽 3</button>
+          <button data-debug-action="DEATH_CHOICE" onClick={()=>props.onAction('DEATH_CHOICE')}>直达淘汰赛 · 随机抽选3项备选</button>
           <button data-debug-action="TEST_NIGHT" onClick={()=>props.onAction('TEST_NIGHT')}>进入测试夜 (夜间 CRT 终端)</button>
           <button data-debug-action="GRANT_PIECES" onClick={()=>props.onAction('GRANT_PIECES')}>一键 +5 匹斯并集齐 4 种暗纹残片</button>
         </div></section>

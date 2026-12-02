@@ -1,0 +1,32 @@
+/* The end-of-season receipt owns its frame, just like the adjacent night screen. */
+.release-ending-records{position:relative;margin:0;padding:8px 16px;background:#15231b;border-top:1px solid #526047;font-size:11px;z-index:2}
+.release-ending-records>summary{cursor:pointer;color:#d0d1ac}
+.release-ending-records>div{max-height:55dvh;overflow:auto;padding:12px 0}
+@media(min-width:1000px){
+ html:has(.release-ending-frame),body:has(.release-ending-frame){height:100dvh;min-height:0;overflow:hidden}
+ .app-shell:has(.release-ending-frame){height:100dvh;min-height:0;max-width:none;width:100%;padding:0;margin:0}
+ .app-shell:has(.release-ending-frame)>.masthead,.app-shell:has(.release-ending-frame)>.narrow-screen-note,.app-shell:has(.release-ending-frame)>.below-console,
+ .console:has(.release-ending-frame)>.protocol-bar,.console:has(.release-ending-frame)>.v2-run-tools,.console:has(.release-ending-frame)>.console-footer{display:none}
+ .console:has(.release-ending-frame){height:100dvh;min-height:0;margin:0;padding:0;border:0}
+ .release-ending-frame{height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+ .release-ending-frame>.presentation-ending{flex:1;min-height:0;height:auto;margin:0;padding:20px 24px;display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.5fr);gap:24px;align-items:center}
+ .release-ending-frame .presentation-ending-copy{margin:0;min-width:0}
+ .release-ending-frame .presentation-ending-copy h2{font-size:32px}
+ .release-ending-frame .presentation-ending-content{height:100%;max-height:100%;overflow:auto;margin:0;min-height:0;scrollbar-width:thin}
+ .release-ending-frame .season-ending-screen{padding:18px;min-height:0;margin:0}
+ .release-ending-frame>.season-ending-screen{flex:1;overflow:auto}
+ .release-ending-frame .season-ending-screen h1{font-size:27px;margin:6px 0}
+ .release-ending-frame .ending-intro,.release-ending-frame .ending-hint{font-size:11px;line-height:1.7;margin:8px 0}
+ .release-ending-frame .ending-summary,.release-ending-frame .ending-progress{padding:9px;gap:9px;margin:8px 0}
+ .release-ending-frame .ending-stats-grid{max-height:27dvh;min-height:70px;overflow:auto;scrollbar-width:thin}
+ .release-ending-frame .ending-stats{padding:9px}
+ .release-ending-frame .ending-stats h3{font-size:12px;margin:0 0 7px}
+ .release-ending-frame .ending-stats dl{gap:3px}
+ .release-ending-frame .ending-stats dl>div{padding:4px 0}
+ .release-ending-frame .new-cycle-button{position:sticky;bottom:0;margin:10px 0 0;min-height:38px;z-index:1}
+ .release-ending-records{flex:none}
+ .release-ending-records[open]{position:fixed;inset:24px;z-index:1400;padding:18px;background:#112218;border:1px solid #8f9d74;box-shadow:0 0 0 40px #000b;display:flex;flex-direction:column}
+ .release-ending-records[open]>div{max-height:none;flex:1;min-height:0;overflow:auto}
+ .release-ending-frame>.presentation-ending[data-ending-reading=true]{position:fixed;display:block;height:100dvh;padding:16px 26px;z-index:1350;overflow:hidden}
+ .release-ending-frame:has([data-ending-reading=true])>.release-ending-records{visibility:hidden}
+}

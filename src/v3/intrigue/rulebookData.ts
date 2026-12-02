@@ -1,3 +1,10 @@
+import {M4_PRINTED_GAMES} from '../../v34m4/ruleData';
+import {M4_LOOPHOLES} from '../../v34m4/loopholeData';
+import {M3_PRINTED_GAMES} from '../../v34m3/ruleData';
+import {M3_LOOPHOLES} from '../../v34m3/loopholeData';
+import {M2_PRINTED_GAMES} from '../../v34m2/ruleData';
+import {M2_LOOPHOLES} from '../../v34m2/loopholeData';
+import {listMainMetadata,listDeathMetadata} from '../../minigames/catalog';
 /** Printed rules are static data, never assembled from a hidden engine state. */
 export interface RuleClause {id:string;code:string;text:string;isLoopholeClause:boolean;loopholeId?:string}
 export interface RulebookDefinition {gameId:string;name:string;kind:'main'|'death';clauses:readonly RuleClause[]}
@@ -8,14 +15,15 @@ export const LOOPHOLE_DEFINITIONS:readonly LoopholeDefinition[]=[
   {id:'minorityGame',gameId:'minorityGame',name:'交叉对冲',clauseId:'minorityGame:clause-1',clue:'“两个人总往一边挤，才怕站错。要是约好分开站，赢的人再分账呢？”',operation:'与高信任盟友订立反向投票与分红约定，本轮分别投A/B；仍按真实少数规则判定，平票不保胜。',cost:'需要有效高信任盟友；只平分实际赚得的奖励，不凭空增发匹斯。'},
   {id:'commonsPlunder',gameId:'commonsPlunder',name:'雇佣拆台',clauseId:'commonsPlunder:clause-4',clue:'“一个人抢才叫独吞。找个已经追不上榜首的，再添一双手，抢的人可就全空了。”',operation:'出资雇佣落后者本轮也选掠夺，用规则中原本存在的多人掠夺冲突压制独吞者。',cost:'转交1枚真实匹斯；每轮一次，落后者和领先者必须不同。'},
   {id:'silentContact',gameId:'silentContact',name:'公开点名排雷',clauseId:'silentContact:clause-3',clue:'“变化是两个人的秘密。可把邀约喊给所有人听，拒绝的人总得留下一句话。”',operation:'邀约阶段公开点名目标。拒绝会引起公开怀疑；接受仅建立接触，不能证明健康或感染，仍需合法检测。',cost:'每轮一次；拒绝是行为线索，绝非身份铁证。'},
-  {id:'formulaRush',gameId:'formulaRush',name:'弃选顺延垄断',clauseId:'formulaRush:clause-2',clue:'“这一轮少抽一张，下一轮的顺位能不能一起记着？先把乘除牌拿走，再慢慢算。”',operation:'放弃本轮公共牌竞争，把抽选名额顺延：下一轮先连续抽取两张可用符号，自己不再竞标，其余人对剩余牌正常暗标。',cost:'本轮不得再竞得公共牌；最后一轮无法顺延，不返还已支付暗标。'},
+  {id:'formulaRush',gameId:'formulaRush',name:'弃选顺延垄断',clauseId:'formulaRush:clause-2',clue:'“这一轮少抽一张，下一轮的顺位能不能一起记着？先把乘除牌拿走，再慢慢算。”',operation:'放弃本轮下一次选牌，将名额顺延：下一轮优先领取两张可用符号，其余正常选牌轮次照常继续。',cost:'仅放弃下一次选牌；最后一轮无法顺延，不创造额外匹斯。'},
 ];
-const loopholeFor=(gameId:string,n:number)=>LOOPHOLE_DEFINITIONS.find(l=>l.gameId===gameId&&l.clauseId===`${gameId}:clause-${n}`);
+export const listLoopholeDefinitions=():readonly LoopholeDefinition[]=>[...LOOPHOLE_DEFINITIONS,...M2_LOOPHOLES,...M3_LOOPHOLES.filter(d=>listMainMetadata().some(g=>g.id===d.gameId)),...M4_LOOPHOLES.filter(d=>listDeathMetadata().some(g=>g.id===d.gameId))];
+const loopholeFor=(gameId:string,n:number)=>[...LOOPHOLE_DEFINITIONS,...M2_LOOPHOLES,...M3_LOOPHOLES,...M4_LOOPHOLES].find(l=>l.gameId===gameId&&l.clauseId===`${gameId}:clause-${n}`);
 const make=(gameId:string,name:string,kind:RulebookDefinition['kind'],lines:readonly string[]):RulebookDefinition=>({gameId,name,kind,clauses:lines.map((text,index)=>{const n=index+1,loophole=loopholeFor(gameId,n);return {id:`${gameId}:clause-${n}`,code:`条款 ${String(n).padStart(2,'0')}`,text,isLoopholeClause:!!loophole,...(loophole?{loopholeId:loophole.id}:{})};})});
 export const RULEBOOKS:readonly RulebookDefinition[]=[
   make('blindAuction','盲注竞拍','main',[
     '3–8人进行五轮全支付暗标竞拍。标准初始30临时筹码；难度与资源词条可调整开局余额。每轮先公开争夺或避让意向，再秘密提交不超过余额的非负整数出价。',
-    '所有有效报价均扣除。相同出价逐档抵消，最高的唯一出价者取得本轮宝石与对应分值；没有唯一出价则无人得宝石。',
+    '每件盲盒真实价值为10–50整数。各人开拍前私获一条真实局部线索，只可根据自有或交换所得线索估价。所有出价均扣除，最高唯一价赢取真值积分；撞价逐档抵消，无唯一价则流拍。结算揭晓真值与中标价差，价差只供复盘、不另行加分。',
     '严禁参赛者在赛中互相转让局内临时筹码。本人拟价可在截止前自愿向盟友展示，展示不代替最终提交，也不保证真实。',
     '赛前契约按约定的轮次与公开争夺意图核对；在有效避让协议中抢标，或针对协议生效时拒绝参拍，会记为违约并反写关系。',
     '每场最多两次，各烧1枚匹斯兑换10临时筹码；另可每场一次烧1枚，查看一名已提交对手本轮出价的低0–4／中5–10／高11+区间。自己出价锁定后不得改写。',
@@ -23,11 +31,11 @@ export const RULEBOOKS:readonly RulebookDefinition[]=[
   ]),
   make('minorityGame','少数决','main',[
     '每轮每名有效参赛者必须在A／B阵营匿名选择其一；先公开表态，再封存选票。可事先约定反向分流与胜者平分实际奖励，匿名投票规则照常生效。',
-    '只有拥有真实成员且票数严格较少的一侧晋级，多数方退出本场后续投票。公开总票数不公开他人的个体暗票。',
-    '平票或空边重投一次；仍僵持时按现有匹斯与编号依次移除一人，不得无限重投。人数达到收束条件后依累计晋级与既有排序确定胜者与垫底。',
+    '全员进行五轮积分赛，中途无人出局。每轮A／B各有2–4分的不同赔率，开投前公示；暗投时可选择1x或2x信心倍率。少数方按赔率×倍率加分，多数方按倍率扣分。',
+    '平票或空边时全员按各自倍率扣分，不重投；公开总票数与累计分，但不公开个体暗票、他人信心倍率与未揭晓结果。五轮总分、现有匹斯、编号依次排名。',
     '每场可烧1枚匹斯投放一次指定A或B的匿名幽灵票；仅改变票数，不能让完全没有真实成员的一侧成为赢家。',
     '同投、分流和定向误导契约只在约定轮次内生效；实际投票与已核实违约由清算席据实登记，未公开的选票不得交给其他参赛者。',
-    '按本场存活／淘汰次序与公开并列规则结算排名和匹斯。对冲约定仅分摊实际所得；平票、空边与幽灵票边界不能被约定绕过。',
+    '每轮2点操盘行动力，可直接投票；交叉分流可保底分红，买票成交锁定指定阵营且拒绝退费，公开造势可能动摇他人或被识破。对冲只分摊实际奖励，不改变赔率、倍率或平票边界。',
   ]),
   make('commonsPlunder','公地掠夺','main',[
     '3–8人标准六轮同步暗选独耕、共筑或掠夺；独耕稳定取得2分。',
@@ -66,13 +74,13 @@ export const RULEBOOKS:readonly RulebookDefinition[]=[
     '互保不要求三人同轮互触，合法轮空不违约；明知自身带毒仍接触互保盟友属于重度背刺。公开点名只制造行为压力，不会修改真实身份。',
   ]),
   make('formulaRush','公式竞逐','main',[
-    '3–8人五轮。每轮发放目标整数、4张基础数字与加减符号手牌；公共池包含额外数字及四则运算符。',
-    '公共牌默认全支付暗标、每人至多竞得1张，同价按轮换编号。可选择顺延抽选支线：放弃本轮抽选权，下一轮按优先顺位连续抽取2张符号，自己不再竞标，其余人对剩余公共牌继续暗标；不能同时取得当前与顺延名额。',
+    '3–8人五轮。每轮发放目标整数、基础数字与符号明牌，另各持1张暗扣终极底牌，仅本人可见；公共池包含数字及四则运算符。',
+    '公共池按轮换编号进行三轮蛇形轮抽，每次取1张且立即移出可选池，不能重复争取已拿走的牌。可放弃本轮下一次抽选，将该名额顺延到下一轮优先领取2张符号；随后正常轮抽照常进行。',
     '只可用自己拥有的牌组成算式，每张牌按持有次数使用，至多4个数字。遵循乘除优先，禁止非法字符、非法语法与除以零；算式栏会即时显示核算结果。',
-    '精准命中目标得15分，其余按距离越近得分越高；累计分、剩余筹码与编号依次排名。标准前二奖励2／1匹斯。',
+    '精准命中目标得15分，其余按距离越近得分越高；累计分、编号依次排名。标准前二奖励2／1匹斯。',
     '每轮一次烧1枚真实匹斯，可重抽一张手牌符号或将＋／－、×／÷互换；重复、非法或支付失败不生效。',
-    '互补协议按本人实际竞得的保留符号核对，抢盟友保留牌属于违约；联合封锁在有资金与目标公共牌时要求真实参与。',
-    '顺延必须在本轮抽选封存前声明，不能用于最后一轮，也不会返还已付暗标。预留顺位不创造额外匹斯或数字手牌。',
+    '互补协议按本人实际选到的保留符号核对，抢盟友保留牌属于违约；联合封锁要求在轮到自己且目标符号仍可取时真实参与。所有人的底牌及封存算式在本轮结算前不向他人开放，封盘后同步揭晓。',
+    '顺延必须在本轮尚未取得普通公共牌时声明，不能用于最后一轮。预留顺位不创造额外匹斯或数字手牌。',
   ]),
   make('blackAndWhite','黑与白','death',[
     '1v1各持0–8九张牌，偶数白、奇数黑。每张只可使用一次，双方轮换先后手。',
@@ -96,7 +104,7 @@ export const RULEBOOKS:readonly RulebookDefinition[]=[
     '先手破译后，后手保留本轮一次平等追平机会；不能抢先弹出结果剥夺后手。',
     '同轮双方破解或八轮均未破译时，比较累计反馈排除候选数量；完全相同才公开抽取两张不重复数字决胜，不固定偏向先手。',
     '每场最多两次、每轮一次烧1枚匹斯，获知对方真实包含的一个尚未得知符号，不含位置。没有可揭示符号时不扣费。',
-    '猜测记录与反馈可以查阅，对方密码在破解前仍须保密；手动排除笔记只帮助记录，不改变正式判定。',
+    '每人全局2点战术点。己方猜测前可用信号干扰暂封对方下一次提交的反馈，至其下一次提交后恢复；或诈称破译施压，对手可能识破，同轮同类动作不能重复。干扰不改变真实判定与平等追平。猜测与已开放反馈可查阅，敌方密码仍保密。',
   ]),
   make('limitedRps','限定卡片猜拳','death',[
     '双方各持石头／剪刀／布各3张，共9张与标准20临时筹码。双方先暗扣一张，再进行下注。',
@@ -132,5 +140,5 @@ export const RULEBOOKS:readonly RulebookDefinition[]=[
     '当前棋盘、己方手牌、公开消耗与合法亮牌均可查阅；对方剩余暗牌在正式打出前不得查看。最终淘汰战利品由赛季统一结算。',
   ]),
 ];
-export const getRulebookDefinition=(gameId:string):RulebookDefinition|undefined=>RULEBOOKS.find(book=>book.gameId===gameId);
-export const getLoopholeDefinition=(gameId:string):LoopholeDefinition|undefined=>LOOPHOLE_DEFINITIONS.find(loophole=>loophole.gameId===gameId);
+export const getRulebookDefinition=(gameId:string):RulebookDefinition|undefined=>{const authored=RULEBOOKS.find(book=>book.gameId===gameId);if(authored)return authored;const printed=M2_PRINTED_GAMES[gameId as keyof typeof M2_PRINTED_GAMES]??M3_PRINTED_GAMES[gameId as keyof typeof M3_PRINTED_GAMES];if(printed)return make(gameId,printed.name,'main',printed.rules);const death=M4_PRINTED_GAMES[gameId as keyof typeof M4_PRINTED_GAMES];if(death)return make(gameId,death.name,'death',death.rules);const meta=[...listMainMetadata(),...listDeathMetadata()].find(g=>g.id===gameId);return meta?.rules?make(meta.id,meta.name,meta.kind==='MAIN_MATCH'?'main':'death',[...meta.rules]):undefined;};
+export const getLoopholeDefinition=(gameId:string):LoopholeDefinition|undefined=>[...LOOPHOLE_DEFINITIONS,...M2_LOOPHOLES,...M3_LOOPHOLES,...M4_LOOPHOLES].find(loophole=>loophole.gameId===gameId);

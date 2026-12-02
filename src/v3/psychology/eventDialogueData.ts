@@ -1,6 +1,6 @@
 /** Whole utterances. A character chooses a sentence, never assembles a catchphrase/mood/tail. */
-export type TableEventKind='OUTBID'|'BETRAYED'|'BETRAYER'|'COLLAPSE'|'RISING'|'PRESSURED'|'LOOPHOLE';
-type Lines=Record<TableEventKind,readonly string[]>;
+export type TableEventKind='OUTBID'|'BETRAYED'|'BETRAYER'|'COLLAPSE'|'RISING'|'PRESSURED'|'LOOPHOLE'|'COLLISION'|'UPSET'|'TIME_WIN'|'AUDIT_CAUGHT'|'AUDIT_DECEIVED'|'EMPTY_TRAP'|'SMUGGLE_CAUGHT'|'TIP_EXPOSED'|'SNIPE_HIT'|'SNIPE_ESCAPE'|'TERRITORY_SEALED'|'LAW_EXILE';
+type Lines=Record<Exclude<TableEventKind,'COLLISION'|'UPSET'|'TIME_WIN'|'AUDIT_CAUGHT'|'AUDIT_DECEIVED'|'EMPTY_TRAP'|'SMUGGLE_CAUGHT'|'TIP_EXPOSED'|'SNIPE_HIT'|'SNIPE_ESCAPE'|'TERRITORY_SEALED'|'LAW_EXILE'>,readonly string[]>;
 export const EVENT_LINES:Readonly<Record<string,Lines>>={
   human:{OUTBID:['只差这一枚。','我把退路也算进去了。'],BETRAYED:['我替你留的位置，倒成了你的刀口。','这份约到这里为止。'],BETRAYER:['这次我先把自己带出去。','欠你的，我认。'],COLLAPSE:['我不能倒在这儿。','外头的人还在等，别催我。'],RISING:['总算能抬起头了。','这一点余地，我得守住。'],PRESSURED:['看着我说，别冲着我的手。','你替我做不了这个决定。'],LOOPHOLE:['字都印在纸上，是你们没看。','这条路本来就留着。']},
   'lin-mo':{OUTBID:['一枚筹码，就把余量吃干净了。','你连我的最后一格预算都算进去了。'],BETRAYED:['我把你的承诺算成了资产，错在这里。','风险最高的，原来是你的签字。'],BETRAYER:['那份约的成本，我现在付。','我选择还能兑现的那一边。'],COLLAPSE:['不对，这笔损失还没算完。','再给我一次，我能把缺口补上。'],RISING:['先别替我庆祝，我还欠着。','这点盈余，终于够留一条退路。'],PRESSURED:['音量不会改变那几枚筹码。','你急着让我改口，是缺哪一票？'],LOOPHOLE:['我只算了报价，没算条款的空白。','原来能交易的，不止是筹码。']},

@@ -9,7 +9,7 @@ import {createMinorityGame,declareMinorityRound,lockMinorityVotes,resolveMinorit
 import {createNewMain,prepareNewMain,lockNewMain,resolveNewMain,commonsPayoffs,goldenPayoffs} from '../src/m3/mainEngine';
 import {createDarkHorse,prepareHorseOrders,buildHorseObservation,chooseHorseOrder,resolveHorseRound,type DarkHorseState} from '../src/minigames/darkHorseRace/engine';
 import {createSilentContact,prepareContactRound,lockContactChoice,respondToContactInvitations,resolveContactRound,advanceContactRound,getSilentContactObservation,inferContactRisk} from '../src/minigames/silentContact/engine';
-import {createFormulaRush,prepareFormulaBids,lockFormulaBid,resolveFormulaAuction,lockFormulaExpression,searchFormula,resolveFormulaRound,advanceFormulaRound,validateFormulaRushRuntime} from '../src/minigames/formulaRush/engine';
+import {prepareFormulaDraft,lockFormulaPick,formulaCurrentPicker,availableFormulaPool,formulaHand,createFormulaRush,prepareFormulaBids,lockFormulaBid,lockFormulaExpression,searchFormula,resolveFormulaRound,advanceFormulaRound,validateFormulaRushRuntime} from '../src/minigames/formulaRush/engine';
 import {loopholeOptions,executeLoophole,getLoopholeBenefits,readHedgeMembers,evolveLoopholeReactions,type LoopholeContext} from '../src/v3/intrigue/loopholes';
 import {readLoopholeRuntime} from '../src/v3/intrigue/loopholeTypes';
 import {createPsyche} from '../src/v3/psychology/engine';
@@ -81,12 +81,12 @@ test('minority hedge forces opposite own/ally ballots while preserving anonymous
   const f=fixture(),ally=f.contracts[0]!.members[1];let s=createMinorityGame({...f,allowExpandedPlayers:true});
   const out=executeLoophole(runtime('minorityGame',s),ctx,{gameId:'minorityGame',targetId:ally,side:'A'})!;s=declareMinorityRound(out.runtime.state as typeof s,'B',()=>.4);s=lockMinorityVotes(s,'B',()=>.4);
   assert.equal(s.votes.human,'A');assert.equal(s.votes[ally],'B');assert.deepEqual(readHedgeMembers(runtime('minorityGame',s)),['human',ally]);
-  const next=resolveMinorityRound(s);assert.ok(['MINORITY','REVOTE','FORCED'].includes(next.history[0]!.outcome));assert.ok(!('votes' in next.history[0]!));
+  const next=resolveMinorityRound(s);assert.ok(['MINORITY','TIE'].includes(next.history[0]!.outcome));assert.ok(!('votes' in next.history[0]!));
 });
 test('minority hedge does not turn an actual tie into a free minority victory',()=>{
   const f=fixture(),ally=f.contracts[0]!.members[1],start=executeLoophole(runtime('minorityGame',createMinorityGame({...f,allowExpandedPlayers:true})),ctx,{gameId:'minorityGame',targetId:ally,side:'A'})!;
   let s=declareMinorityRound(start.runtime.state as ReturnType<typeof createMinorityGame>,'A',()=>.4);s={...s,phase:'REVEAL',votes:Object.fromEntries(s.players.map((p,i)=>[p.id,i%2?'B':'A']))};const next=resolveMinorityRound(s);
-  assert.equal(next.history[0]!.outcome,'REVOTE');assert.deepEqual(getLoopholeBenefits(runtime('minorityGame',next)),[]);
+  assert.equal(next.history[0]!.outcome,'TIE');assert.deepEqual(getLoopholeBenefits(runtime('minorityGame',next)),[]);
 });
 test('minority low-trust, outsider and already-eliminated hedge partners are rejected',()=>{
   const f=fixture(),ally=f.contracts[0]!.members[1],s=createMinorityGame({...f,allowExpandedPlayers:true});s.relationships[ally]!.human!.trust=29;
@@ -120,25 +120,33 @@ test('a public refused call adds suspicion but does not label a healthy player i
   assert.equal(next.loopholes!.publicSuspicion![target],1);next=resolveContactRound(next);assert.equal(next.infected[target],false);assert.deepEqual(getLoopholeBenefits(runtime('silentContact',next)),['silentContact']);
   next=advanceContactRound(next);const observation=getSilentContactObservation(next,next.players[2]!.id);assert.ok(inferContactRisk(observation,target)>observation.initialCarrierCount/observation.players.length);
 });
-test('formula deferral takes no card this round and next round reserves exactly two symbols before other bids',()=>{
+test('formula deferral skips one current pick then reserves two symbols before the next round draft',()=>{
   const f=fixture(),rng=createSeededRng(3),start=createFormulaRush(f,rng),out=executeLoophole(runtime('formulaRush',start),ctx,{gameId:'formulaRush'})!;
-  let s=prepareFormulaBids(out.runtime.state as typeof start,rng);s=lockFormulaBid(s,'human',{cardId:s.pool[0]!.id,amount:9});assert.deepEqual(s.bids.human,{cardId:null,amount:0});
-  s=resolveFormulaAuction(s);s=lockFormulaExpression(s,'human',searchFormula(s.hands.human!,s.target));s=resolveFormulaRound(s);assert.equal(s.hands.human!.length,6);assert.deepEqual(getLoopholeBenefits(runtime('formulaRush',s)),[]);
-  s=advanceFormulaRound(s,rng);assert.equal(s.hands.human!.length,8);const use=s.loopholes!.uses[0]!;assert.equal(use.reservedIds!.length,2);assert.ok(use.fulfilled);assert.deepEqual(getLoopholeBenefits(runtime('formulaRush',s)),['formulaRush']);
-  assert.ok(validateFormulaRushRuntime(s));s=prepareFormulaBids(s,rng);assert.ok(Object.values(s.bids).every(b=>!use.reservedIds!.includes(b.cardId??'')));
-  s=lockFormulaBid(s,'human',{cardId:s.pool[0]!.id,amount:4});assert.equal(s.bids.human!.amount,0);assert.ok(validateFormulaRushRuntime(resolveFormulaAuction(s)));
+  let s=prepareFormulaDraft(out.runtime.state as typeof start,rng);s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,rng);
+  assert.deepEqual(s.pickHistory.find(p=>p.playerId==='human'),{playerId:'human',cardId:null});
+  while(s.status==='CHOOSING')s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,rng);
+  assert.equal(s.hands.human!.length,5);assert.deepEqual(getLoopholeBenefits(runtime('formulaRush',s)),[]);
+  s=lockFormulaExpression(s,'human',searchFormula(formulaHand(s,'human'),s.target));s=resolveFormulaRound(s);s=advanceFormulaRound(s,rng);
+  assert.equal(s.hands.human!.length,5);const use=s.loopholes!.uses[0]!;assert.equal(use.reservedIds!.length,2);assert.ok(use.fulfilled);assert.deepEqual(getLoopholeBenefits(runtime('formulaRush',s)),['formulaRush']);
+  assert.ok(use.reservedIds!.every(id=>!availableFormulaPool(s).some(c=>c.id===id)));assert.ok(validateFormulaRushRuntime(s));
+  s=prepareFormulaDraft(s,rng);while(s.status==='CHOOSING')s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,rng);
+  assert.equal(s.hands.human!.length,8);assert.ok(s.pickHistory.filter(p=>!p.priority).every(p=>!use.reservedIds!.includes(p.cardId??'')));assert.ok(validateFormulaRushRuntime(s));
 });
-test('formula cannot defer at the last round, twice while outstanding, or after its bid is sealed',()=>{
+
+test('formula cannot defer at the last round, twice while outstanding, or after composition starts',()=>{
   const s=createFormulaRush(fixture(),createSeededRng(3));assert.equal(executeLoophole(runtime('formulaRush',{...s,round:5}),ctx,{gameId:'formulaRush'}),null);
   const out=executeLoophole(runtime('formulaRush',s),ctx,{gameId:'formulaRush'})!;assert.equal(executeLoophole(out.runtime,ctx,{gameId:'formulaRush'}),null);
-  assert.equal(executeLoophole(runtime('formulaRush',{...s,bids:{human:{cardId:null,amount:0}}}),ctx,{gameId:'formulaRush'}),null);
+  const composed=lockFormulaBid(prepareFormulaBids(s,()=>.4),'human',{cardId:null,amount:0});assert.equal(executeLoophole(runtime('formulaRush',composed),ctx,{gameId:'formulaRush'}),null);
 });
+
 test('loophole action cannot cross plugin IDs and older snapshots retain a safe empty optional state',()=>{
   const s=createFormulaRush(fixture(),()=>.4),r=runtime('formulaRush',s);assert.equal(executeLoophole(r,ctx,{gameId:'blindAuction'}),null);assert.deepEqual(getLoopholeBenefits(r),[]);assert.equal(readHedgeMembers(r),null);assert.deepEqual(loopholeOptions(runtime('blackAndWhite',{}),ctx),[]);
 });
-test('normal formula auction remains one paid card per actor without opt-in metadata',()=>{
-  let s=createFormulaRush(fixture(),()=>.4);s=prepareFormulaBids(s,()=>.4);s=lockFormulaBid(s,'human',{cardId:s.pool[0]!.id,amount:2});s=resolveFormulaAuction(s);assert.equal(s.loopholes,undefined);assert.ok(s.players.every(p=>s.hands[p.id]!.length<=7));assert.equal(s.cash.human,28);assert.ok(validateFormulaRushRuntime(s));
+test('normal formula draft gives three exclusive public picks at zero temporary cash cost',()=>{
+  let s=createFormulaRush(fixture(),()=>.4);const cash={...s.cash};s=prepareFormulaDraft(s,()=>.4);while(s.status==='CHOOSING')s=lockFormulaPick(s,'human',availableFormulaPool(s)[0]!.id,()=>.4);
+  assert.equal(s.loopholes,undefined);assert.ok(s.players.every(p=>s.hands[p.id]!.length===6));assert.deepEqual(s.cash,cash);assert.ok(validateFormulaRushRuntime(s));
 });
+
 function directed(gameId:IntelGameId,command:IntelCommand){const f=fixture(),actor=f.players[1]!;actor.psyche={...createPsyche(actor),panic:99,intelDirectives:[{id:'coerce',kind:'BLACKMAIL',gameId,matchId:f.matchId,targetId:actor.id,day:1,command}]};return {f,actor};}
 test('blackmail actual auction decision overrides even a collapsing personality',()=>{const {f,actor}=directed('blindAuction',{kind:'YIELD_AUCTION'}),s=prepareAuctionBids(declareAuctionInterest(createAuction({...f,allowExpandedPlayers:true}),'human',true),()=>.9);assert.equal(s.bids[actor.id],0);});
 test('blackmail actual minority vote is exactly the ordered side',()=>{const {f,actor}=directed('minorityGame',{kind:'VOTE_A'});let s=declareMinorityRound(createMinorityGame({...f,allowExpandedPlayers:true}),'B',()=>.9);s=lockMinorityVotes(s,'B',()=>.9);assert.equal(s.votes[actor.id],'A');});
@@ -146,7 +154,7 @@ test('blackmail actual commons decision forbids an emotional raid',()=>{const {f
 test('blackmail actual golden mean follows the commanded low number',()=>{const {f,actor}=directed('goldenMean',{kind:'LOW_NUMBER'}),s=prepareNewMain(createNewMain('goldenMean',f),()=>.9);assert.equal(s.choices[actor.id],0);assert.equal(goldenPayoffs({a:0,b:100},4).gains.b,1);});
 test('blackmail actual horse action pushes the ordered lane without seeing others intel',()=>{const {f,actor}=directed('darkHorseRace',{kind:'PUSH_LANE',lane:2}),s=prepareHorseOrders(createDarkHorse(f,()=>.4),()=>.9);assert.equal(s.orders[actor.id]!.pushTrack,2);assert.equal(s.orders[actor.id]!.push,3);});
 test('blackmail actual contact invitation targets the player',()=>{const {f,actor}=directed('silentContact',{kind:'CONTACT_PLAYER'}),s=prepareContactRound(createSilentContact(f,()=>.4),()=>.9);assert.equal(s.choices[actor.id],'human');});
-test('blackmail actual formula bid does not take the reserved symbol',()=>{const {f,actor}=directed('formulaRush',{kind:'YIELD_SYMBOL',symbol:'×'}),s=prepareFormulaBids(createFormulaRush(f,()=>.4),()=>.9),b=s.bids[actor.id]!;assert.ok(!b.cardId||s.pool.find(c=>c.id===b.cardId)?.value!=='×');});
+test('blackmail actual formula picks never take the forbidden symbol',()=>{const {f,actor}=directed('formulaRush',{kind:'YIELD_SYMBOL',symbol:'×'});let s=prepareFormulaDraft(createFormulaRush(f,()=>.4),()=>.9);while(s.status==='CHOOSING')s=lockFormulaPick(s,formulaCurrentPicker(s)!,null,()=>.9);assert.ok(s.pickHistory.filter(p=>p.playerId===actor.id).every(p=>!p.cardId||s.pool.find(c=>c.id===p.cardId)?.value!=='×'));});
 test('expired coercion cannot carry to a different match',()=>{const {f,actor}=directed('commonsPlunder',{kind:'BUILD'});f.matchId='next-match';const s=prepareNewMain(createNewMain('commonsPlunder',f),()=>.9);assert.notEqual(s.choices[actor.id],undefined);assert.equal(s.players.find(p=>p.id===actor.id)!.psyche!.intelDirectives![0]!.matchId,'loophole-test');});
 
 

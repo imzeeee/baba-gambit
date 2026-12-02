@@ -1,3 +1,4 @@
+import {listMainMetadata} from '../minigames/catalog';
 import { create } from 'zustand';
 import {
   burnMainPiece, burnSeasonPiece, buyImmunity, completeMainMatch, completeSeasonDuel, createSeason, debugMainMatch,
@@ -54,7 +55,7 @@ import {syncMainline,advanceMainline,createMainlinePreview} from '../v33/mainlin
 import {useCaseLibrary} from '../v33/library';
 import {buildGlobalDebugSeason,debugMetaKey,snapshotDebugMeta,isGlobalDebugAction,isDebugProgressToggle,type GlobalDebugAction} from '../release/debugActions';
 import {useLoopholeRecordStore} from '../v3/intrigue/records';
-import {LOOPHOLE_DEFINITIONS} from '../v3/intrigue/rulebookData';
+import {listLoopholeDefinitions} from '../v3/intrigue/rulebookData';
 import type {MetaState} from '../types/meta';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
@@ -230,8 +231,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         else if(action==='TOGGLE_ARCHIVES')toggleArchives();
         else if(action==='TOGGLE_LOOPHOLES'){
           const store=useLoopholeRecordStore.getState();
-          if(LOOPHOLE_DEFINITIONS.every(def=>store.entries[def.gameId]))store.resetAllProgress();
-          else for(const def of LOOPHOLE_DEFINITIONS)store.unlock(def.gameId,{matchId:`debug-unlock-${sequence}`,day:1,benefit:1});
+          const definitions=listLoopholeDefinitions().filter(def=>listMainMetadata().some(game=>game.id===def.gameId));
+          if(definitions.every(def=>store.entries[def.gameId]))store.resetAllProgress();
+          else for(const def of definitions)store.unlock(def.gameId,{matchId:`debug-unlock-${sequence}`,day:1,benefit:1});
         }
         set({error:null});return;
       }

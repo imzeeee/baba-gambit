@@ -2,6 +2,7 @@ import type { EmotionState, Player } from '../types/game';
 import type { SecretContract } from '../types/social';
 import type { RandomSource } from '../utils/rng';
 import type { TableSignalFeedback, TableSignalKind } from './types';
+import {publiclyAvailablePact} from '../v34m2/publicPacts';
 
 export interface MatchSignalUi {
   used: number;
@@ -32,7 +33,7 @@ export function activeTactic(contract: SecretContract, round: number, enabled?: 
 }
 
 interface SignalState {
-  m2Enabled?: boolean; matchId: string; day: number; round: number;
+  gameId?:string; m2Enabled?: boolean; matchId: string; day: number; round: number;
   players: Player[]; contracts: SecretContract[]; status?: string; phase?: string;
   activeIds?: string[]; bids?: Record<string, number>; votes?: Record<string, string>;
 }
@@ -40,11 +41,11 @@ export function signalAllies(state: SignalState): Player[] {
   const human = state.players.find((player) => player.isHuman);
   if (!human || state.activeIds && !state.activeIds.includes(human.id)) return [];
   return state.players.filter((player) => !player.isHuman && (!state.activeIds || state.activeIds.includes(player.id))
-    && state.contracts.some((c) => !c.isBroken && c.dayCreated === state.day && c.members.includes(human.id)
+    && state.contracts.some((c) => publiclyAvailablePact(c) && c.dayCreated === state.day && c.members.includes(human.id)
       && c.members.includes(player.id) && activeTactic(c, state.round, state.m2Enabled)));
 }
 export function canSendSignal(state: SignalState, ui: MatchSignalUi): boolean {
-  return !!state.m2Enabled && ui.used < 2 && ui.highlight.length === 0 && (state.status === 'DECLARE'
+  return !!state.m2Enabled && ui.used < 2 && ui.highlight.length === 0 && (state.status === 'DECLARE' || state.gameId==='auditLedger'&&['QUESTION','BETTING'].includes(state.status??'') || state.gameId==='smuggling'&&['LOAD','INSPECT'].includes(state.status??'') || state.gameId==='uniqueMinimum'&&state.status==='OFFER' || state.gameId==='lifetimeAuction'&&state.status==='BIDDING'&&!Object.keys(state.bids??{}).length
     || (state.phase === 'DECLARE' || state.phase === 'VOTE') && !Object.keys(state.votes ?? {}).length)
     && signalAllies(state).length > 0;
 }
@@ -53,7 +54,7 @@ export function canSendSignal(state: SignalState, ui: MatchSignalUi): boolean {
 export function sendMatchSignal<T extends SignalState>(state: T, ui: MatchSignalUi, targetId: string, kind: TableSignalKind, rng: RandomSource): {state: T; ui: MatchSignalUi; feedback: TableSignalFeedback} {
   if (!canSendSignal(state, ui) || !kinds.includes(kind) || !signalAllies(state).some((actor) => actor.id === targetId)) throw new Error('暗语已用尽、盟友不在场或本轮已经封存。');
   const human = state.players.find((player) => player.isHuman)!;
-  const ownContracts = state.contracts.filter((c) => !c.isBroken && c.dayCreated === state.day && c.members.includes(human.id) && c.members.includes(targetId)
+  const ownContracts = state.contracts.filter((c) => publiclyAvailablePact(c) && c.dayCreated === state.day && c.members.includes(human.id) && c.members.includes(targetId)
     && activeTactic(c, state.round, true));
   const target = state.players.find((player) => player.id === targetId)!;
   const ownPlan = ownContracts.some((c) => c.plannedBetrayerIds.includes(targetId));
