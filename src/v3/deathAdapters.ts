@@ -20,10 +20,12 @@ function withPublicPieces(frame:LedgerFrame,players:readonly Player[]):LedgerFra
 export function buildPokerDashboard(s:IndianPokerState){
   const ids=seats(s.players),hint=s.hints[ids.human],settled=s.history.find(h=>h.round===s.round);
   return {round:s.round,pot:s.pot,currentBet:s.currentBet,actors:actors(s.players),
-    cards:[{actorId:ids.human,value:settled?.cards[ids.human]??null,own:true,hint:hint?{kind:hint.kind,value:hint.value}:null},
-      {actorId:ids.opponent,value:s.cards[ids.opponent]??null,own:false,hint:null}],
+    // A folded hand has no public showdown. In particular, the winner's own
+    // blind card must not become readable through the dashboard or discard wall.
+    cards:[{actorId:ids.human,value:settled&&!settled.foldedId?settled.cards[ids.human]??null:null,own:true,hint:hint?{kind:hint.kind,value:hint.value}:null},
+      {actorId:ids.opponent,value:settled?.foldedId?null:s.cards[ids.opponent]??null,own:false,hint:null}],
     chips:s.players.map(p=>({actorId:p.id,value:s.chips[p.id]??0})),
-    wall:Array.from({length:10},(_,i)=>({value:i+1,counts:s.players.map(p=>({actorId:p.id,count:s.history.filter(h=>h.cards[p.id]===i+1).length}))}))};
+    wall:Array.from({length:10},(_,i)=>({value:i+1,counts:s.players.map(p=>({actorId:p.id,count:s.history.filter(h=>!h.foldedId&&h.cards[p.id]===i+1).length}))}))};
 }
 
 export function buildRpsDashboard(s:LimitedRpsState){

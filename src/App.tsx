@@ -1,3 +1,4 @@
+import {useRoundRecapPreferences} from './v341/recapPreferences';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SeasonView from './components/social/SeasonView';
 import { useSeasonStore } from './store/useSeasonStore';
@@ -198,7 +199,7 @@ export default function App() {
   };
   const toggleSound = async () => {const enabled = !sound; usePreferencesStore.getState().setSoundEnabled(enabled); setSoundEnabled(enabled); if(enabled) {await unlockAudio(); playSfx('click');}};
   const erase = () => {
-    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); useCaseLibrary.getState().reset(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); quickLookPreferences.reset(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
+    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); useCaseLibrary.getState().reset(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); quickLookPreferences.reset(); useRoundRecapPreferences.getState().reset(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
     setScreen('menu'); setEraseOpen(false); setArchivesOpen(false); setPiecesOpen(false); setSaveOpen(false); setSoundEnabled(true);
     setDebugState(createGlobalDebugState(window.location.href));setDebugNotice(null);
   };
@@ -225,7 +226,7 @@ export default function App() {
       {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}
       {(screen==='endless'||screen==='custom')&&<ModesHub mode={screen} onBack={goMenu}/>}
       {screen !== 'season' && error && <p className="season-error" role="status">{error}</p>}
-      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v3.4.0" data-version-trigger>v3.4.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
+      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v3.4.1" data-version-trigger>v3.4.1</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
     </main></SkipStoryContext.Provider></>}
     {screen!=='menu'&&<div className="below-console"><span>每一条规则，都有它的代价。</span></div>}
     {screen==='menu'&&<TitleMenu canContinue={Boolean(auto)} continueMeta={auto?{day:auto.day,pieces:auto.playerPieces,background:BACKGROUNDS.find(b=>b.id===savedHuman?.background?.id)?.title}:undefined} reducedMotion={presentationSettings.reducedMotion} audio={<AudioSettings withMaster/>} onContinue={()=>load('autosave')} onNew={()=>start('grand_5d','pro')} onSaves={()=>{setSaveFeedback('');setTitleModal('saves');}} onModes={()=>setTitleModal('modes')} onArchives={()=>setTitleModal('archives')} onSettings={()=>setTitleModal('settings')}/>}

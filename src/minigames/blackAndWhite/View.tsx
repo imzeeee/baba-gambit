@@ -444,7 +444,7 @@ export default function BlackAndWhiteView({
             ) : match.status === 'TIEBREAK' ? (
               <button className="button primary" disabled={drawing} onClick={tiebreak}>{drawing ? '正在抽牌…' : '抽牌加赛'}</button>
             ) : match.status === 'ROUND_RESULT' ? (
-              <button className="button primary" onClick={nextRound}>下一回合 <span aria-hidden="true">+</span></button>
+              <button className="button primary" data-round-continue="true" onClick={nextRound}>下一回合 <span aria-hidden="true">+</span></button>
             ) : (
               <button className="button primary" disabled={!humanTurn || selected === null} onClick={playCard}>
                 {revealing ? '正在判定…' : humanTurn ? selected === null ? '请选择一张牌' : `锁定 ${selected} · ${colorLabel(selected)}牌` : '等待对手…'}

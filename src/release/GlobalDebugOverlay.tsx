@@ -52,7 +52,7 @@ export default function GlobalDebugOverlay(props:Props){
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
         }
       }}>
-        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v3.4.0">v3.4.0</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
+        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v3.4.1">v3.4.1</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
         <p className="global-debug-description">Alt + Shift + D 随时开关。审阅状态与原赛季分开，自动存档及三个手动槽保持原样。</p>
         <p className="global-debug-session" role="status">{props.debugSession?'当前：独立审阅状态 · 存档写入已隔离':'当前：原有进度 · 选择操作后进入审阅状态'}</p>
         <section aria-label="结局审阅区"><h3>结局审阅</h3><div className="global-debug-grid">

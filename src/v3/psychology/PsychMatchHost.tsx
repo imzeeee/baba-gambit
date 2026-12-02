@@ -1,5 +1,5 @@
 import {backgroundId} from '../../v32/backgrounds';
-import {useContext,useRef,useState,type ReactNode} from 'react';
+import {useContext,useEffect,useRef,useState,cloneElement,isValidElement,type ReactNode} from 'react';
 import {DebugPreviewContext} from '../../release/DebugPreviewContext';
 import type {Player} from '../../types/game';
 import type {DifficultyLevel} from '../../v2/types';
@@ -28,6 +28,9 @@ import {MatchRegion} from '../../v31/BattleDock';
 import {publicSeats} from '../../v31/seats';
 import {DIFFICULTY_LABELS} from '../../v2/types';
 import AudioSettings from '../presentation/AudioSettings';
+import {buildRoundRecap} from '../../v341/recaps';
+import {useRoundRecapPreferences} from '../../v341/recapPreferences';
+import {syncRecapState,dismissRecap} from '../../v341/recapState';
 
 export interface PsychBinding {players:Player[];runtime:PluginRuntimeSnapshot|undefined;onRuntimeChange:(value:PluginRuntimeSnapshot)=>void;mountKey:string}
 interface Props extends PsychMatchContext {onLeave?:()=>void;runtime?:PluginRuntimeSnapshot;scopeId?:string;difficulty?:DifficultyLevel;modifier?:MatchModifier;book?:BookState;onPayLoophole?:(cost:LoopholeCost)=>boolean;onCheckpoint?:(value:PluginRuntimeSnapshot)=>void;children:(binding:PsychBinding)=>ReactNode}
@@ -43,12 +46,19 @@ export default function PsychMatchHost(props:Props){
   const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw'].includes(gameId)};
   const context:PsychMatchContext={...props,players:preparePsychPlayers(props.players,props.relationships)};
   const [initial]=useState(()=>props.runtime?evolveMatchRuntime(repairLoopholes(props.runtime),context,props.runtime):undefined);
+  const [initialRecap]=useState(()=>syncRecapState(initial?.ui?.roundRecap,initial?buildRoundRecap(initial,context.players):null,Boolean(props.runtime)));
+  const recapRef=useRef(initialRecap),[recapState,setRecapState]=useState(initialRecap);
   const [book,setBook]=useState(()=>{const saved=readBookState(initial?.ui?.rulebook),global=readBookState(props.book);return readBookState({marks:[...saved.marks,...global.marks],clues:[...saved.clues,...global.clues]});});
   const [mindTarget,setMindTarget]=useState('');
   const bookRef=useRef(book),[loopholeNotice,setLoopholeNotice]=useState('');
   const live=useRef<PluginRuntimeSnapshot|undefined>(initial),generation=useRef(0),[revision,setRevision]=useState(0),[current,setCurrent]=useState(initial);
   const generationAtRender=generation.current;
-  const publish=(value:PluginRuntimeSnapshot,remount=false)=>{const refined=reconcileTableDialogue(value,runtimePsychPlayers(value,context),seed),snapshot={...refined,ui:{...refined.ui,rulebook:bookRef.current}};live.current=snapshot;setCurrent(snapshot);if(!debugPreview){useObservationStore.getState().observe(mindActors(snapshot,context),props.scopeId??matchId);for(const id of getLoopholeBenefits(snapshot))useLoopholeRecordStore.getState().unlock(id,{matchId,day,benefit:1});}props.onCheckpoint?.(snapshot);if(remount){generation.current++;setRevision(generation.current);}};
+  const publish=(value:PluginRuntimeSnapshot,remount=false)=>{const refined=reconcileTableDialogue(value,runtimePsychPlayers(value,context),seed);recapRef.current=syncRecapState(recapRef.current,buildRoundRecap(refined,context.players));setRecapState(recapRef.current);const snapshot={...refined,ui:{...refined.ui,rulebook:bookRef.current,roundRecap:recapRef.current}};live.current=snapshot;setCurrent(snapshot);if(!debugPreview){useObservationStore.getState().observe(mindActors(snapshot,context),props.scopeId??matchId);for(const id of getLoopholeBenefits(snapshot))useLoopholeRecordStore.getState().unlock(id,{matchId,day,benefit:1});}props.onCheckpoint?.(snapshot);if(remount){generation.current++;setRevision(generation.current);}};
+  const pendingCompletion=useRef<(()=>void)|null>(null),completionDelivered=useRef(false),completionFrame=useRef<number|null>(null),mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;pendingCompletion.current=null;if(completionFrame.current!==null)cancelAnimationFrame(completionFrame.current);};},[]);
+  const deliverCompletion=()=>{completionFrame.current=null;const fn=pendingCompletion.current;if(!mounted.current||!fn||completionDelivered.current)return;pendingCompletion.current=null;completionDelivered.current=true;fn();};
+  const completeAfterRecap=(fn:()=>void)=>{if(completionDelivered.current)return;const r=recapRef.current;if(r.last?.mode==='popup'&&useRoundRecapPreferences.getState().popupsEnabled&&!r.dismissedIds.includes(r.last.id)){pendingCompletion.current=fn;return;}pendingCompletion.current=fn;deliverCompletion();};
+  const acknowledgeRecap=(id:string)=>{const next=dismissRecap(recapRef.current,id);if(next===recapRef.current)return;recapRef.current=next;setRecapState(next);if(live.current)publish(live.current);if(pendingCompletion.current&&completionFrame.current===null)completionFrame.current=requestAnimationFrame(deliverCompletion);};
   const checkpoint=(raw:PluginRuntimeSnapshot)=>{
     if(generationAtRender!==generation.current||raw.matchId!==matchId||raw.pluginId!==gameId)return;
     const previous=live.current,reading=previous?.ui?.mindReading??raw.ui?.mindReading;
@@ -74,6 +84,7 @@ export default function PsychMatchHost(props:Props){
     publish(marked,Boolean(value.psyche));
   };
   const runtime=current,players=runtime?runtimePsychPlayers(runtime,context):[...context.players],actors=mindActors(runtime,{...context,players});
+  const tableHighlight=(runtime?.ui?.tableSignals as {highlight?:unknown}|undefined)?.highlight;
   const stage=runtime?.state as {round?:number;status?:string;phase?:string}|undefined;
   const insight=readInsightRuntime(runtime?.ui?.mindReading,matchId,difficulty,background),round=Number(stage?.round??1)+(stage?.status==='ROUND_RESULT'||stage?.phase==='ROUND_RESULT'?1:0);
   const logs=Array.isArray(runtime?.ui?.psycheLog)?runtime.ui.psycheLog as TableUtterance[]:[];
@@ -81,8 +92,10 @@ export default function PsychMatchHost(props:Props){
   const modifier=props.modifier??(runtime?.state as {modifier?:MatchModifier}|undefined)?.modifier;
   const rules=<Rulebook backgroundId={background.id} gameId={gameId} modifier={modifier} state={book} onChange={value=>{bookRef.current=value;setBook(value);if(live.current)publish(live.current);}}/>;
   const mind=<MindReadingPanel background={background} key={mindTarget} initialTargetId={mindTarget} matchId={matchId} round={round} day={day} gameId={gameId} gameName={GAME_NAMES[gameId]} seed={seed} difficulty={difficulty} actors={actors} runtime={insight} betweenRounds={runtime?betweenPsychRounds(runtime,gameId):false} onChange={change}/>;
+  const gameElement=props.children({players,runtime,onRuntimeChange:checkpoint,mountKey:`${matchId}:psyche:${revision}`});
+  const gameView=isValidElement<{onComplete?:(result:unknown)=>void}>(gameElement)&&typeof gameElement.props.onComplete==='function'?cloneElement(gameElement,{onComplete:(result:unknown)=>completeAfterRecap(()=>gameElement.props.onComplete?.(result))}):gameElement;
   return <MindReadingProvider actors={actors} clues={insight.clues} difficulty={difficulty} scopeId={props.scopeId??matchId}>
-  <BattleFrame utterances={logs} onLeave={props.onLeave} stage={`${["blackAndWhite","indianPoker","dualCipher","limitedRps","liarsDice","twelveShogi","nineGridFlip","sniperPoker","siegeBlockade","unknownLaw"].includes(gameId)?"淘汰赛":"主赛"} · R${stage?.round??1}`} gameId={gameId} gameName={GAME_NAMES[gameId]??gameId} matchId={matchId} scopeId={props.scopeId} day={day} difficulty={DIFFICULTY_LABELS[difficulty]} pieces={players.find(p=>p.isHuman)?.pieces.length??0} modifier={modifier?.name} actors={actors} seats={publicSeats(runtime,players)} insight={insight.insightRemaining} probe={insight.probeRemaining} rules={rules} mind={mind} settings={<AudioSettings embedded/>} onObserve={id=>{setMindTarget(id);const actor=actors.find(a=>a.id===id);if(!actor||!runtime)return;const result=performMindAction(insight,{kind:'INSIGHT',actorId:id,token:`${matchId}:${round}:${id}:INSIGHT`,round,day,gameId,gameName:GAME_NAMES[gameId],seed,background,betweenRounds:betweenPsychRounds(runtime,gameId)},actor);if(result)change(result);}} onProbe={setMindTarget}>
+  <BattleFrame recapSuspended={Array.isArray(tableHighlight)&&tableHighlight.length>0} recapState={recapState} onDismissRecap={acknowledgeRecap} recapTerminal={stage?.status==='FINISHED'||stage?.phase==='FINISHED'} utterances={logs} onLeave={props.onLeave} stage={`${["blackAndWhite","indianPoker","dualCipher","limitedRps","liarsDice","twelveShogi","nineGridFlip","sniperPoker","siegeBlockade","unknownLaw"].includes(gameId)?"淘汰赛":"主赛"} · R${stage?.round??1}`} gameId={gameId} gameName={GAME_NAMES[gameId]??gameId} matchId={matchId} scopeId={props.scopeId} day={day} difficulty={DIFFICULTY_LABELS[difficulty]} pieces={players.find(p=>p.isHuman)?.pieces.length??0} modifier={modifier?.name} actors={actors} seats={publicSeats(runtime,players)} insight={insight.insightRemaining} probe={insight.probeRemaining} rules={rules} mind={mind} settings={<AudioSettings embedded/>} onObserve={id=>{setMindTarget(id);const actor=actors.find(a=>a.id===id);if(!actor||!runtime)return;const result=performMindAction(insight,{kind:'INSIGHT',actorId:id,token:`${matchId}:${round}:${id}:INSIGHT`,round,day,gameId,gameName:GAME_NAMES[gameId],seed,background,betweenRounds:betweenPsychRounds(runtime,gameId)},actor);if(result)change(result);}} onProbe={setMindTarget}>
     <MatchAtmosphere runtime={runtime} players={players} id={matchId} gameId={gameId} highPressureCue={actors.some(actor=>physicalCue(actor).intensity==='critical')}/>
     <MatchRegion target="records"><section className="mind-watch" aria-label="免费微表情观察窗"><header><span>席间观察</span><small>破绽只是一条线索。</small></header><div className="mind-watch-grid">{actors.map(actor=><div key={actor.id}><PixelAvatar seed={actor.avatarSeed} name={actor.name} emotion="calm" accent={getContestantPresentation(actor.id).accent} className="mind-watch-avatar"/><span>{actor.name}</span></div>)}</div></section></MatchRegion>
     <MatchRegion target="tactics">{runtime&&<LoopholePanel runtime={runtime} context={loopholeContext} book={book} notice={loopholeNotice} onExecute={action=>{
@@ -91,7 +104,7 @@ export default function PsychMatchHost(props:Props){
       if(result.cost&&props.onPayLoophole&&!props.onPayLoophole(result.cost)){setLoopholeNotice('现有匹斯账本未接受付款，操作未生效。');playSfx('error');return;}
       setLoopholeNotice(result.notice);publish(result.runtime,true);playSfx('click');
     }}/>}</MatchRegion>
-    {props.children({players,runtime,onRuntimeChange:checkpoint,mountKey:`${matchId}:psyche:${revision}`})}
+    {gameView}
     <MatchRegion target="records">{logs.length>0&&<details className="mind-dialogue-log"><summary>关键回应 · {logs.length} 条记录</summary>{logs.slice(-8).map(line=><p key={line.id}><b>{players.find(p=>p.id===line.actorId)?.name} · R{line.round}</b> “{line.line}”</p>)}</details>}</MatchRegion>
   </BattleFrame>
   </MindReadingProvider>;

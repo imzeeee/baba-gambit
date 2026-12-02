@@ -22,6 +22,9 @@ export default defineConfig({
       output: { manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/v341\/(recapTypes|recapState|recapPreferences)\.ts$/.test(path))return 'round-recap-contracts';
+        if(/\/src\/v341\/[^/]+\.tsx$/.test(path))return 'round-recap-views';
+        if(path.includes('/src/v341/')&&path.endsWith('.ts'))return 'round-recap-data';
         if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/(engine|ai|geometry)\.ts$/.test(path))return 'final-death-engines';
         if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/(data|rules)\.ts$/.test(path)||/\/src\/v34m4\/(ruleData|loopholeData|eventData)\.ts$/.test(path))return 'final-death-data';
         if(/\/src\/minigames\/(sniperPoker|siegeBlockade|unknownLaw)\/[^/]+\.tsx$/.test(path))return 'final-death-tables';

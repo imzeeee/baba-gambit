@@ -1,4 +1,4 @@
-export const BATTLE_DRAWERS=['quicklook','rules','ledger','records','settings','mind','tactics'] as const;
+export const BATTLE_DRAWERS=['quicklook','rules','ledger','records','settings','mind','tactics','recap'] as const;
 export type BattleDrawerKind=typeof BATTLE_DRAWERS[number];
 export interface DrawerState {active:BattleDrawerKind|null}
 export type DrawerAction={type:'OPEN'|'TOGGLE';kind:BattleDrawerKind}|{type:'CLOSE'};

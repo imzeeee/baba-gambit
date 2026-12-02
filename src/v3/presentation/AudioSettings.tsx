@@ -1,6 +1,7 @@
 import {usePreferencesStore} from '../../store/usePreferencesStore';
 import {unlockAudio} from '../../utils/sfx';
 import {useEffect,useRef} from 'react';
+import RoundRecapToggle from '../../v341/RoundRecapToggle';
 export default function AudioSettings({embedded=false,withMaster=false}:{embedded?:boolean;withMaster?:boolean}={}){
   const p=usePreferencesStore();
   const element=useRef<HTMLDetailsElement>(null);
@@ -12,6 +13,7 @@ export default function AudioSettings({embedded=false,withMaster=false}:{embedde
     <label><input aria-label="SFX开关" type="checkbox" checked={p.sfxEnabled} onChange={e=>{p.setSfxEnabled(e.target.checked);void unlockAudio();}}/>交互音效 SFX</label>
     <label>SFX 音量 <output>{Math.round(p.sfxVolume*100)}%</output><input aria-label="SFX音量" type="range" min="0" max="1" step=".01" value={p.sfxVolume} onChange={e=>p.setSfxVolume(Number(e.target.value))}/></label>
     <label><input aria-label="减弱动态特效" type="checkbox" checked={p.reducedMotion} onChange={e=>p.setReducedMotion(e.target.checked)}/>减弱动态特效（护眼／无障碍）</label>
+    <RoundRecapToggle/>
     <small>总静音同时切断音乐与音效。终端会记住你的选择。</small>
   </div>;
   return embedded?<section className="presentation-settings presentation-settings-embedded">{panel}</section>:<details ref={element} className="presentation-settings"><summary>声音与动态设置</summary>{panel}</details>;

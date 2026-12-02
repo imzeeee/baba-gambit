@@ -12,6 +12,9 @@ import {playSfx} from '../../utils/sfx';
 import {PokerDashboard} from '../../v3/DeathPanels';
 import {buildPokerDashboard,buildPokerLedgerFrame} from '../../v3/deathAdapters';
 import BehaviorLedger from '../../v3/BehaviorLedger';
+export function IndianPokerHistory({state:s}:{state:IndianPokerState}){
+  return <details><summary>公开回收牌与下注历史</summary>{s.history.map(h=><p key={h.round}>第{h.round}局 · {h.foldedId?'弃牌收池，未摊暗牌封存':s.players.map(p=>`${p.name}:${h.cards[p.id]}`).join(' / ')} · {h.actions.map(a=>`${s.players.find(p=>p.id===a.actorId)!.name} ${a.kind} ${a.amount}`).join('，')}</p>)}</details>;
+}
 export default function IndianPokerView(props:MinigamePluginProps){
   const gate=useRevealGate();const id=props.matchId??'practice-poker';const [saved]=useState(()=>acceptedRuntime(props.runtime,'indianPoker',id,v=>validateIndianPokerRuntime(v,props.players,id)));
   const [rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));
@@ -37,9 +40,9 @@ export default function IndianPokerView(props:MinigamePluginProps){
       <div className="main-actions"><button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canProbePoker(s,human.id)} onClick={()=>probe('PARITY')}>烧1匹斯 · 探测自身奇偶</button><button className="button burn-button" disabled={props.modifier?.disablePieceBurn || !canProbePoker(s,human.id)} onClick={()=>probe('BAND')}>烧1匹斯 · 探测自身区间</button></div>
       {s.hints[human.id]&&<p className="main-notice">仅你可读的合法探测：{s.hints[human.id]!.value}。本轮不能再次支付。</p>}
     </section>}
-    {last&&s.status!=='PLAYING'&&<div className="main-round-result"><h2>{last.winnerId?s.players.find(p=>p.id===last.winnerId)!.name+'拿下底池':'同点，退还各自下注'}</h2><p>公开回收牌：{s.players.map(p=>`${p.name} ${last.cards[p.id]}`).join(' / ')}{last.penalty?` · 10号弃牌重罚${last.penalty}筹码`:''}</p>{s.status==='ROUND_RESULT'&&<button className="button primary" onClick={()=>act(advancePokerRound)}>发下一局盲牌</button>}</div>}
+    {last&&s.status!=='PLAYING'&&<div className="main-round-result"><h2>{last.winnerId?s.players.find(p=>p.id===last.winnerId)!.name+'拿下底池':'同点，退还各自下注'}</h2><p>{last.foldedId?'弃牌收池，未摊开的暗牌继续封存。':`公开回收牌：${s.players.map(p=>`${p.name} ${last.cards[p.id]}`).join(' / ')}`}{last.penalty?` · 弃牌额外赔付${last.penalty}筹码`:''}</p>{s.status==='ROUND_RESULT'&&<button className="button primary" data-round-continue="true" onClick={()=>act(advancePokerRound)}>发下一局盲牌</button>}</div>}
     {s.status==='TIEBREAK'&&<button className="button primary" onClick={()=>act(st=>resolvePokerTiebreak(st,rng.next))}>筹码平局，进行公开抽牌加赛</button>}
     {notice&&<p className="main-notice" role="status">{notice}</p>}
-    <MatchRegion target="records"><details><summary>公开回收牌与下注历史</summary>{s.history.map(h=><p key={h.round}>第{h.round}局 · {s.players.map(p=>`${p.name}:${h.cards[p.id]}`).join(' / ')} · {h.actions.map(a=>`${s.players.find(p=>p.id===a.actorId)!.name} ${a.kind} ${a.amount}`).join('，')}</p>)}</details></MatchRegion>
+    <MatchRegion target="records"><IndianPokerHistory state={s}/></MatchRegion>
   </section>;
 }

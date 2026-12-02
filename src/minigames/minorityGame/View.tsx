@@ -175,7 +175,7 @@ export default function MinorityGameView(props: MainMatchPluginProps) {
     {state.phase === 'ROUND_RESULT' && last && <section className="main-decision">
       <h2>A {last.counts.A} 票 / B {last.counts.B} 票</h2>
       <MatchRegion target="records"><p className="main-help">{last.minoritySide ? `${last.minoritySide} 侧少数方得 ${(last.odds ?? state.odds)[last.minoritySide]} × 信心倍率分；多数方扣 1 × 信心倍率分。` : '平票或空边僵局，全员扣 1 × 信心倍率分。全员留场，照常进入下一轮。'}</p></MatchRegion>
-      <button className="button primary" disabled={signalUi.highlight.length > 0} onClick={() => {if(!signalCurrent.current.highlight.length)act(advanceMinorityRound);}}>{humanActive ? '下一轮表态' : '继续旁观：下一轮表态'}</button>
+      <button data-round-continue className="button primary" disabled={signalUi.highlight.length > 0} onClick={() => {if(!signalCurrent.current.highlight.length)act(advanceMinorityRound);}}>{humanActive ? '下一轮表态' : '继续旁观：下一轮表态'}</button>
     </section>}
     {notice && <p className="main-notice" role="status">{notice}</p>}
     <MatchRegion target="records"><details className="v3-compact-report"><summary>展开少数决公开战报（{state.log.length} 条）</summary><div className="main-log" role="log" aria-label="少数决公开记录">{state.log.slice(-8).map((line, index) => <p key={`${state.log.length}-${index}`}>{line}</p>)}</div></details></MatchRegion>
