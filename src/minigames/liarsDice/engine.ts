@@ -5,6 +5,7 @@ import type {MinigameResult} from '../../types/minigame';
 import type {RandomSource} from '../../utils/rng';
 import {validM3Players,record} from '../../m3/validation';
 import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export interface DiceBid {quantity:number;face:number;actorId:string}
 export interface DiceRound {round:number;dice:Record<string,number[]>;bid:DiceBid;challengerId:string;loserId:string;matches:number;calls:DiceBid[]}
@@ -32,7 +33,7 @@ export function binomialTail(n:number,need:number,p=1/6):number {
 /** Opponent hidden dice are absent; purchased one-die peeks are the only current exception. */
 export function buildDiceObservation(s:LiarsDiceState,id:string) {
   const actor=s.players.find(p=>p.id===id);if(!actor)throw new Error('观察者无效。');const foe=other(s,id);
-  return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownDice:[...s.dice[id]!],counts:{...s.counts},bid:s.bid?{...s.bid}:null,calls:structuredClone(s.calls),history:structuredClone(s.history),knownOpponentDice:structuredClone(s.peeks[id]??[]),personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
+  return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownDice:[...s.dice[id]!],counts:{...s.counts},bid:s.bid?{...s.bid}:null,calls:structuredClone(s.calls),history:structuredClone(s.history),knownOpponentDice:structuredClone(s.peeks[id]??[]),personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),...(actor.aiBrain?{aiBrain:structuredClone(actor.aiBrain)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
 }
 export type DiceObservation=ReturnType<typeof buildDiceObservation>;
 export function diceBidProbability(o:DiceObservation,bid:Pick<DiceBid,'face'|'quantity'>):number {
@@ -41,7 +42,7 @@ export function diceBidProbability(o:DiceObservation,bid:Pick<DiceBid,'face'|'qu
 }
 export type DiceDecision={kind:'CHALLENGE'}|{kind:'BID';quantity:number;face:number};
 export function chooseDiceAction(o:DiceObservation,rng:RandomSource):DiceDecision {
-  const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(actor,{gameId:'liarsDice',round:o.round,opponentId:o.opponentId});
+  const actor={id:o.actorId,name:'对局席',personality:o.personality,psyche:o.psyche,aiBrain:o.aiBrain},policy=mentalPolicy(actor,{gameId:'liarsDice',round:o.round,opponentId:o.opponentId});
   const total=Object.values(o.counts).reduce((a,b)=>a+b,0),risk=mentalPersonality(actor,{gameId:'liarsDice',round:o.round}).risk;
   if(forcedHeavy(policy)&&legalDiceBid({quantity:total,face:6},o.bid,total))return {kind:'BID',quantity:total,face:6};
   if(policy?.collapse==='FOLLOW'&&o.bid)return {kind:'CHALLENGE'};
@@ -53,6 +54,11 @@ export function chooseDiceAction(o:DiceObservation,rng:RandomSource):DiceDecisio
     if((o.profile.diceCalls??0)>=5)honesty=(honesty+1-(o.profile.diceBluffs??0)/o.profile.diceCalls!)/2;
     // Posterior odds use observed revealed bids and the uniform hidden-die prior only.
     probability=probability*honesty/Math.max(1e-9,probability*honesty+(1-probability)*(1-honesty));
+  }
+  if(actor.aiBrain?.enabled){const options:AiCandidate<DiceDecision>[]=[];
+    if(o.bid)options.push({action:{kind:'CHALLENGE'},baseScore:Math.max(1,30+(1-probability)*70),tags:['callBluff','defense'],label:'开盅质疑'});
+    for(let quantity=1;quantity<=total;quantity++)for(let face=1;face<=6;face++)if(legalDiceBid({quantity,face},o.bid,total)){const p=diceBidProbability(o,{quantity,face});if(policy&&policy.bluffBias<=-.5&&p<.65)continue;options.push({action:{kind:'BID',quantity,face},baseScore:Math.max(1,42+p*40-(quantity-(o.bid?.quantity??0))*2+(p<.4?risk*5:0)),tags:[p<.4?'bluff':'offense',quantity>=(o.bid?.quantity??0)+2?'offense':'control'],label:p<.4?'虚报抬价':'概率叫价'});}
+    return chooseUtilityAction({gameId:'liarsDice',actor,difficulty:o.difficulty,round:o.round},options,rng);
   }
   if(o.bid&&probability<(o.difficulty==='rookie'?.27:.43)-risk*.13)return {kind:'CHALLENGE'};
   const candidates:({kind:'BID';quantity:number;face:number}&{utility:number})[]=[];

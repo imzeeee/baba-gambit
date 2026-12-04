@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../../utils/rng';
 import { randomIndex, type RandomSource } from '../../utils/rng';
 
 export type Seat = 'human' | 'ai';
@@ -164,7 +165,7 @@ export function advanceRound(state: BlackAndWhiteState): BlackAndWhiteState {
 /** Each overtime attempt draws one independent card per seat from a fresh 0–8 pool. */
 export function resolveTiebreak(
   state: BlackAndWhiteState,
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/minigames/blackAndWhite/engine.ts'),
 ): BlackAndWhiteState {
   if (state.status !== 'TIEBREAK') throw new Error('当前不需要抽牌加赛。');
   const human = ALL_CARDS[randomIndex(ALL_CARDS.length, rng)]!;

@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -64,7 +65,7 @@ export function diagnoseRail(s:RailState,id:string):RailState {if(!canDiagnoseRa
 export function planRailTrap(s:RailState,id:string):RailState {assertTurn(s,id);if(s.loopholes?.uses.some(u=>u.humanId===id))throw Error('本局只登记一次端口逼困。');return {...s,loopholes:{version:1,uses:[...(s.loopholes?.uses??[]),{gameId:'monorail',round:s.round,humanId:id,accepted:true}]},commands:[...s.commands,{kind:'PLAN',actorId:id}]};}
 export function buildRailObservation(s:RailState,id:string){const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('无此席。');return {actor:copy(actor),actorId:id,tiles:copy(s.tiles),remaining:s.remaining,round:s.round,turn:s.turn,status:s.status,difficulty:s.difficulty,totals:{...s.totals},history:copy(s.history),peek:s.diagnoses[id]?.round===s.round?{...s.diagnoses[id]!}:null};}
 export type RailAction={kind:'LAY';tiles:RailTile[]}|{kind:'IMPOSSIBLE'};
-export function chooseRailAction(o:ReturnType<typeof buildRailObservation>,rng:RandomSource):RailAction {const solved=solveRail(o),legal=legalRailSingles(o);if(!solved.possible||!legal.length)return {kind:'IMPOSSIBLE'};const policy=mentalPolicy(o.actor,{gameId:'monorail',round:o.round});
+export function chooseRailActionLegacyV40(o:ReturnType<typeof buildRailObservation>,rng:RandomSource):RailAction {const solved=solveRail(o),legal=legalRailSingles(o);if(!solved.possible||!legal.length)return {kind:'IMPOSSIBLE'};const policy=mentalPolicy(o.actor,{gameId:'monorail',round:o.round});
  const closure=legal.find(t=>railTopology([...o.tiles,t]).closed);if(closure)return {kind:'LAY',tiles:[closure]};
  if(o.difficulty==='rookie'||policy?.collapse==='ALL_IN')return {kind:'LAY',tiles:[legal[Math.floor(rng()*legal.length)]!]};
  // Prefer publicly safe continuations, and take a multi-tile finish when possible.
@@ -81,3 +82,5 @@ export function getRailResult(s:RailState):MinigameResult {if(s.status!=='FINISH
 export function validateRailRuntime(value:unknown,players?:readonly Player[],matchId?:string):value is RailState {try{if(!record(value))return false;const s=value as unknown as RailState;if(s.gameId!=='monorail'||s.rulesVersion!==1||!validM3Players(s.players,2,players)||typeof s.matchId!=='string'||matchId&&s.matchId!==matchId||!Number.isSafeInteger(s.day)||s.day<1||s.day>100||!Number.isSafeInteger(s.rngSeed)||s.rngSeed<0||s.rngSeed>0xffffffff||!['rookie','pro','god'].includes(s.difficulty)||!Array.isArray(s.commands)||s.commands.length>70||!Array.isArray(s.contracts))return false;let r=createMonorail(s);for(const c of s.commands){if(c.kind==='LAY')r=layRail(r,c.actorId,c.tiles);else if(c.kind==='IMPOSSIBLE')r=declareImpossible(r,c.actorId);else if(c.kind==='PLAN')r=planRailTrap(r,c.actorId);else if(c.kind==='DIAG'){r.players=r.players.map(p=>({...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}));r=diagnoseRail(r,c.actorId);}else return false;}
  const keys=['tiles','remaining','status','round','turn','firstId','winnerId','proof','history','totals','diagnoses','burnRounds','commands']as const;return keys.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify((r.loopholes?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]))===JSON.stringify((s.loopholes?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]));
  }catch{return false;}}
+
+export function chooseRailAction(o:ReturnType<typeof buildRailObservation>,rng:RandomSource):RailAction{return selectLegacyUtility("monorail",o,rng,brainRng=>chooseRailActionLegacyV40(o,brainRng));}

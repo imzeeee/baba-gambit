@@ -7,6 +7,8 @@ import {validM3Players} from '../../m3/validation';
 import type {PlayerProfile} from '../../types/meta';
 import {modifierInitialResource} from '../../m6/modifiers';
 import {mentalPolicy,mentalPersonality,forcedHeavy,type MentalActor} from '../../v3/psychology/decision';
+import {type AiCandidate} from '../../ai/kernel';
+import {chooseCfrIndian} from '../../ai/cfr/games/indianPoker';
 export type PokerAction={kind:'CHECK'|'CALL'|'FOLD'}|{kind:'RAISE';amount:number};
 export interface PokerRound {round:number;cards:Record<string,number>;winnerId:string|null;foldedId?:string;penalty:number;pot:number;actions:{actorId:string;kind:PokerAction['kind'];amount:number}[]}
 export interface IndianPokerState {
@@ -32,18 +34,27 @@ export function getIndianPokerObservation(s:IndianPokerState,actorId:string) {
   if(!s.players.some(p=>p.id===actorId))throw new Error('观察者无效。');
   const other=opponent(s,actorId);
   return {actorId,opponentId:other,opponentCard:s.cards[other]!,round:s.round,turn:s.turn,status:s.status,chips:{...s.chips},pot:s.pot,currentBet:s.currentBet,
-    contributions:{...s.contributions},raises:s.raises,checks:s.checks,history:clone(s.history),actions:clone(s.actions),hint:s.hints[actorId]?{...s.hints[actorId]}:null,limits:pokerLimits(s,actorId),difficulty:s.difficulty,profile:clone(s.profileSnapshot??{})};
+    contributions:{...s.contributions},raises:s.raises,checks:s.checks,history:s.history.map(h=>({round:h.round,winnerId:h.winnerId,...(h.foldedId?{foldedId:h.foldedId}:{}),penalty:h.penalty,pot:h.pot,actions:clone(h.actions),cards:h.foldedId?(h.foldedId===actorId&&h.penalty>0?{[actorId]:10}:{}):{...h.cards}})),actions:clone(s.actions),hint:s.hints[actorId]?{...s.hints[actorId]}:null,limits:pokerLimits(s,actorId),difficulty:s.difficulty,profile:clone(s.profileSnapshot??{})};
 }
 export type PokerObservation=ReturnType<typeof getIndianPokerObservation>;
-export function choosePokerAction(o:PokerObservation,actor:MentalActor,rng:RandomSource):PokerAction {
+export function choosePokerAction(o:PokerObservation,actor:MentalActor&Partial<Pick<Player,'aiBrain'|'name'>>,rng:RandomSource):PokerAction {
   const policy=mentalPolicy(actor,{gameId:'indianPoker',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!});
   if(forcedHeavy(policy))return o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'};
   if(policy?.collapse==='FOLLOW')return {kind:o.limits.toCall?'FOLD':'CHECK'};
-  const used=new Set(o.history.map(h=>h.cards[o.actorId]));
+  const used=new Set(o.history.flatMap(h=>h.cards[o.actorId]===undefined?[]:[h.cards[o.actorId]]));
   const candidates=[1,2,3,4,5,6,7,8,9,10].filter(n=>!used.has(n)&&(!o.hint||(o.hint.kind==='PARITY'?(n%2?'奇数':'偶数')===o.hint.value:o.hint.value===(n<=5?'1–5':'6–10'))));
   const win=candidates.filter(n=>n>o.opponentCard).length/Math.max(1,candidates.length),risk=mentalPersonality(actor,{gameId:'indianPoker',round:o.round,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!}).risk;
   const aggression=o.difficulty==='rookie'?rng()*.35:o.difficulty==='god'?.05:.14;
   const pressure=o.limits.toCall/(o.pot+o.limits.toCall+1);
+  if(actor.aiBrain?.enabled){
+    const options:AiCandidate<PokerAction>[]=[],foldCost=candidates.includes(10)?3/Math.max(1,candidates.length):0;
+    options.push({action:{kind:'FOLD'},baseScore:Math.max(1,45-foldCost*8),tags:['defense','abstain'],label:'弃牌止损'});
+    if(o.limits.toCall===0)options.push({action:{kind:'CHECK'},baseScore:55+win*20,tags:['defense','control'],label:'过牌留筹'});
+    else if(o.limits.toCall<=o.chips[o.actorId]!)options.push({action:{kind:'CALL'},baseScore:Math.max(1,55+(win*o.pot-(1-win)*o.limits.toCall)*6),tags:['callBluff','control'],label:'跟注核验'});
+    if(o.raises<4&&!(win<.5&&policy&&policy.bluffBias<=-.5))for(let amount=1;amount<=o.limits.maxRaise;amount++){const ev=win*(o.pot+amount)-(1-win)*(o.limits.toCall+amount);options.push({action:{kind:'RAISE',amount},baseScore:Math.max(1,55+ev*5+amount*.8),tags:[win<.5?'bluff':'offense'],label:win<.5?'借明牌施压':'价值加注'});}
+    const largest=Math.max(1,...options.flatMap(c=>c.action.kind==='RAISE'?[c.action.amount]:[]));
+    return chooseCfrIndian(o,{...actor,id:o.actorId,name:actor.name??'对局席'},options.map(c=>({...c,cfrAction:c.action.kind==='RAISE'?(c.action.amount>=largest&&largest>1?'RAISE_HIGH':'RAISE_LOW'):c.action.kind})),rng);
+  }
   if(o.limits.toCall>0&&win+aggression+risk*.12<pressure+.10) return {kind:'FOLD'};
   const learnedBluff=o.difficulty==='god'&&(o.profile.pokerHands??0)>=4?Math.min(.25,(o.profile.pokerFolds??0)/o.profile.pokerHands!*.3):0;
   if(o.raises<4&&o.limits.maxRaise>=1&&(win>.62||(!policy||policy.bluffBias>-.5)&&rng()<risk*(o.difficulty==='rookie'?.25:.12)+learnedBluff)) return {kind:'RAISE',amount:Math.min(o.limits.maxRaise,Math.max(1,Math.round(win*4+rng())))};

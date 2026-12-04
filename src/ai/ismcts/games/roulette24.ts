@@ -1,0 +1,19 @@
+import type {Roulette24Observation,Roulette24Action} from '../../../minigames/roulette24/engine';
+import type {IsmctsAdapter} from '../types';
+import {rolloutAction} from '../policy';
+interface World {root:string;enemy:string;turn:string;step:number;streak:number;pot:number;bank:number;chips:Record<string,number>;bullets:boolean[];revealed:[number,boolean][];hits:number;done:boolean;difficulty:Roulette24Observation['difficulty']}
+const possibleCache=new Map<string,{offset:number;enemy:number[]}[]>();
+/** Joint posterior over the unknown cylinder orientation and opposing disjoint triple. */
+export function roulette24ConsistentWorlds(o:Roulette24Observation){const key=JSON.stringify([o.ownPlants,o.history.map(h=>[h.step,h.result]),o.ownScan]),cached=possibleCache.get(key);if(cached)return cached;const worlds:{offset:number;enemy:number[]}[]=[];
+ for(let offset=0;offset<24;offset++){const required=new Set<number>(),excluded=new Set<number>();let valid=true;for(const h of o.history){if(h.result!=='HIT'&&h.result!=='EMPTY')continue;const slot=(offset+h.step)%24,own=o.ownPlants.includes(slot);if(h.result==='EMPTY'){if(own){valid=false;break;}excluded.add(slot);}else if(!own)required.add(slot);}if(!valid||required.size>3)continue;const free=Array.from({length:24},(_,i)=>i).filter(i=>!o.ownPlants.includes(i)&&!excluded.has(i)&&!required.has(i));if([...required].some(i=>excluded.has(i)))continue;const chosen=[...required];
+  const visit=(start:number,left:number)=>{if(left){for(let i=start;i<=free.length-left;i++){chosen.push(free[i]!);visit(i+1,left-1);chosen.pop();}return;}if(o.ownScan){const scan=o.ownScan,has=Array.from({length:Math.min(3,24-scan.step)},(_,i)=>(offset+scan.step+i)%24).some(slot=>o.ownPlants.includes(slot)||chosen.includes(slot));if(has!==scan.danger)return;}worlds.push({offset,enemy:[...chosen]});};visit(0,3-required.size);
+ }
+ if(!worlds.length)throw Error('No cylinder world satisfies the observation.');if(possibleCache.size>=24)possibleCache.clear();possibleCache.set(key,worlds);return worlds;}
+const tags=(a:Roulette24Action)=>[a==='PULL'?'offense':'defense'] as const;
+export const roulette24Ismcts:IsmctsAdapter<Roulette24Observation,World,Roulette24Action>={
+ determinize(o,rng){const worlds=roulette24ConsistentWorlds(o),sample=worlds[Math.floor(rng()*worlds.length)]!,plants=[...o.ownPlants,...sample.enemy];return {root:o.actorId,enemy:o.opponentId,turn:o.turn,step:o.step,streak:o.streak,pot:o.pot,bank:0,chips:{...o.chips},bullets:Array.from({length:24},(_,i)=>plants.includes((sample.offset+i)%24)),revealed:o.history.filter(h=>h.result==='HIT'||h.result==='EMPTY').map(h=>[h.step,h.result==='HIT']),hits:o.history.filter(h=>h.result==='HIT').length,done:false,difficulty:o.difficulty};},
+ currentActor:s=>s.turn,getLegalActions:(s,id)=>s.done||s.turn!==id?[]:s.chips[id]!>=2**s.streak?['PULL','SKIP']:['PULL'],
+ step(state,a){const s={...state,chips:{...state.chips},revealed:[...state.revealed]},id=s.turn,foe=id===s.root?s.enemy:s.root;if(a==='SKIP'){const cost=2**s.streak;s.chips[id]!-=cost;s.pot+=cost;s.streak++;if(s.streak===5){s.bank+=s.pot;s.pot=0;s.streak=0;s.step++;}}else{const live=s.bullets[s.step]!;s.revealed.push([s.step,live]);s.step++;s.streak=0;if(live){const penalty=Math.min(50,s.chips[id]!);s.chips[id]!-=penalty;s.chips[foe]!+=penalty+s.pot;s.hits++;}else s.chips[id]!+=s.pot;s.pot=0;}s.done=s.step>=24||s.hits>=6||Object.values(s.chips).some(n=>n===0);if(s.done&&s.pot){s.chips[s.chips[id]===0?foe:id]!+=s.pot;s.pot=0;}s.turn=foe;return s;},
+ evaluate(s,id){const enemy=id===s.root?s.enemy:s.root;return s.chips[id]!/Math.max(1,s.chips[id]!+s.chips[enemy]!+s.pot);},
+ opponentPolicy(s,actions,rng,_root,profile){return rolloutAction(actions,rng,s.difficulty,tags,profile);},informationKey:s=>JSON.stringify([s.turn,s.step,s.streak,s.pot,s.bank,s.chips,s.hits,s.revealed]),actionKey:a=>a,actionTags:tags,isTerminal:s=>s.done,worldKey:s=>s.bullets.map(Number).join('')
+};

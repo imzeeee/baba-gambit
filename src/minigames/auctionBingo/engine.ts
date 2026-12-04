@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MainMatchResult} from '../../types/mainMatch';
@@ -66,10 +67,10 @@ export function planBingoSmallCoins(s:BingoState,id:string):BingoState {if(s.sta
 export function buildBingoObservation(s:BingoState,id:string){const p=s.players.find(v=>v.id===id);if(!p)throw Error('无该观察席位。');return {actor:copy(p),actorId:id,difficulty:s.difficulty,rngSeed:s.rngSeed,round:s.round,status:s.status,turn:s.turn,board:[...s.board],symbol:s.schedule[s.round-1]!,wallet:s.wallets[id]!.map(coinID=>({coinID,value:BINGO_COIN_VALUES[coinID]!})),lit:copy(s.lit),actors:s.players.map(v=>({id:v.id,name:v.name})),history:s.history.map(h=>({round:h.round,symbol:h.symbol,winners:copy(h.winners),marks:{...h.marks},lines:{...h.lines},lit:{...h.lit}})),scout:s.scouts[id]?.round===s.round?copy(s.scouts[id]!):null};}
 export type BingoObservation=ReturnType<typeof buildBingoObservation>;
 export function bingoCellUtility(lit:readonly boolean[],cell:number):number {const next=lit.map((v,i)=>v||i===cell),now=bingoMetrics(lit),after=bingoMetrics(next);return (after.lines-now.lines)*20+BINGO_LINES.filter(line=>line.includes(cell as never)).reduce((sum,line)=>sum+line.filter(i=>lit[i]).length**2,0)+((cell===4)?1:.1);}
-export function chooseBingoCell(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-mark:${o.actorId}`)):number {
+export function chooseBingoCellLegacyV40(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-mark:${o.actorId}`)):number {
  const cells=o.board.flatMap((symbol,i)=>!o.lit[o.actorId]![i]&&(o.symbol==='WILD'||symbol===o.symbol)?[i]:[]);if(!cells.length)throw Error('本图形已无未亮格。');if(o.difficulty==='rookie')return cells[Math.floor(rng()*cells.length)]!;return cells.map(cell=>({cell,utility:bingoCellUtility(o.lit[o.actorId]!,cell)+rng()*.1})).sort((a,b)=>b.utility-a.utility||a.cell-b.cell)[0]!.cell;
 }
-export function chooseBingoBid(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-bid:${o.actorId}`)):number[]{
+export function chooseBingoBidLegacyV40(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-bid:${o.actorId}`)):number[]{
  const cells=o.board.flatMap((symbol,i)=>!o.lit[o.actorId]![i]&&(o.symbol==='WILD'||symbol===o.symbol)?[i]:[]),budget=o.wallet.reduce((n,c)=>n+c.value,0);if(!budget||!cells.length)return [];
  const policy=mentalPolicy(o.actor,{gameId:'auctionBingo',round:o.round,leading:o.actors.every(p=>bingoMetrics(o.lit[p.id]!).lines<=bingoMetrics(o.lit[o.actorId]!).lines)}),lineValue=Math.max(...cells.map(cell=>bingoCellUtility(o.lit[o.actorId]!,cell))),last=o.history.at(-1),cutoff=last?.winners.at(-1)?.amount??3,remaining=8-o.round;
  let target=o.difficulty==='rookie'?1+Math.floor(rng()*8):Math.min(budget,Math.max(1,Math.round((budget/remaining*.55+cutoff*.45)+(lineValue>=20?3:0)+(rng()-.5)*3)));
@@ -92,3 +93,7 @@ export function validateBingoRuntime(value:unknown,players?:readonly Player[],ma
  const fields=['humanId','round','maxRounds','status','turn','seatOrder','board','schedule','wallets','lit','sealedBids','auction','markQueue','roundMarks','scouts','burnRounds','history','commands']as const;
  return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify((r.loopholes?.uses??[]).map(u=>[u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]))===JSON.stringify((s.loopholes?.uses??[]).map(u=>[u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]));
  }catch{return false;}}
+
+export function chooseBingoCell(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-mark:${o.actorId}`)):number{return selectLegacyUtility("auctionBingo",o,rng,brainRng=>chooseBingoCellLegacyV40(o,brainRng));}
+
+export function chooseBingoBid(o:BingoObservation,rng:RandomSource=createSeededRng(`${o.rngSeed}:${o.round}:bingo-bid:${o.actorId}`)):number[]{return selectLegacyUtility("auctionBingo",o,rng,brainRng=>chooseBingoBidLegacyV40(o,brainRng));}

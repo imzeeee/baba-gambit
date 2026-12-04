@@ -1,7 +1,7 @@
 /** Only observable facts enter this boundary. Never pass a Player or engine state. */
 export type LedgerKind='bid'|'bet'|'raise'|'fold'|'alone'|'plunder'|'cooperate'|'vote'|'pact_kept'|'pact_broken'|'chips'|'pieces'|'play'|'contact'|'capture'|'guess';
 export interface LedgerActor {id:string;name:string;codename?:string}
-export interface LedgerEvent {id:string;actorId:string;round:number;kind:LedgerKind;value?:number;max?:number;label?:string}
+export interface LedgerEvent {id:string;actorId:string;round:number;kind:LedgerKind;value?:number;max?:number;label?:string;profileProof?:{bluff?:boolean;trap?:boolean}}
 export interface LedgerFrame {gameId:string;matchId:string;round:number;actors:LedgerActor[];events:LedgerEvent[]}
 export interface LedgerActorSummary {actor:LedgerActor;events:LedgerEvent[];counts:Partial<Record<LedgerKind,number>>;bids:number[];bets:number[];chips:number[];pieces:number[]}
 const kinds:LedgerKind[]=['bid','bet','raise','fold','alone','plunder','cooperate','vote','pact_kept','pact_broken','chips','pieces','play','contact','capture','guess'];

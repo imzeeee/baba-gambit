@@ -4,10 +4,12 @@ import type {Player} from '../../types/game';
 import type {PlayerProfile} from '../../types/meta';
 import View from './View';
 import {createMatch,buildAiObservation,lockCard,resolveRound,advanceRound,resolveTiebreak,type BlackAndWhiteState} from './engine';
-import {chooseCard} from './ai';
+import {chooseCard,registerBlackWhiteCfr} from './ai';
+import {chooseCfrBlackWhite} from '../../ai/cfr/games/blackAndWhite';
 import {getDeathMetadata} from '../catalog';
 import {validateBlackWhiteRuntime} from '../../v2/pluginRuntime';
 interface DeathPluginState {match:BlackAndWhiteState;players:Player[];day:number;profileSnapshot?:Partial<PlayerProfile>}
+registerBlackWhiteCfr(chooseCfrBlackWhite);
 export const plugin:DeathMatchPlugin<DeathPluginState>={
   id: 'blackAndWhite', name: '黑与白', title: '黑与白', subtitle: '九张牌，一位生还者', kind: 'DEATH_MATCH', archetype: 'bluff',
   minPlayers: 2, maxPlayers: 2, View: View, metadata: getDeathMetadata('blackAndWhite'),

@@ -11,6 +11,7 @@ import {mentalPolicy,mentalPersonality} from '../../v3/psychology/decision';
 import {readPsyche,evolvePsyche,psycheRelationship} from '../../v3/psychology/engine';
 import {resolveIntelDirective} from '../../v3/intrigue/intel';
 import {latestLoophole,changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 /** One integer unit is 1/12 ten-thousand yuan. Thirds remain exact at final division. */
 export const MONEY_SCALE=12;
@@ -65,6 +66,11 @@ export function chooseSmugglingLoad(o:SmugglingObservation,rng:RandomSource):num
   const max=Math.min(100,Math.floor(o.ownEnemy/10)*10),policy=mentalPolicy(o.actor,{gameId:'smuggling',round:o.round}),p=mentalPersonality(o.actor,{gameId:'smuggling',round:o.round});if(max<=0)return 0;
   if(policy?.collapse==='FOLLOW')return 0;if(policy?.collapse==='ALL_IN')return max;
   const inspections=o.history.filter(h=>h.inspectorId===o.plan.inspectorId),doubts=inspections.filter(h=>h.decision==='DOUBT'),rate=doubts.length/Math.max(1,inspections.length);
+  if(o.actor.aiBrain?.enabled){
+    const doubtChance=(doubts.length+1)/(inspections.length+2),guesses=doubts.length?doubts.map(h=>h.suspicion??50):[20,40,60,80,100],options:AiCandidate<number>[]=[];
+    for(let load=0;load<=max;load+=10){const againstDoubt=guesses.reduce((n,b)=>n+(load>0&&b>=load?-load:load+b/2),0)/guesses.length,ev=(1-doubtChance)*load+doubtChance*againstDoubt,reserve=(load/Math.max(10,o.ownEnemy))*(9-o.round)*3;options.push({action:load,baseScore:Math.max(2,60+ev*.6-reserve),tags:load===0?['bluff','control']:load>=70?['offense']:['defense'],label:load===0?'空箱诱查':load>=70?'满载突破':'分批转运'});}
+    return chooseUtilityAction({gameId:'smuggling',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);
+  }
   if(o.difficulty==='rookie')return Math.min(max,Math.floor(rng()*6)*20);
   if(rate>=.5&&rng()<(o.difficulty==='god'?.7:.4))return 0;
   const last=doubts.at(-1)?.suspicion??40;
@@ -78,12 +84,16 @@ export function chooseSmugglingInspection(o:SmugglingObservation,rng:RandomSourc
   const command=resolveIntelDirective(o.actor,'smuggling',o.matchId)?.command as {kind:string}|undefined;
   if(command?.kind==='YIELD_AUCTION'||o.promises.some(p=>p.willHonor)||o.contracts.some(c=>c.type==='smuggle_cover'&&c.partnerId===o.plan.smugglerId&&!c.betrays))return {decision:'PASS',suspicion:0};
   const p=mentalPersonality(o.actor,{gameId:'smuggling',round:o.round});
-  if(o.difficulty==='rookie')return rng()<.4&&o.teamSafe>=25?{decision:'DOUBT',suspicion:50}:{decision:'PASS',suspicion:0};
+  if(o.difficulty==='rookie'&&!o.actor.aiBrain?.enabled)return rng()<.4&&o.teamSafe>=25?{decision:'DOUBT',suspicion:50}:{decision:'PASS',suspicion:0};
   let values=bandValues(o.lawfulBand),weights=values.map(()=>1);
   if(!o.lawfulBand&&o.difficulty==='god'){
     const previous=o.history.filter(h=>h.smugglerId===o.plan.smugglerId);weights=values.map(v=>1+previous.filter(h=>h.amount===v).length*3);
   }
   const total=weights.reduce((a,b)=>a+b,0),mean=values.reduce((n,v,i)=>n+v*weights[i]!,0)/total;
+  if(o.actor.aiBrain?.enabled){const options:AiCandidate<{decision:'PASS'|'DOUBT';suspicion:number}>[]=[{action:{decision:'PASS',suspicion:0},baseScore:Math.max(2,65-mean*.45),tags:['defense','cooperate'],decisive:!!o.lawfulBand&&values.every(a=>a===0),label:'放行保全金库'}];
+    for(let b=10;b<=100;b+=10)if(o.teamSafe>=b/2){const ev=values.reduce((n,a,i)=>n+(a>0&&b>=a?a:-a-b/2)*weights[i]!,0)/total;options.push({action:{decision:'DOUBT',suspicion:b},baseScore:Math.max(2,65+ev*.45),tags:['callBluff',...(b>=70?['offense'as const]:['control'as const]),...((o.relations[o.plan.smugglerId]?.grudge??0)>40?['retaliate'as const]:[])],decisive:!!o.lawfulBand&&values.every(a=>a>0)&&b===Math.max(...values),label:'报额查扣'});}
+    return chooseUtilityAction({gameId:'smuggling',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);
+  }
   const options=Array.from({length:10},(_,i)=>(i+1)*10).filter(b=>o.teamSafe>=b/2).map(b=>({b,value:values.reduce((n,a,i)=>n+(a>0&&b>=a?a:-a-b/2)*weights[i]!,0)/total+rng()*(o.difficulty==='god'?.2:5)})).sort((a,b)=>b.value-a.value);
   return options[0]&&options[0].value>-mean+(1-p.risk)*3?{decision:'DOUBT',suspicion:options[0].b}:{decision:'PASS',suspicion:0};
 }
@@ -174,7 +184,7 @@ export function buildSmugglingPublicView(s:SmugglingState,id=humanId(s)){
     canScan:canScanSmuggling(s,own.id),winningTeam:s.settlement?.winningTeam??null};
 }
 export function getSmugglingLedger(s:SmugglingState,viewerId=humanId(s)):LedgerFrame {
-  const v=buildSmugglingPublicView(s,viewerId);return {gameId:s.gameId,matchId:s.matchId,round:s.round,actors:v.actors.map(a=>({id:a.id,name:a.name})),events:v.history.flatMap(h=>[{id:`${h.round}:cargo`,actorId:h.smugglerId,round:h.round,kind:'bet' as const,value:h.amount,max:100,label:'已开箱货额'},{id:`${h.round}:check`,actorId:h.inspectorId,round:h.round,kind:'play' as const,value:h.compensation,label:h.decision==='PASS'?'放行':h.outcome==='SEIZED'?'查扣成功':'误查赔付'},...(h.tipExposed?[{id:`${h.round}:tip`,actorId:h.tipExposed.sellerId,round:h.round,kind:'pact_broken' as const,label:'交易来源已曝光'}]:[])])};
+  const v=buildSmugglingPublicView(s,viewerId);return {gameId:s.gameId,matchId:s.matchId,round:s.round,actors:v.actors.map(a=>({id:a.id,name:a.name})),events:v.history.flatMap(h=>[{id:`${h.round}:cargo`,actorId:h.smugglerId,round:h.round,kind:'bet' as const,value:h.amount,max:100,label:'已开箱货额',profileProof:{trap:h.amount===0&&h.compensation>0}},{id:`${h.round}:check`,actorId:h.inspectorId,round:h.round,kind:'play' as const,value:h.compensation,label:h.decision==='PASS'?'放行':h.outcome==='SEIZED'?'查扣成功':'误查赔付'},...(h.tipExposed?[{id:`${h.round}:tip`,actorId:h.tipExposed.sellerId,round:h.round,kind:'pact_broken' as const,label:'交易来源已曝光'}]:[])])};
 }
 export function getSmugglingResult(s:SmugglingState):MainMatchResult {
   if(s.status!=='FINISHED'||s.history.length!==8||!s.settlement)throw Error('八轮封账后才能清算。');const rankingIds=[...s.players].sort((a,b)=>scoreUnits(s,b.id)-scoreUnits(s,a.id)||s.safe[b.id]!-s.safe[a.id]!||a.codename.localeCompare(b.codename,undefined,{numeric:true})||a.id.localeCompare(b.id)).map(p=>p.id),human=humanId(s);

@@ -1,3 +1,5 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import {chooseBw2Cfr} from '../../ai/cfr/games/blackWhite2';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -60,7 +62,7 @@ export function planBw2LampBluff(s:Bw2State,id:string):Bw2State {if(s.status!=='
 /** This projection intentionally names no opponent bid/balance slot, even after terminal judgement. */
 export function buildBw2Observation(s:Bw2State,id:string){
  const self=s.players.find(p=>p.id===id);if(!self)throw Error('观察席位不存在。');const enemy=opponent(s,id);
- return {actorId:id,opponentId:enemy,round:s.round,status:s.status,turn:s.turn,leaderId:s.leaderId,tiePriorityId:s.tiePriorityId,difficulty:s.difficulty,ownBalance:s.balances[id]!,ownBid:s.signals[id]?s.bids[id]!:null,ownLamps:s.lamps[id]!,opponentLamps:s.lamps[enemy]!,signals:Object.fromEntries(Object.entries(s.signals).map(([key,value])=>[key,{color:value.color,lamps:value.lamps}])),wins:{...s.wins},peek:s.peeks[id]?.[s.round]??null,history:s.history.map(h=>({round:h.round,leaderId:h.leaderId,winnerId:h.winnerId,ownBid:h.bids[id]!,ownBalance:h.balances[id]!,beforeLamps:{...h.beforeLamps},signals:Object.fromEntries(Object.entries(h.signals).map(([key,v])=>[key,{color:v.color,lamps:v.lamps}])),wins:{...h.wins}})),personality:{...self.personality},...(self.psyche?{psyche:copy(self.psyche)}:{})};
+ return {actorId:id,opponentId:enemy,round:s.round,status:s.status,turn:s.turn,leaderId:s.leaderId,tiePriorityId:s.tiePriorityId,difficulty:s.difficulty,ownBalance:s.balances[id]!,ownBid:s.signals[id]?s.bids[id]!:null,ownLamps:s.lamps[id]!,opponentLamps:s.lamps[enemy]!,signals:Object.fromEntries(Object.entries(s.signals).map(([key,value])=>[key,{color:value.color,lamps:value.lamps}])),wins:{...s.wins},peek:s.peeks[id]?.[s.round]??null,history:s.history.map(h=>({round:h.round,leaderId:h.leaderId,winnerId:h.winnerId,ownBid:h.bids[id]!,ownBalance:h.balances[id]!,beforeLamps:{...h.beforeLamps},signals:Object.fromEntries(Object.entries(h.signals).map(([key,v])=>[key,{color:v.color,lamps:v.lamps}])),wins:{...h.wins}})),aiBrain:self.aiBrain,personality:{...self.personality},...(self.psyche?{psyche:copy(self.psyche)}:{})};
 }
 export type Bw2Observation=ReturnType<typeof buildBw2Observation>;
 /** Enumerate budgets only from public lamp/color transitions, never the opposing secret state. */
@@ -72,7 +74,7 @@ export function inferBw2Enemy(o:Bw2Observation):{balances:number[];bidRange:[num
  if(o.peek){const bounds:Record<Bw2Band,[number,number]>={'0–9':[0,9],'10–19':[10,19],'20–39':[20,39],'40+':[40,99]};range=[Math.max(range[0],bounds[o.peek][0]),Math.min(range[1],bounds[o.peek][1])];}
  return {balances:candidates,bidRange:range};
 }
-export function chooseBw2Bid(o:Bw2Observation,rng:RandomSource=()=>.5):number {
+export function chooseBw2BidLegacyV40(o:Bw2Observation,rng:RandomSource=()=>.5):number {
  const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},ctx={gameId:'blackWhite2',round:o.round,opponentId:o.opponentId,leading:o.wins[o.actorId]!>o.wins[o.opponentId]!},policy=mentalPolicy(actor,ctx),risk=mentalPersonality(actor,ctx).risk;
  if(policy?.collapse==='ALL_IN')return o.ownBalance;if(policy?.collapse==='FOLLOW')return 0;if(!o.ownBalance)return 0;
  const left=10-o.round,base=o.ownBalance/Math.max(1,left),behind=o.wins[o.opponentId]!-o.wins[o.actorId]!,pressure=1+Math.max(0,behind)*.14;
@@ -98,3 +100,5 @@ export function validateBw2Runtime(raw:unknown,players?:readonly Player[],matchI
  const fields=['round','maxRounds','status','turn','leaderId','tiePriorityId','winnerId','tieReason','balances','bids','lamps','beforeLamps','signals','wins','peeks','burnRounds','history','commands']as const,uses=(v:LoopholeRuntime|undefined)=>(v?.uses??[]).map(({gameId,round,humanId,targetId,accepted,fulfilled,benefit})=>({gameId,round,humanId,targetId,accepted,fulfilled,benefit}));return fields.every(k=>JSON.stringify(s[k])===JSON.stringify(replay[k]))&&JSON.stringify(uses(s.loopholes))===JSON.stringify(uses(replay.loopholes));
  }catch{return false;}
 }
+
+export function chooseBw2Bid(o:Bw2Observation,rng:RandomSource=()=>.5):number{if(o.aiBrain?.enabled)return chooseBw2Cfr(o,rng);return selectLegacyUtility("blackWhite2",o,rng,brainRng=>chooseBw2BidLegacyV40(o,brainRng));}

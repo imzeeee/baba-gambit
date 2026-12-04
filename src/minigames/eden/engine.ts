@@ -8,6 +8,7 @@ import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy,mentalMemory} from '../../v3/psychology/decision';
 import {evolvePsyche,readPsyche} from '../../v3/psychology/engine';
 import {highlight,prioritizeHighlights,recapId,type RoundRecap} from '../../v341/recapTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 export const EDEN_APPLES=['RED','GOLD','SILVER'] as const;
 export type EdenApple=typeof EDEN_APPLES[number];
 export const EDEN_NAMES:Record<EdenApple,string>={RED:'红苹果',GOLD:'金苹果',SILVER:'银苹果'};
@@ -61,7 +62,14 @@ export type EdenObservation=ReturnType<typeof buildEdenObservation>;
 const factorial=(n:number):number=>n<2?1:n*factorial(n-1);
 /** Expected utility integrates public trend probabilities, not any current sealed choices. */
 export function edenExpectedUtility(apple:EdenApple,n:number,probabilities:[number,number,number]):number {let u=0;for(let r=0;r<=n-1;r++)for(let g=0;g<=n-1-r;g++){const v=n-1-r-g,p=factorial(n-1)/factorial(r)/factorial(g)/factorial(v)*probabilities[0]**r*probabilities[1]**g*probabilities[2]**v;u+=p*edenMatrix({RED:r+(apple==='RED'?1:0),GOLD:g+(apple==='GOLD'?1:0),SILVER:v+(apple==='SILVER'?1:0)}).perColor[apple];}return u;}
+export function edenUtilityCandidates(o:EdenObservation):AiCandidate<EdenApple>[] {
+ const collapse=mentalPolicy(o.actor,{gameId:'eden',round:o.round})?.collapse;if(collapse==='FOLLOW'&&o.history.length){const counts=o.history.at(-1)!.counts,apple=[...EDEN_APPLES].sort((a,b)=>counts[b]-counts[a])[0]!;return [{action:apple,baseScore:100,tags:['defense'],label:'高压跟随公开多数',decisive:true}];}
+ const last=o.history.at(-1),n=last?.participants.length??0,red=n?(last!.counts.RED+1)/(n+3):.55,nonRed=last?last.counts.GOLD+last.counts.SILVER:0,gold=nonRed?(last!.counts.GOLD+1)/(nonRed+2):.5;
+ const probabilities:[number,number,number]=[Math.max(.04,Math.min(.9,red+(o.announcement?.kind==='CALL_RED'?o.speakerTrust*.001:0))),0,0];probabilities[1]=(1-probabilities[0])*gold;probabilities[2]=(1-probabilities[0])*(1-gold);
+ return EDEN_APPLES.filter(a=>collapse!=='ALL_IN'||a!=='RED').map<AiCandidate<EdenApple>>(apple=>{const gain=edenExpectedUtility(apple,o.activeIds.length,probabilities),soloRisk=apple==='RED'?(1-probabilities[0])**Math.max(0,o.activeIds.length-1):0,pledge=o.announcement?.kind==='CALL_RED'&&apple==='RED'?Math.max(0,o.speakerTrust)/100*o.actor.personality.loyalty*2:0;return {action:apple,baseScore:Math.max(0,15+(gain+pledge)*8-(o.balance<=5?soloRisk*12:0)),tags:apple==='RED'?['cooperate','defense']:o.announcement?.kind==='CALL_RED'?['betray','offense']:['offense','control'],label:apple==='RED'?'维持红票互保':'分流金银收益'};});
+}
 export function chooseEdenApple(o:EdenObservation,rng:RandomSource):EdenApple {
+ if(o.actor.aiBrain?.enabled){if(!o.active)throw Error('退席者不再投票。');return chooseUtilityAction({gameId:'eden',actor:o.actor,difficulty:o.difficulty,round:o.round},edenUtilityCandidates(o),rng);}
  if(!o.active)throw Error('退席者不再投票。');const policy=mentalPolicy(o.actor,{gameId:'eden',round:o.round,leading:o.balance===Math.max(...o.seats.filter(p=>p.active).map(p=>p.balance))}),last=o.history.at(-1),count=last?.counts,nonRed=count?count.GOLD+count.SILVER:0;
  const metal:EdenApple=!count||count.GOLD===count.SILVER?(rng()<.5?'GOLD':'SILVER'):count.GOLD>count.SILVER?'GOLD':'SILVER';
  if(policy?.collapse==='ALL_IN')return metal;

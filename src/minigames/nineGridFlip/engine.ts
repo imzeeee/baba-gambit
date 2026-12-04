@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {flipScores} from '../../v40/publicHelpers/cardFacts';
 export {flipScores} from '../../v40/publicHelpers/cardFacts';
@@ -69,7 +70,7 @@ export function buildFlipObservation(s:NineGridFlipState,actorId:string) {
   const opponentId=other(s,actorId),played=s.history.filter(h=>h.actorId===opponentId);
   return {actorId,opponentId,round:s.round,turn:s.turn,status:s.status,ownHand:copy(s.hands[actorId]!),board:copy(s.board),history:copy(s.history),
     opponentRemaining:5-played.length,opponentBudgetRemaining:FLIP_HAND_BUDGET-played.reduce((sum,h)=>sum+flipCardTotal(h.card),0),
-    knownOpponentCards:copy((s.revealed[actorId]??[]).filter(card=>!played.some(h=>h.card.id===card.id))),personality:{...actor.personality},...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:copy(actor.psyche)}}:{}),difficulty:s.difficulty};
+    knownOpponentCards:copy((s.revealed[actorId]??[]).filter(card=>!played.some(h=>h.card.id===card.id))),aiBrain:actor.aiBrain,personality:{...actor.personality},...(actor.psyche?{mentalActor:{id:actor.id,aiBrain:actor.aiBrain,personality:{...actor.personality},psyche:copy(actor.psyche)}}:{}),difficulty:s.difficulty};
 }
 export type FlipObservation=ReturnType<typeof buildFlipObservation>;
 function evaluateBoard(board:readonly (FlipCell|null)[],id:string,foe:string):number {
@@ -89,7 +90,7 @@ function opponentPriors(o:FlipObservation):FlipCard[] {
   const prior=unknownCount>0?Array.from({length:2},(_,i)=>({id:`prior-${i}`,edges:Array.from({length:4},(_,d)=>Math.max(1,Math.min(9,mean+((d+i)%2?1:-1)))) as FlipEdges})):[];
   return [...copy(o.knownOpponentCards),...prior];
 }
-export function chooseFlipMove(o:FlipObservation,rng:RandomSource):FlipMove {
+export function chooseFlipMoveLegacyV40(o:FlipObservation,rng:RandomSource):FlipMove {
   if(o.status!=='PLAYING'||o.turn!==o.actorId||!o.ownHand.length)throw new Error('当前没有合法落子。');
   const policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'nineGridFlip',round:o.round,opponentId:o.opponentId}):null;
   if(policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('gu-level')))o={...o,difficulty:policy.collapse!=='NONE'||policy.reasoningLevel===1?'rookie':policy.reasoningLevel===3?'god':o.difficulty};
@@ -155,3 +156,5 @@ export function validateNineGridFlipRuntime(value:unknown,players?:readonly Play
 }
 
 registerEngineRuntime('nineGridFlip', {validate: (state, matchId) => validateNineGridFlipRuntime(state, undefined, matchId)});
+
+export function chooseFlipMove(o:FlipObservation,rng:RandomSource):FlipMove{return selectLegacyUtility("nineGridFlip",o,rng,brainRng=>chooseFlipMoveLegacyV40(o,brainRng));}

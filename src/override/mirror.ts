@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import { clamp, sampleSoftmax, softmax } from '../ai/utilityCore';
 import {
   ALL_CARDS, cardColor, oppositeSeat, type AiObservation, type CardValue,
@@ -156,7 +157,7 @@ export function chooseMirrorCard(
   observation: AiObservation,
   model: MirrorModel,
   rules: readonly MirrorRule[],
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/override/mirror.ts'),
 ): MirrorDecision {
   if (!observation.ownHand.length || new Set(observation.ownHand).size !== observation.ownHand.length
     || observation.ownHand.some((card) => !ALL_CARDS.includes(card))) throw new Error('镜像没有合法手牌。');

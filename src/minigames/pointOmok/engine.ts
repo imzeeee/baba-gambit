@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -87,7 +88,7 @@ export function omokThreat(board:readonly(string|null)[],cell:number,id:string):
  for(const[dx,dy]of [[1,0],[0,1],[1,1],[1,-1]]){let length=1,open=0;for(const sign of [-1,1]){let a=x+dx!*sign,b=y+dy!*sign;while(a>=0&&a<9&&b>=0&&b<9&&board[b*9+a]===id){length++;a+=dx!*sign;b+=dy!*sign;}if(a>=0&&a<9&&b>=0&&b<9&&board[b*9+a]===null)open++;}score+=length>=5?180:length===4?32+open*12:length===3?9+open*4:length===2?3+open:1;}
  return score;
 }
-export function chooseOmokBid(o:OmokObservation,rng:RandomSource=createSeededRng(`${o.round}:omok-ai`)):OmokBid {
+export function chooseOmokBidLegacyV40(o:OmokObservation,rng:RandomSource=createSeededRng(`${o.round}:omok-ai`)):OmokBid {
  const budget=o.chips[o.actorId]!,out:OmokBid=[0,0,0];if(budget<=0)return out;
  const policy=mentalPolicy(o.actor,{gameId:'pointOmok',round:o.round,leading:omokBoardMetrics(o.board,o.actorId).stones>omokBoardMetrics(o.board,o.opponentId).stones});
  const values=o.candidates.map(cell=>o.difficulty==='rookie'?3+rng()*4:omokThreat(o.board,cell,o.actorId)+(o.difficulty==='god'?1.2:.85)*omokThreat(o.board,cell,o.opponentId)+rng()*2),rank=values.map((value,i)=>({value,i})).sort((a,b)=>b.value-a.value||a.i-b.i),critical=rank[0]!.value>=100;
@@ -111,3 +112,5 @@ export function validateOmokRuntime(raw:unknown,players?:readonly Player[],match
  let r=createPointOmok(s);for(const c of s.commands){if(c.kind==='BID')r=sealOmokBid(r,c.actorId,c.bid);else if(c.kind==='NEXT')r=advanceOmokRound(r);else if(c.kind==='PLAN')r=planOmokWings(r,c.actorId);else if(c.kind==='PEEK'){r.players=r.players.map(p=>p.id===c.actorId?{...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}:p);r=burnOmokPeek(r,c.actorId);}else return false;}
  const fields=['humanId','round','maxRounds','status','turn','tiePriorityId','winnerId','board','chips','candidates','sealedBids','peeks','burnRounds','history','commands']as const,uses=(v:LoopholeRuntime|undefined)=>(v?.uses??[]).map(({gameId,round,humanId,targetId,accepted,fulfilled,benefit})=>({gameId,round,humanId,targetId,accepted,fulfilled,benefit}));return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify(uses(r.loopholes))===JSON.stringify(uses(s.loopholes));
  }catch{return false;}}
+
+export function chooseOmokBid(o:OmokObservation,rng:RandomSource=createSeededRng(`${o.round}:omok-ai`)):OmokBid{return selectLegacyUtility("pointOmok",o,rng,brainRng=>chooseOmokBidLegacyV40(o,brainRng));}

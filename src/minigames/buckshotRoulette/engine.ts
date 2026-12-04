@@ -1,3 +1,5 @@
+import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
+import {buckshotIsmctsAdapter} from '../../ai/ismcts/games/buckshotRoulette';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MinigameResult} from '../../types/minigame';
 import type {Player} from '../../types/game';
@@ -6,6 +8,7 @@ import {createSeededRng,shuffle,type RandomSource} from '../../utils/rng';
 import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy,mentalPersonality} from '../../v3/psychology/decision';
 import {highlight,recapId,type RoundRecap} from '../../v341/recapTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export const BUCKSHOT_ITEMS=['MAGNIFIER','SAW','CUFFS','BEER','CIGARETTE','INVERTER','PHONE','ADRENALINE','MEDICINE'] as const;
 export type BuckshotItem=typeof BUCKSHOT_ITEMS[number];
@@ -101,10 +104,24 @@ const publicHistory=(s:BuckshotState)=>s.history.map(h=>({event:h.event,round:h.
 export function buildBuckshotObservation(s:BuckshotState,id:string){
  const p=actor(s,id),o=other(s,id),spent=s.spent.filter(r=>r.load===s.load),ownReceipts=s.knowledge[id]!.filter(r=>r.load===s.load&&r.index>=s.cursor);
  const live=Math.max(0,s.announced.live-spent.filter(r=>r.shell==='LIVE').length),blank=Math.max(0,s.announced.blank-spent.filter(r=>r.shell==='BLANK').length);
- return {actorId:id,opponentId:o,round:s.round,status:s.status,turn:s.turn,hp:{...s.hp},wins:{...s.wins},ownItems:[...s.items[id]!],opponentItems:[...s.items[o]!],remaining:s.loadedCount-s.cursor,live,blank,uncalibrated:s.uncalibrated,cursor:s.cursor,load:s.load,ownReceipts:copy(ownReceipts),saw:s.saw,cuffedId:s.cuffedId,cuffLocked:!!s.cuffLock[id],difficulty:s.difficulty,personality:{...p.personality},...(p.psyche?{psyche:copy(p.psyche)}:{}),history:publicHistory(s)};
+ return {actorId:id,opponentId:o,round:s.round,status:s.status,turn:s.turn,hp:{...s.hp},wins:{...s.wins},ownItems:[...s.items[id]!],opponentItems:[...s.items[o]!],remaining:s.loadedCount-s.cursor,live,blank,...(s.announced?{announced:{...s.announced}}:{}),uncalibrated:s.uncalibrated,cursor:s.cursor,load:s.load,ownReceipts:copy(ownReceipts),saw:s.saw,cuffedId:s.cuffedId,cuffLocked:!!s.cuffLock[id],difficulty:s.difficulty,personality:{...p.personality},...(p.aiBrain?{aiBrain:copy(p.aiBrain),actorName:p.name}:{}),...(p.psyche?{psyche:copy(p.psyche)}:{}),history:publicHistory(s)};
 }
 export type BuckshotObservation=ReturnType<typeof buildBuckshotObservation>;
+/** Every item legality and expectation here is derived from public inventory and owned receipts. */
+export function buckshotUtilityCandidates(o:BuckshotObservation):AiCandidate<BuckshotAction>[] {
+ const known=o.ownReceipts.find(r=>r.index===o.cursor)?.shell,p=known?Number(known==='LIVE'):o.uncalibrated?.5:o.live/Math.max(1,o.live+o.blank),hp=o.hp[o.actorId]!,enemy=o.hp[o.opponentId]!,damage=o.saw?2:1;
+ const rows:AiCandidate<BuckshotAction>[]=[{action:{kind:'FIRE',target:'SELF'},baseScore:8+(1-p)*22-p*(hp<=damage?80:30),tags:['defense','control'],label:'保留执枪权',decisive:known==='BLANK'},{action:{kind:'FIRE',target:'OPPONENT'},baseScore:8+p*28+(enemy<=damage?p*35:0),tags:['offense'],label:'向对席施压',decisive:known==='LIVE'&&enemy<=damage}];
+ // Certain harmless self-fire and a certain kill must remain sharp at the top difficulty.
+ if(known==='BLANK')rows[0]!.baseScore=150;if(known==='LIVE'&&enemy<=damage)rows[1]!.baseScore=250;
+ const valid=(item:BuckshotItem)=>item==='SAW'?!o.saw:item==='CUFFS'?!o.cuffedId&&!o.cuffLocked:item==='CIGARETTE'?hp<4:item==='PHONE'?o.remaining>=2:item!=='ADRENALINE';
+ const value=(item:BuckshotItem)=>item==='CIGARETTE'?23+(4-hp)*10:item==='MAGNIFIER'?known?2:30+Math.min(p,1-p)*20:item==='PHONE'?known?10:22:item==='SAW'?8+p*30:item==='CUFFS'?18+p*16:item==='INVERTER'?known==='BLANK'?37:known==='LIVE'?1:12+(1-p)*8:item==='BEER'?known==='LIVE'&&hp<=damage?48:3+(1-p)*3:item==='MEDICINE'?hp===1?21:hp===2?15:-5:0;
+ const tags=(item:BuckshotItem):AiCandidate<BuckshotAction>['tags']=>['CIGARETTE','MEDICINE','BEER'].includes(item)?['defense']:['MAGNIFIER','PHONE'].includes(item)?['callBluff','control']:['offense','control'];
+ for(const item of [...new Set(o.ownItems)])if(item!=='ADRENALINE'&&valid(item))rows.push({action:{kind:'USE',item},baseScore:value(item),tags:tags(item),label:'使用公开持有道具'});
+ if(o.ownItems.includes('ADRENALINE'))for(const item of [...new Set(o.opponentItems)])if(item!=='ADRENALINE'&&valid(item))rows.push({action:{kind:'USE',item:'ADRENALINE',steal:item},baseScore:value(item)+4,tags:[...tags(item),'retaliate'],label:'夺取对席公开道具'});
+ return rows.map(row=>({...row,baseScore:Math.max(0,row.baseScore)}));
+}
 export function chooseBuckshotAction(o:BuckshotObservation,rng:RandomSource=()=>.5):BuckshotAction {
+ if(o.aiBrain?.enabled){const actor={id:o.actorId,name:o.actorName,personality:o.personality,psyche:o.psyche,aiBrain:o.aiBrain},collapse=mentalPolicy(actor,{gameId:'buckshotRoulette',round:o.round})?.collapse,forced=collapse&&collapse!=='NONE'?chooseBuckshotAction({...o,aiBrain:undefined},rng):null;if(!forced)return resolveIsmctsAction({gameId:'buckshotRoulette',actor,difficulty:o.difficulty,round:o.round},o,buckshotIsmctsAdapter,rng);return chooseUtilityAction({gameId:'buckshotRoulette',actor,difficulty:o.difficulty,round:o.round},[{action:forced,baseScore:100,tags:[collapse==='FOLLOW'?'defense':'offense'],label:'高压既定反应',decisive:true}],rng);}
  const mental={id:o.actorId,personality:o.personality,psyche:o.psyche},p=mentalPersonality(mental,{gameId:'buckshotRoulette',round:o.round}),policy=mentalPolicy(mental,{gameId:'buckshotRoulette',round:o.round}),known=o.ownReceipts.find(r=>r.index===o.cursor)?.shell;
  const probability=known?Number(known==='LIVE'):o.uncalibrated?.5:o.live/Math.max(1,o.live+o.blank),own=o.hp[o.actorId]!,enemy=o.hp[o.opponentId]!;
  if(o.ownItems.includes('CIGARETTE')&&own<4)return {kind:'USE',item:'CIGARETTE'};
@@ -125,7 +142,9 @@ export function applyBuckshotAction(s:BuckshotState,id:string,a:BuckshotAction){
 export function getBuckshotPublicView(s:BuckshotState,viewerId='human'){
  const o=buildBuckshotObservation(s,viewerId);return {round:s.round,status:s.status,turn:s.turn,load:s.load,live:o.live,blank:o.blank,remaining:o.remaining,uncalibrated:o.uncalibrated,saw:s.saw,cuffedId:s.cuffedId,actors:s.players.map(p=>({id:p.id,name:p.name,health:s.hp[p.id]!,wins:s.wins[p.id]!,items:[...s.items[p.id]!]})),spent:s.spent.filter(r=>r.load===s.load).map(r=>({shell:r.shell,kind:r.kind})),ownReceipts:o.ownReceipts.map(r=>({offset:r.index-s.cursor+1,shell:r.shell,source:r.source})),history:publicHistory(s),winnerId:s.winnerId,priorityName:actor(s,s.priorityId).name};
 }
-export function getBuckshotLedger(s:BuckshotState,_viewerId='human'):LedgerFrame{return {gameId:s.gameId,matchId:s.matchId,round:s.history.length,actors:s.players.map(p=>({id:p.id,name:p.name})),events:s.history.flatMap(h=>s.players.map(p=>({id:`${h.event}:${p.id}:energy`,actorId:p.id,round:h.event,kind:'chips' as const,value:h.hpAfter[p.id]!,label:`第${h.round}局电量；${h.summary}`})))};}
+export function getBuckshotLedger(s:BuckshotState,_viewerId='human'):LedgerFrame{return {gameId:s.gameId,matchId:s.matchId,round:s.history.length,actors:s.players.map(p=>({id:p.id,name:p.name})),events:s.history.flatMap(h=>[
+ {id:`${h.event}:${h.actorId}:action`,actorId:h.actorId,round:h.event,kind:h.kind==='SHOT'&&h.targetId!==h.actorId?'capture' as const:'play' as const,label:h.kind==='SHOT'?'已公开开枪':'已公开使用道具'},
+ ...s.players.map(p=>({id:`${h.event}:${p.id}:energy`,actorId:p.id,round:h.event,kind:'chips' as const,value:h.hpAfter[p.id]!,label:`第${h.round}局电量；${h.summary}`}))])};}
 export function getBuckshotRecap(runtime:PluginRuntimeSnapshot,players:readonly Player[],viewerId='human'):RoundRecap|null {
  const s=runtime.state as BuckshotState,h=s.history?.at(-1);if(!h)return null;const roster=s.players??players;
  const rows=roster.map(p=>highlight(p.id,p.name,h.hpAfter[p.id]!-h.hpBefore[p.id]!,h.hpAfter[p.id]!,'电',p.id===h.winnerId));

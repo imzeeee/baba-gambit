@@ -12,6 +12,7 @@ import {validM3Players,record} from '../../m3/validation';
 import {validateTacticalTerms} from '../../m2/persistence';
 import {breakContract} from '../../ai/relationships';
 import type {RandomSource} from '../../utils/rng';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export const LIFETIME_INITIAL_SECONDS=600;
 export const LIFETIME_ROUNDS=10;
@@ -78,6 +79,13 @@ export function chooseLifetimeBid(o:LifetimeObservation,rng:RandomSource):number
     const trust=Math.max(...o.zeroClaims.filter(id=>id!==o.actorId).map(id=>o.relations[id]?.trust??0));
     const catches=o.difficulty==='god'?rng()<.65:o.difficulty==='pro'?rng()<.25: false;
     budget=catches?budget*1.2:Math.min(budget,2+Math.floor(rng()*(trust>=30?4:8)));
+  }
+  if(o.actor.aiBrain?.enabled){
+    const max=Math.max(0,o.ownSeconds),cap=(n:number)=>Math.max(0,Math.min(max,Math.round(n))),bids=[...new Set([0,...[.45,.75,1,1.3,1.7].map(n=>cap(budget*n)),...(remaining<=2?[max]:[])])],need=Math.max(0,maxScore-ownScore),options:AiCandidate<number>[]=bids.map(b=>{
+      // Only own time and public winners enter pacing; enemy balances/bids never do.
+      const winChance=b===0?0:Math.min(.94,b/(Math.max(1,budget)+b)*1.4),futureCost=b/Math.max(1,max)*Math.max(0,remaining-1)*13;
+      return {action:b,baseScore:Math.max(2,48+winChance*(30+need*7)-futureCost-(b===0&&need>0?8:0)),tags:b===0?['abstain','defense']:b>budget*1.15?['offense','bluff']:['control','defense'],label:b===0?'留存时间':b>budget*1.15?'加速争点':'分配时间预算'};
+    });return chooseUtilityAction({gameId:'lifetimeAuction',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);
   }
   return Math.max(0,Math.min(o.ownSeconds,Math.round(budget)));
 }

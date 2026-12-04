@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../../utils/rng';
 import type {MinorityState,VoteSide} from './engine';
 import type {Player} from '../../types/game';
 import {adjustRelationship} from '../../ai/relationships';
@@ -66,7 +67,7 @@ function riskControlRefusal(state:MinorityState,targetId:string,receipt:string):
   return {...state,relationships,players:state.players.map(actor=>actor.id===p.id?{...actor,psyche,memory:{...actor.memory,grudgeByTarget:{...actor.memory.grudgeByTarget,[me.id]:psyche.grudge}}}:actor)};
 }
 
-export function applyMinorityControl(state:MinorityState,action:MinorityControlAction,rng:RandomSource=Math.random):MinorityState {
+export function applyMinorityControl(state:MinorityState,action:MinorityControlAction,rng:RandomSource=deterministicFallback('src/minigames/minorityGame/control.ts')):MinorityState {
   const freeBluff=action.kind==='BLUFF'&&brokerFreeBluffAvailable(state);
   let c=assertWindow(state,action.kind==='COUNTER'||freeBluff);const me=human(state);if(!text(action.token)||c.actionIds.includes(action.token))throw Error('这笔行动已经记账。');
   if(action.kind==='COUNTER'){

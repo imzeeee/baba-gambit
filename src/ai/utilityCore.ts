@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import type {
   EffectivePersonality,
   TiltContext,
@@ -39,7 +40,7 @@ export function softmax<T>(
 export function sampleSoftmax<T>(
   candidates: readonly UtilityCandidate<T>[],
   logic: number,
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/ai/utilityCore.ts'),
 ): T {
   const weighted = softmax(candidates, logic);
   const draw = rng();

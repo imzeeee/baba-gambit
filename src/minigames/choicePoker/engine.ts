@@ -1,3 +1,6 @@
+import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
+import {choicePokerIsmcts} from '../../ai/ismcts/games/choicePoker';
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -7,31 +10,10 @@ import {createSeededRng,shuffle,type RandomSource} from '../../utils/rng';
 import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy} from '../../v3/psychology/decision';
 import {highlight,prioritizeHighlights,recapId,type RoundRecap} from '../../v341/recapTypes';
-export type PokerSuit='S'|'H'|'D'|'C'|'J';
-export interface PokerCard {id:string;rank:number;suit:PokerSuit}
-export type ChoiceDirection='HIGH'|'LOW';
-export interface ChoiceRank {category:number;name:string;tie:number[];score:number;jokerAs:PokerCard|null}
-export const CHOICE_CATEGORIES=['高牌','一对','两对','三条','顺子','同花','葫芦','四条','同花顺','五条'] as const;
-export const choiceCardLabel=(c:PokerCard)=>c.suit==='J'?'JOKER':`${({S:'♠',H:'♥',D:'♦',C:'♣'} as const)[c.suit]}${c.rank===14?'A':c.rank===13?'K':c.rank===12?'Q':c.rank===11?'J':c.rank}`;
-export const createChoiceDeck=():PokerCard[]=>[...(['S','H','D','C'] as const).flatMap(suit=>Array.from({length:13},(_,i)=>({id:`${suit}${i+2}`,rank:i+2,suit}))),{id:'JOKER',rank:0,suit:'J'}];
+import {evaluateChoiceHand,compareChoiceHands,createChoiceDeck,choiceCardLabel,type PokerCard,type ChoiceDirection,type ChoiceRank} from './evaluation';
+export * from './evaluation';
 const clone=<T,>(v:T):T=>structuredClone(v),integer=(n:unknown,a:number,b:number)=>Number.isSafeInteger(n)&&Number(n)>=a&&Number(n)<=b;
 const idsOf=(s:Pick<ChoiceState,'players'>)=>s.players.map(p=>p.id),other=(s:Pick<ChoiceState,'players'>,id:string)=>{if(!s.players.some(p=>p.id===id))throw Error('本桌没有这个编号。');return s.players.find(p=>p.id!==id)!.id;};
-function rankNatural(cards:readonly PokerCard[]):ChoiceRank {
- const ranks=cards.map(c=>c.rank).sort((a,b)=>b-a),counts=new Map<number,number>();for(const r of ranks)counts.set(r,(counts.get(r)??0)+1);
- const groups=[...counts].sort((a,b)=>b[1]-a[1]||b[0]-a[0]),unique=[...new Set(ranks)],flush=cards.every(c=>c.suit===cards[0]!.suit),straight=unique.length===5&&(unique[0]!-unique[4]===4||unique.join(',')==='14,5,4,3,2'),straightHigh=unique.join(',')==='14,5,4,3,2'?5:unique[0]!;
- let category=0,tie=ranks;
- if(groups[0]![1]===5){category=9;tie=[groups[0]![0]];}else if(flush&&straight){category=8;tie=[straightHigh];}else if(groups[0]![1]===4){category=7;tie=[groups[0]![0],groups[1]![0]];}else if(groups[0]![1]===3&&groups[1]![1]===2){category=6;tie=[groups[0]![0],groups[1]![0]];}else if(flush){category=5;}else if(straight){category=4;tie=[straightHigh];}else if(groups[0]![1]===3){category=3;tie=[groups[0]![0],...groups.slice(1).map(g=>g[0]).sort((a,b)=>b-a)];}else if(groups[0]![1]===2&&groups[1]![1]===2){category=2;tie=[Math.max(groups[0]![0],groups[1]![0]),Math.min(groups[0]![0],groups[1]![0]),groups[2]![0]];}else if(groups[0]![1]===2){category=1;tie=[groups[0]![0],...groups.slice(1).map(g=>g[0]).sort((a,b)=>b-a)];}
- const score=[category,...Array.from({length:5},(_,i)=>tie[i]??0)].reduce((n,v)=>n*15+v,0);return {category,name:CHOICE_CATEGORIES[category]!,tie,score,jokerAs:null};
-}
-/** Joker Low picks the weakest legal replacement without changing the four real cards. */
-export function evaluateChoiceHand(cards:readonly PokerCard[],direction:ChoiceDirection='HIGH'):ChoiceRank {
- if(cards.length!==5||new Set(cards.map(c=>c.id)).size!==5||cards.some(c=>c.suit==='J'?c.rank!==0:!['S','H','D','C'].includes(c.suit)||!integer(c.rank,2,14))||cards.filter(c=>c.suit==='J').length>1||!['HIGH','LOW'].includes(direction))throw Error('五张牌或裁决方向无效。');
- const joker=cards.find(c=>c.suit==='J');if(!joker)return rankNatural(cards);const real=cards.filter(c=>c.suit!=='J');
- const replacements=createChoiceDeck().filter(c=>c.suit!=='J'&&(direction==='HIGH'||!real.some(r=>r.id===c.id)));
- const possible=replacements.map(card=>({...rankNatural([...real,card]),jokerAs:{...card}}));
- return possible.sort((a,b)=>direction==='HIGH'?b.score-a.score:a.score-b.score)[0]!;
-}
-export function compareChoiceHands(a:readonly PokerCard[],b:readonly PokerCard[],direction:ChoiceDirection){const delta=evaluateChoiceHand(a,direction).score-evaluateChoiceHand(b,direction).score;return Math.sign(direction==='LOW'?-delta:delta);}
 export interface ChoiceBid {actorId:string;total:number;debit:number;stopped:boolean}
 export interface ChoiceRound {round:number;controllerId:string;direction:ChoiceDirection;winnerId:string|null;revealed:Record<string,PokerCard[]>;ranks:Record<string,ChoiceRank>;commitments:Record<string,number>;pot:number;delta:Record<string,number>;balances:Record<string,number>;bids:ChoiceBid[]}
 export type ChoiceCommand={kind:'DRAW';actorId:string;indices:number[]}|{kind:'START';actorId:string}|{kind:'RAISE';actorId:string;total:number}|{kind:'STOP';actorId:string}|{kind:'CHOOSE';actorId:string;direction:ChoiceDirection}|{kind:'PEEK'|'PLAN';actorId:string}|{kind:'NEXT'};
@@ -74,10 +56,10 @@ export function burnChoicePeek(s:ChoiceState,id:string):ChoiceState {if(!canPeek
 export function planChoiceLow(s:ChoiceState,id:string):ChoiceState {if(!['PRE_BID','BIDDING'].includes(s.status)||s.turn!==id||s.loopholes?.uses.some(u=>u.round===s.round)||evaluateChoiceHand(s.hands[id]!).category>1)throw Error('须本人竞价前持高牌或一对，且每手仅登记一次。');return {...s,loopholes:{version:1,uses:[...(s.loopholes?.uses??[]),{gameId:'choicePoker',round:s.round,humanId:id,targetId:other(s,id),accepted:true}]},commands:[...s.commands,{kind:'PLAN',actorId:id}]};}
 const publicHistory=(s:ChoiceState)=>s.history.map(h=>clone(h));
 /** Only the viewer's five cards and their own paid single-card clue are available. */
-export function buildChoiceObservation(s:ChoiceState,id:string){const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('观察席不存在。');return {actor:clone(actor),actorId:id,opponentId:other(s,id),round:s.round,status:s.status,turn:s.turn,difficulty:s.difficulty,ownHand:s.hands[id]!.map(c=>({...c})),chips:{...s.chips},committed:{...s.committed},pot:s.pot,swapped:{...s.swapped},bids:clone(s.bids),history:publicHistory(s),controllerId:s.controllerId,limits:choiceRaiseLimits(s,id),peek:s.peeks[id]?.round===s.round?clone(s.peeks[id]!):null};}
+export function buildChoiceObservation(s:ChoiceState,id:string){const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('观察席不存在。');return {actor:clone(actor),actorId:id,opponentId:other(s,id),round:s.round,status:s.status,turn:s.turn,difficulty:s.difficulty,ownHand:s.hands[id]!.map(c=>({...c})),chips:{...s.chips},committed:{...s.committed},pot:s.pot,swapped:{...s.swapped},bids:clone(s.bids),history:publicHistory(s),controllerId:s.controllerId,firstId:s.firstId,humanId:s.players.find(p=>p.isHuman)?.id??null,limits:choiceRaiseLimits(s,id),peek:s.peeks[id]?.round===s.round?clone(s.peeks[id]!):null};}
 export type ChoiceObservation=ReturnType<typeof buildChoiceObservation>;
 export type ChoiceAiAction={kind:'DRAW';indices:number[]}|{kind:'START'}|{kind:'RAISE';total:number}|{kind:'STOP'}|{kind:'CHOOSE';direction:ChoiceDirection};
-export function chooseChoiceAction(o:ChoiceObservation,rng:RandomSource):ChoiceAiAction {
+export function chooseChoiceActionLegacyV40(o:ChoiceObservation,rng:RandomSource):ChoiceAiAction {
  const high=evaluateChoiceHand(o.ownHand,'HIGH'),low=evaluateChoiceHand(o.ownHand,'LOW'),strong=high.category>=3,weak=low.category===0&&low.tie[0]!<=11,policy=mentalPolicy(o.actor,{gameId:'choicePoker',round:o.round,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!});
  if(o.status==='DRAW'){if(o.difficulty==='rookie')return {kind:'DRAW',indices:rng()<.5?[]:[Math.floor(rng()*5)]};if(strong||weak)return {kind:'DRAW',indices:[]};const counts=new Map<number,number>();for(const c of o.ownHand)counts.set(c.rank,(counts.get(c.rank)??0)+1);return {kind:'DRAW',indices:o.ownHand.map((c,i)=>counts.get(c.rank)===1&&c.suit!=='J'?i:-1).filter(i=>i>=0).slice(0,o.difficulty==='god'?3:2)};}
  if(o.status==='PRE_BID')return {kind:'START'};
@@ -97,3 +79,5 @@ export function validateChoiceRuntime(raw:unknown,players?:readonly Player[],mat
  }catch{return false;}}
 
 
+
+export function chooseChoiceAction(o:ChoiceObservation,rng:RandomSource):ChoiceAiAction{const collapse=mentalPolicy(o.actor,{gameId:'choicePoker',round:o.round})?.collapse;if(o.actor.aiBrain?.enabled&&(o.actor.aiBrain.legacyThroughRound??0)<o.round&&collapse!=='ALL_IN'&&collapse!=='FOLLOW')return resolveIsmctsAction({gameId:'choicePoker',actor:o.actor,difficulty:o.difficulty,round:o.round},o,choicePokerIsmcts,rng);return selectLegacyUtility("choicePoker",o,rng,brainRng=>chooseChoiceActionLegacyV40(o,brainRng));}

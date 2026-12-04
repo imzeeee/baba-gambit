@@ -1,4 +1,8 @@
 import RuntimeBoundary from '../../v40/RuntimeBoundary';
+import {brainProfile,brainPlayers,attachBrain,observePublicFrame,publishBrainInspection,universallyPublicFrame} from '../../ai/kernel/bridge';
+import {buildRuntimeLedgerFrame} from '../adapters';
+import {counterUtterance} from '../../ai/kernel/counterDialogue';
+import {getAiDecisionTraces} from '../../ai/kernel/trace';
 import {backgroundId} from '../../v32/backgrounds';
 import {useContext,useEffect,useRef,useState,cloneElement,isValidElement,type ReactNode} from 'react';
 import {DebugPreviewContext} from '../../release/DebugPreviewContext';
@@ -45,8 +49,8 @@ function PsychMatchBody(props:Props){
   const debugPreview=useContext(DebugPreviewContext);
   const {matchId,gameId,seed,day,difficulty='pro'}=props;
   const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','buckshotRoulette','choiceHoldem','doubleSidedPoker','onePoker','eCard','zeroNim','gradation','roulette24','choicePoker','pointOmok','monorail','wallGo2','threeStoryOmok','cardChess','cardJanggi','rpsChess','airPoker','handkerchief','dotty','blackWhite2'].includes(gameId)};
-  const context:PsychMatchContext={...props,players:preparePsychPlayers(props.players,props.relationships)};
-  const [initial]=useState(()=>props.runtime?evolveMatchRuntime(repairLoopholes(props.runtime),context,props.runtime):undefined);
+  const context:PsychMatchContext={...props,players:brainPlayers(preparePsychPlayers(props.players,props.relationships),brainProfile(props.runtime,props.players))};
+  const [initial]=useState(()=>props.runtime?attachBrain(evolveMatchRuntime(repairLoopholes(props.runtime),context,props.runtime),context.players):undefined);
   const [initialRecap]=useState(()=>syncRecapState(initial?.ui?.roundRecap,initial?buildRoundRecap(initial,context.players):null,Boolean(props.runtime)));
   const recapRef=useRef(initialRecap),[recapState,setRecapState]=useState(initialRecap);
   const [book,setBook]=useState(()=>{const saved=readBookState(initial?.ui?.rulebook),global=readBookState(props.book);return readBookState({marks:[...saved.marks,...global.marks],clues:[...saved.clues,...global.clues]});});
@@ -63,10 +67,14 @@ function PsychMatchBody(props:Props){
   const checkpoint=(raw:PluginRuntimeSnapshot)=>{
     if(generationAtRender!==generation.current||raw.matchId!==matchId||raw.pluginId!==gameId)return;
     const previous=live.current,reading=previous?.ui?.mindReading??raw.ui?.mindReading;
-    const merged={...raw,ui:{...previous?.ui,...raw.ui,...(reading?{mindReading:reading}:{})}};
-    const next=evolveLoopholeReactions(evolveMatchRuntime(repairLoopholes(merged),context,previous),{humanId:context.players.find(p=>p.isHuman)?.id??'human',day,seed,difficulty});
+    const publicRecap=buildRoundRecap(raw,context.players),publicFrame=universallyPublicFrame(context.players.map(p=>buildRuntimeLedgerFrame(raw,context.players,p.id))),profile=observePublicFrame(brainProfile(previous,context.players),publicFrame,publicRecap,context.players.find(p=>p.isHuman)?.id??'human');
+    publishBrainInspection(gameId,profile);
+    const merged=attachBrain({...raw,ui:{...previous?.ui,...raw.ui,...(reading?{mindReading:reading}:{})}},context.players,profile);
+    let next=evolveLoopholeReactions(evolveMatchRuntime(repairLoopholes(merged),context,previous),{humanId:context.players.find(p=>p.isHuman)?.id??'human',day,seed,difficulty});
+    const counter=counterUtterance(runtimePsychPlayers(next,context),publicRecap,profile,getAiDecisionTraces(),readTableLog(next.ui?.psycheLog));
+    if(counter)next={...next,ui:{...next.ui,psycheLog:[...readTableLog(next.ui?.psycheLog),counter]}};
     const rawPlayers=Array.isArray((raw.state as {players?:unknown})?.players)?(raw.state as {players:Player[]}).players:previous?runtimePsychPlayers(previous,context):context.players;
-    const changed=fingerprint(rawPlayers)!==fingerprint(runtimePsychPlayers(next,context));
+    const changed=fingerprint(rawPlayers)!==fingerprint(runtimePsychPlayers(next,context))||JSON.stringify(brainProfile(previous,context.players))!==JSON.stringify(profile);
     publish(next,changed);
   };
   const change=(value:MindChange)=>{
@@ -84,7 +92,7 @@ function PsychMatchBody(props:Props){
     }
     publish(marked,Boolean(value.psyche));
   };
-  const runtime=current,players=runtime?runtimePsychPlayers(runtime,context):[...context.players],actors=mindActors(runtime,{...context,players});
+  const runtime=current,players=brainPlayers(runtime?runtimePsychPlayers(runtime,context):[...context.players],brainProfile(runtime,context.players)),actors=mindActors(runtime,{...context,players});
   const tableHighlight=(runtime?.ui?.tableSignals as {highlight?:unknown}|undefined)?.highlight;
   const stage=runtime?.state as {round?:number;status?:string;phase?:string}|undefined;
   const insight=readInsightRuntime(runtime?.ui?.mindReading,matchId,difficulty,background),round=Number(stage?.round??1)+(stage?.status==='ROUND_RESULT'||stage?.phase==='ROUND_RESULT'?1:0);

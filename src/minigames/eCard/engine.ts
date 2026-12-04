@@ -1,3 +1,5 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import {chooseCfrECard} from '../../ai/cfr/games/eCard';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -85,7 +87,7 @@ export function buildECardObservation(s:ECardState,id:string){
  const foe=eCardOpponent(s,id),player=s.players.find(p=>p.id===id)!,last=s.peekInfo[id],peek=last?.round===s.round&&last.duel===s.duel?{isAce:last.isAce}:undefined;
  return {actorId:id,opponentId:foe,player,side:eCardSide(s,id),round:s.round,duel:s.duel,status:s.status,stake:s.stake,stakeLimit:eCardStakeLimit(s),ownHand:[...s.hands[id]!],ownSelection:s.committed[id],opponentRemaining:s.hands[id]!.length,opponentSide:eCardSide(s,foe),chips:{...s.chips},difficulty:s.difficulty,history:s.history.map(h=>clone(h)),...(peek?{peek}:{})};
 }
-export function chooseECardAction(o:ReturnType<typeof buildECardObservation>,rng:RandomSource=()=>.5):{kind:'STAKE';amount:number}|{kind:'SELECT';index:number}{
+export function chooseECardActionLegacyV40(o:ReturnType<typeof buildECardObservation>,rng:RandomSource=()=>.5):{kind:'STAKE';amount:number}|{kind:'SELECT';index:number}{
  const personality=mentalPersonality(o.player,{round:o.round,gameId:'eCard'}),policy=mentalPolicy(o.player,{round:o.round,gameId:'eCard'});
  if(o.status==='STAKE'){const risk=policy?.collapse==='ALL_IN'?1:policy?.collapse==='FOLLOW'?0:personality.risk;return {kind:'STAKE',amount:Math.min(o.stakeLimit,Math.max(1,Math.round(1+risk*3+(o.difficulty==='god'&&o.chips[o.actorId]!<15?1:0))))};}
  const ace=o.ownHand.findIndex(c=>c!=='CITIZEN'),civilian=o.ownHand.findIndex(c=>c==='CITIZEN');if(ace<0)return {kind:'SELECT',index:0};if(civilian<0)return {kind:'SELECT',index:ace};
@@ -122,4 +124,10 @@ export function validateECardRuntime(raw:unknown,players?:readonly Player[],matc
  const uses=(value:ECardState)=>value.loopholes?.uses.map(({gameId,round,humanId,accepted,fulfilled,benefit})=>({gameId,round,humanId,accepted,fulfilled,benefit}));
  return fields.every(key=>JSON.stringify(s[key])===JSON.stringify(replay[key]))&&JSON.stringify(uses(s))===JSON.stringify(uses(replay));
  }catch{return false;}
+}
+
+export function chooseECardAction(o:ReturnType<typeof buildECardObservation>,rng:RandomSource=()=>.5):{kind:'STAKE';amount:number}|{kind:'SELECT';index:number}{
+ const policy=mentalPolicy(o.player,{gameId:'eCard',round:o.round});
+ if(o.player.aiBrain?.enabled&&o.difficulty!=='rookie'&&(!policy||policy.collapse==='NONE')&&!o.peek)return chooseCfrECard(o,rng);
+ return selectLegacyUtility("eCard",o,rng,brainRng=>chooseECardActionLegacyV40(o,brainRng));
 }

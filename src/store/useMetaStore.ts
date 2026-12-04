@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
 import { BLACK_BOX_ARCHIVES } from '../data/archives';
@@ -47,7 +48,7 @@ export interface MetaStoreOptions {
 
 function createSaveId(): string {
   return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID() : `save-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    ? crypto.randomUUID() : `save-${Date.now().toString(36)}-${deterministicFallback('src/store/useMetaStore.ts')().toString(36).slice(2, 12)}`;
 }
 
 /** Permission-denied or corrupted local storage falls back to a session-local copy. */

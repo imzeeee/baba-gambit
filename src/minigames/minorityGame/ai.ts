@@ -1,18 +1,20 @@
 import { clamp, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
-import type { RandomSource } from '../../utils/rng';
+import {createSeededRng,type RandomSource} from '../../utils/rng';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 import type { MinorityConfidence, MinorityObservation, VoteSide } from './engine';
 import {mentalPolicy,mentalPersonality,mentalMemory} from '../../v3/psychology/decision';
 import {resolveIntelDirective} from '../../v3/intrigue/intel';
 
 const opposite = (side: VoteSide): VoteSide => side === 'A' ? 'B' : 'A';
 
-export function chooseMinorityDeclaration(observation: MinorityObservation, rng: RandomSource = Math.random): VoteSide {
+export function chooseMinorityDeclaration(observation: MinorityObservation, rng: RandomSource = createSeededRng(`${observation.matchId}:minority-declare:${observation.round}:${observation.actor.id}`)): VoteSide {
   const policy=mentalPolicy(observation.actor,{gameId:'minorityGame',round:observation.round});
   if(policy?.collapse==='FOLLOW'){const a=Object.values(observation.declarations).filter(s=>s==='A').length,b=Object.values(observation.declarations).filter(s=>s==='B').length;return a>=b?'A':'B';}
   const coop = observation.contracts.find((contract) => contract.scope === 'COOP_VOTE');
   if(policy?.noFirstBetrayal&&coop)return coop.assignedSide;
   if (observation.m2Enabled && coop?.tactical?.type === 'target_focus') return opposite(coop.assignedSide);
   if (coop && (observation.actor.personality.loyalty >= 0.75 || coop.plannedBetrayal)) return coop.assignedSide;
+  if(observation.actor.aiBrain?.enabled)return chooseUtilityAction({gameId:'minorityGame',actor:observation.actor,difficulty:observation.difficulty??'pro',round:observation.round,matchId:observation.matchId},(['A','B']as const).map(side=>({action:side,baseScore:45+observation.odds[side]*3+(coop?.assignedSide===side?12:0),tags:coop?.assignedSide===side?['cooperate']:['bluff'],label:'公开表态'})),rng);
   return sampleSoftmax([
     { action: 'A' as const, utility: 45 + observation.actor.personality.risk * 15 + observation.odds.A * 2 },
     { action: 'B' as const, utility: 45 + observation.actor.personality.logic * 15 + observation.odds.B * 2 },
@@ -125,13 +127,20 @@ export function scoreMinorityVotes(observation: MinorityObservation) {
   return { effective, candidates: faithful ? candidates.filter((candidate) => candidate.action === faithful.assignedSide) : candidates };
 }
 
-export function chooseMinorityVote(observation: MinorityObservation, rng: RandomSource = Math.random) {
+export function chooseMinorityVote(observation: MinorityObservation, rng: RandomSource = createSeededRng(`${observation.matchId}:minority-vote:${observation.round}:${observation.actor.id}`)) {
   const { effective, candidates } = scoreMinorityVotes(observation);
   const command=resolveIntelDirective(observation.actor,'minorityGame',observation.matchId??'')?.command;
   const forced=observation.control?.lockedSide??observation.control?.hedgeSide??(command?.kind==='VOTE_A'?'A':command?.kind==='VOTE_B'?'B':null);
+  const policy = mentalPolicy(observation.actor, {gameId: 'minorityGame', round: observation.round});
+  if(observation.actor.aiBrain?.enabled){
+    const legal=forced?[candidates.find(c=>c.action===forced)??{action:forced,utility:100,expectedGain:0,minorityChance:.5}]:candidates,options:AiCandidate<{vote:VoteSide;confidence:MinorityConfidence}>[]=[];
+    const confidences=policy?.collapse==='ALL_IN'?[2 as const]:policy?.collapse==='FOLLOW'?[1 as const]:[1,2]as const;
+    for(const c of legal)for(const confidence of confidences){const pact=observation.contracts.find(p=>p.scope==='COOP_VOTE'),same=pact?.assignedSide===c.action,revenge=observation.leaderThreat&&observation.declarations[observation.leaderThreat.targetId]===c.action;options.push({action:{vote:c.action,confidence},baseScore:Math.max(2,c.utility*.45+45+c.expectedGain*confidence*7-(confidence===2?(1-c.minorityChance)*9:0)),tags:[confidence===2?'offense':'defense',...(pact?[same?'cooperate' as const:'betray' as const]:[]),...(revenge?['retaliate'as const]:[])],label:confidence===2?'信心加倍':'保留敞口'});}
+    const chosen=chooseUtilityAction({gameId:'minorityGame',actor:observation.actor,difficulty:observation.difficulty??'pro',round:observation.round,matchId:observation.matchId},options,rng);
+    return {...chosen,probabilities:forced?[{action:chosen.vote,utility:100,probability:1}]:softmax(candidates,effective.personality.logic),effective};
+  }
   const vote = forced as VoteSide | null ?? sampleSoftmax(candidates, effective.personality.logic, rng);
   const estimate = candidates.find(candidate => candidate.action === vote)?.expectedGain ?? -1;
-  const policy = mentalPolicy(observation.actor, {gameId: 'minorityGame', round: observation.round});
   const memory = mentalMemory(observation.actor);
   const scores = Object.values(observation.scores);
   const gap = scores.length ? (observation.scores[observation.actor.id] ?? 0) - Math.max(...scores) : 0;

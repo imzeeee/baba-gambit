@@ -50,3 +50,15 @@ export function airCombinations(pool:readonly number[],target:number,future:read
  rows.sort((a,b)=>b.score-a.score||a.hits-b.hits||a.cards.join(',').localeCompare(b.cards.join(',')));const seen=new Set<string>(),result:number[][]=[];for(const r of rows){const key=[...r.cards].sort((a,b)=>a-b).join(',');if(seen.has(key))continue;seen.add(key);result.push(r.cards);if(result.length===32)break;}if(combinationCache.size>=64)combinationCache.clear();combinationCache.set(cacheKey,result);return result.map(c=>[...c]);
 }
 export const airHighestCategory=(pool:readonly number[],target:number)=>{const options=airCombinations(pool,target);return options.length?rankAirHand(options[0]!).name:'无合法五牌';};
+
+/** Search-only shortlist: bounded rank patterns, with the same exact future-solvability guard. */
+export function airSearchCombinations(pool:readonly number[],target:number,future:readonly number[]):number[][] {
+ const byRank=Array.from({length:13},(_,r)=>pool.filter(c=>airRank(c)===r+1));
+ const patterns=rankPatterns(countsOf(pool),target).map(pattern=>{const used=new Set<number>(),cards=pattern.map(r=>{const c=byRank[r]!.find(v=>!used.has(v))!;used.add(c);return c;});return {pattern,cards,score:rankAirHand(cards).score};}).sort((a,b)=>b.score-a.score);
+ const result:{cards:number[];score:number}[]=[];let accepted=0;
+ for(const row of patterns){if(!canCompleteAir(pool.filter(c=>!row.cards.includes(c)),future))continue;accepted++;const variants=[row.cards];
+  for(let shift=1;shift<4;shift++){const used=new Set<number>();variants.push(row.pattern.map(r=>{const cards=byRank[r]!,card=[...cards].sort((a,b)=>(airSuit(a)+shift)%4-(airSuit(b)+shift)%4).find(c=>!used.has(c))!;used.add(card);return card;}));}
+  for(const cards of variants)result.push({cards,score:rankAirHand(cards).score});if(accepted>=8)break;
+ }
+ result.sort((a,b)=>b.score-a.score);const seen=new Set<string>();return result.filter(r=>{const key=r.cards.join(',');if(seen.has(key))return false;seen.add(key);return true;}).slice(0,12).map(r=>r.cards);
+}

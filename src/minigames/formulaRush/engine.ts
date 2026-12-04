@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {formulaHand} from '../../v40/publicHelpers/cardFacts';
 export {formulaHand} from '../../v40/publicHelpers/cardFacts';
@@ -127,10 +128,10 @@ export function scoreFormulaPicks(o:FormulaObservation,rng:RandomSource):{card:F
   }).sort((a,b)=>b.utility-a.utility||a.card.id.localeCompare(b.card.id));
   return ranked;
 }
-export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaBid {const ranked=scoreFormulaPicks(o,rng);return !ranked.length||ranked[0]!.utility<0?{cardId:null,amount:0}:{cardId:ranked[0]!.card.id,amount:0};}
+export function chooseFormulaBidLegacyV40(o:FormulaObservation,rng:RandomSource):FormulaBid {const ranked=scoreFormulaPicks(o,rng);return !ranked.length||ranked[0]!.utility<0?{cardId:null,amount:0}:{cardId:ranked[0]!.card.id,amount:0};}
 
 export const chooseFormulaPick=(o:FormulaObservation,rng:RandomSource):string|null=>chooseFormulaBid(o,rng).cardId;
-export function chooseFormulaExpression(o:FormulaObservation):string[]{const policy=mentalPolicy(o.actor,{gameId:'formulaRush',round:o.round});return searchFormula(o.hand,o.target,policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))?'rookie':policy?.signatureIds.includes('gu-level')&&policy.reasoningLevel===3?'god':o.difficulty);}
+export function chooseFormulaExpressionLegacyV40(o:FormulaObservation):string[]{const policy=mentalPolicy(o.actor,{gameId:'formulaRush',round:o.round});return searchFormula(o.hand,o.target,policy&&(policy.collapse!=='NONE'||policy.signatureIds.includes('k-logic-leak'))?'rookie':policy?.signatureIds.includes('gu-level')&&policy.reasoningLevel===3?'god':o.difficulty);}
 function checkPacts(s:FormulaRushState):Pick<FormulaRushState,'contracts'|'breaches'|'keptPacts'> {
   const contracts=clone(s.contracts),breaches=[...s.breaches],keptPacts=[...s.keptPacts];
   for(const c of contracts.filter(c=>active(s).some(a=>a.id===c.id))){let offender:string|undefined;
@@ -264,3 +265,7 @@ registerEngineRuntime('formulaRush', {
   validateLegacy: (state, matchId, players) => validateLegacyFormulaRuntime(state, players, matchId),
   upgrade: upgradeFormulaRuntime,
 });
+
+export function chooseFormulaBid(o:FormulaObservation,rng:RandomSource):FormulaBid{return selectLegacyUtility("formulaRush",o,rng,brainRng=>chooseFormulaBidLegacyV40(o,brainRng));}
+
+export function chooseFormulaExpression(o:FormulaObservation):string[]{return selectLegacyUtility("formulaRush",o,undefined,()=>chooseFormulaExpressionLegacyV40(o));}

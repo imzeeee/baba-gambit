@@ -12,6 +12,7 @@ import {record,validM3Players} from '../../m3/validation';
 import {highlight,prioritizeHighlights,recapId,type RoundRecap,type RecapHighlight} from '../../v341/recapTypes';
 import {fruitMoney,addFruit,compareFruit,formatFruitMoney,numberFruit,type FruitMoney} from './money';
 import {FRUIT_NAMES} from './data';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 export {fruitMoney,addFruit,compareFruit,formatFruitMoney,numberFruit,validFruitMoney} from './money';
 export type FruitId=keyof typeof FRUIT_NAMES;
 export type FruitPrice=1000|2000|3000|4000|5000;
@@ -142,7 +143,17 @@ export function buildFruitObservation(s:FruitState,id:string) {
 }
 export type FruitObservation=ReturnType<typeof buildFruitObservation>;
 export interface FruitDecision {kind:'QUOTE';prices:Partial<Record<FruitId,FruitPrice>>}
+export function fruitUtilityCandidates(o:FruitObservation):AiCandidate<FruitDecision>[] {
+ const collapse=mentalPolicy(o.actor,{gameId:'fruitStand',round:o.round})?.collapse;if(collapse==='ALL_IN'||collapse==='FOLLOW'){const prices=Object.fromEntries(o.rights.map(fruit=>[fruit,collapse==='ALL_IN'?1000:o.shouts.some(p=>p.kind==='CARTEL'&&p.fruit===fruit&&p.members.includes(o.actorId)&&p.members.length>1)?5000:2000])) as Partial<Record<FruitId,FruitPrice>>;return [{action:{kind:'QUOTE',prices},baseScore:100,tags:[collapse==='ALL_IN'?'offense':'defense'],label:'高压既定报价',decisive:true}];}
+ const quotes:Partial<Record<FruitId,FruitPrice>>[]=o.rights.reduce<Partial<Record<FruitId,FruitPrice>>[]>((rows,fruit)=>rows.flatMap(row=>FRUIT_PRICES.map(price=>({...row,[fruit]:price}))),[{}]);
+ return quotes.map(prices=>{let gain=0,cooperation=0,low=false,breach=false;for(const fruit of o.rights){const price=prices[fruit]!,rivals=o.actors.filter(p=>p.id!==o.actorId&&p.rights.includes(fruit));let survive=1,ties=0;
+  for(const rival of rivals){const history=o.history.flatMap(h=>h.markets).filter(m=>m.fruit===fruit&&!m.hidden),known=history.flatMap(m=>!m.hidden&&m.quotes[rival.id]!==undefined?[m.quotes[rival.id]!]:[]);let distribution=FRUIT_PRICES.map(p=>1+known.filter(v=>v===p).length*2);if(o.peek?.targetId===rival.id&&o.peek.fruit===fruit)distribution=distribution.map((v,i)=>fruitBand(FRUIT_PRICES[i]!)===o.peek!.band?v:0);const total=distribution.reduce((a,b)=>a+b,0);survive*=distribution.reduce((n,p,i)=>n+(FRUIT_PRICES[i]!>=price?p:0),0)/Math.max(1,total);ties+=distribution[FRUIT_PRICES.indexOf(price)]!/Math.max(1,total);}
+  gain+=price*10*survive/(1+ties);const pact=o.shouts.find(s=>s.fruit===fruit&&s.kind==='CARTEL'&&s.members.includes(o.actorId));if(pact){if(price===5000)cooperation+=o.actor.personality.loyalty*7;else breach=true;}low||=price<=2000;
+ }
+ return {action:{kind:'QUOTE',prices},baseScore:12+gain/1200+cooperation,tags:breach?['betray','bluff','offense']:cooperation?['cooperate','control']:low?['offense','control']:['defense'],label:breach?'重报价格争客流':cooperation?'维持高价协定':'封存经营报价'};});
+}
 export function chooseFruitAction(o:FruitObservation,rng:RandomSource=createSeededRng(0)):FruitDecision {
+ if(o.actor.aiBrain?.enabled)return chooseUtilityAction({gameId:'fruitStand',actor:o.actor,difficulty:o.difficulty,round:o.round},fruitUtilityCandidates(o),rng);
  const policy=mentalPolicy(o.actor,{round:o.round,gameId:'fruitStand'}),traits=mentalPersonality(o.actor,{round:o.round,gameId:'fruitStand'}),memory=mentalMemory(o.actor),prices:Partial<Record<FruitId,FruitPrice>>={};
  for(const fruit of o.rights){const sellers=o.actors.filter(p=>p.rights.includes(fruit)),pact=o.shouts.find(p=>p.kind==='CARTEL'&&p.fruit===fruit&&p.members.includes(o.actorId)&&p.members.length>1),threat=o.shouts.some(p=>p.fruit===fruit&&p.kind==='THREAT'&&p.actorId!==o.actorId);let price:FruitPrice;
   if(policy?.collapse==='ALL_IN')price=1000;
@@ -161,6 +172,15 @@ export function applyFruitAiTurn(s:FruitState):FruitState|null {
  if(s.status==='PREPARE')return person(s,s.turn).isHuman?null:openFruitPricing(s);
  if(s.status!=='PRICING'||person(s,s.turn).isHuman)return null;
  let n=s;const id=s.turn,rng=createSeededRng(`${s.rngSeed}:fruit-ai:${s.round}:${id}`),o=buildFruitObservation(s,id),traits=mentalPersonality(o.actor,{round:o.round,gameId:'fruitStand'});
+ if(o.actor.aiBrain?.enabled){
+  type ChangePlan={kind:'HOLD'}|{kind:'CHANGE';from:FruitId;to:FruitId};const changes:AiCandidate<ChangePlan>[]=[{action:{kind:'HOLD'},baseScore:15,tags:['defense'],label:'保留经营权'}];
+  if(!o.changeUsed&&!o.secretThisRound&&o.round>=2)for(const from of o.rights)for(const to of o.fruits.filter(f=>!o.rights.includes(f))){const before=o.actors.filter(p=>p.rights.includes(from)).length,after=o.actors.filter(p=>p.rights.includes(to)).length+1;changes.push({action:{kind:'CHANGE',from,to},baseScore:15+(before-after)*5,tags:['control','defense'],label:'转移经营拥挤市场'});}
+  const change=chooseUtilityAction({gameId:'fruitStand',actor:o.actor,difficulty:o.difficulty,round:o.round},changes,rng);if(change.kind==='CHANGE')n=changeFruit(n,id,change.from,change.to);
+  type SecretPlan={kind:'PUBLIC'}|{kind:'SECRET';fruit:FruitId};const after=buildFruitObservation(n,id),secretPlans:AiCandidate<SecretPlan>[]=[{action:{kind:'PUBLIC'},baseScore:18,tags:['cooperate','defense'],label:'保留市场公开'}];
+  if(!after.secretUsed&&after.round>=2)for(const fruit of after.rights){const pact=after.shouts.some(p=>p.fruit===fruit&&p.kind==='CARTEL'&&p.members.includes(id));secretPlans.push({action:{kind:'SECRET',fruit},baseScore:16+(pact?5:0)+after.actor.personality.risk*5,tags:['bluff','control'],label:'封存市场信息'});}
+  const secret=chooseUtilityAction({gameId:'fruitStand',actor:after.actor,difficulty:after.difficulty,round:after.round},secretPlans,rng);if(secret.kind==='SECRET')n=secretFruit(n,id,secret.fruit);
+  return quoteFruit(n,id,chooseFruitAction(buildFruitObservation(n,id),rng).prices);
+ }
  if(!o.changeUsed&&!o.secretThisRound&&o.round>=2&&rng()<.35){const from=[...o.rights].sort((a,b)=>o.actors.filter(p=>p.rights.includes(b)).length-o.actors.filter(p=>p.rights.includes(a)).length)[0]!,to=o.fruits.filter(f=>!o.rights.includes(f)).sort((a,b)=>o.actors.filter(p=>p.rights.includes(a)).length-o.actors.filter(p=>p.rights.includes(b)).length)[0];if(to)n=changeFruit(n,id,from,to);}
  if(!o.secretUsed&&o.round>=2&&rng()<.2+traits.risk*.35){const rights=n.rights[id]!,fruit=rights.find(f=>o.shouts.some(p=>p.fruit===f&&p.kind==='CARTEL'&&p.members.includes(id)))??rights[0]!;n=secretFruit(n,id,fruit);}
  return quoteFruit(n,id,chooseFruitAction(buildFruitObservation(n,id),rng).prices);

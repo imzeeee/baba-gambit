@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import type { Player } from '../types/game';
 import type { UtilityCandidate } from '../types/ai';
 import type {
@@ -143,7 +144,7 @@ function truthClue(context: SocialContext, target: Player): string {
 }
 
 /** Pure local Utility AI. No UI, network calls or mutation of the supplied snapshot. */
-export function executeSocialAction(context: SocialContext, action: SocialAction, rng: RandomSource = Math.random): SocialOutcome {
+export function executeSocialAction(context: SocialContext, action: SocialAction, rng: RandomSource = deterministicFallback('src/ai/socialEngine.ts')): SocialOutcome {
   const { actor, target } = validateAction(context, action);
   let players = context.players;
   let relationships = context.relationships;

@@ -11,6 +11,7 @@ import {changeLoophole,latestLoophole,type WithLoopholes} from '../../v3/intrigu
 import {breakContract,adjustRelationship} from '../../ai/relationships';
 import {validateTacticalTerms} from '../../m2/persistence';
 import type {LedgerFrame} from '../../v3/ledger';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export const UNIQUE_CARDS=[1,2,3,4,5,6,7,8] as const;
 export interface UniqueRound {round:number;offers:Record<string,[number,number]>;choices:Record<string,number>;collided:number[];winnerId:string|null;gains:Record<string,number>;resetAfter:boolean}
@@ -58,6 +59,11 @@ export type UniqueObservation=ReturnType<typeof buildUniqueObservation>;
 export function chooseUniqueOffer(o:UniqueObservation,rng:RandomSource):[number,number]{
   const values=[...o.available].sort((a,b)=>a-b),obliged=o.contracts.some(c=>c.type==='unique_collision'||c.type==='unique_escort'&&!c.proposer);
   if(obliged&&values.includes(1)){const second=values.filter(n=>n!==1);return [1,second[Math.floor(rng()*second.length)]!];}
+  if(o.actor.aiBrain?.enabled){const counts=Object.fromEntries(values.map(n=>[n,o.history.flatMap(h=>Object.values(h.choices)).filter(x=>x===n).length])),observed=o.history.reduce((n,h)=>n+Object.keys(h.choices).length,0),options:AiCandidate<[number,number]>[]=[];
+    const u=(n:number)=>{const collision=(1+(counts[n]??0))/(8+observed),survive=Math.pow(1-collision,Math.max(1,o.participants.length-1));return n*survive/(1+(n-1)*.18);};
+    for(let a=0;a<values.length;a++)for(let b=a+1;b<values.length;b++){const pair:[number,number]=[values[a]!,values[b]!],spread=pair[1]-pair[0];options.push({action:pair,baseScore:40+Math.max(u(pair[0]),u(pair[1]))*8+spread*.8,tags:pair[0]===1?['control','bluff']:pair[1]>=6?['offense']:['defense'],label:spread>=4?'宽区双选':'相邻双选'});}
+    return chooseUtilityAction({gameId:'uniqueMinimum',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);
+  }
   if(o.difficulty==='rookie'){const first=values[Math.floor(rng()*Math.min(3,values.length))]!,rest=values.filter(n=>n!==first);return [first,rest[Math.floor(rng()*rest.length)]!];}
   const frequencies=Object.fromEntries(values.map(n=>[n,o.history.flatMap(h=>Object.values(h.choices)).filter(x=>x===n).length]));
   const ranked=values.map(n=>({n,u:n/(1+(frequencies[n]??0))+(o.difficulty==='god'?rng()*2:rng())})).sort((a,b)=>b.u-a.u);
@@ -71,7 +77,7 @@ export function chooseUniqueChoice(o:UniqueObservation,rng:RandomSource):number 
   const policy=mentalPolicy(o.actor,{gameId:'uniqueMinimum',round:o.round,leading:o.scores[o.actorId]===Math.max(...Object.values(o.scores))});
   for(const c of o.contracts){const betrayal=!policy?.noFirstBetrayal&&c.betrays;if(!betrayal&&(c.type==='unique_collision'||c.type==='unique_escort'&&!c.proposer)&&pair.includes(1))return 1;if(!betrayal&&c.type==='unique_escort'&&c.proposer)return pair.find(n=>n!==1)??pair[0];}
   if(policy?.collapse==='ALL_IN')return Math.max(...pair);
-  if(o.difficulty==='rookie'||policy?.collapse==='FOLLOW')return rng()<.8?Math.min(...pair):Math.max(...pair);
+  if((o.difficulty==='rookie'&&!o.actor.aiBrain?.enabled)||policy?.collapse==='FOLLOW')return rng()<.8?Math.min(...pair):Math.max(...pair);
   const leader=[...o.participants].filter(p=>p.id!==o.actorId).sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id))[0];
   const utility=(n:number)=>{
     let survive=1,smallerThreat=0;
@@ -81,8 +87,9 @@ export function chooseUniqueChoice(o:UniqueObservation,rng:RandomSource):number 
       survive*=1-chance;smallerThreat+=ownPeek!==null?Number(ownPeek<n):candidates.filter(v=>v<n).length*.35;
     }
     const denial=o.difficulty==='god'&&leader&&o.offers[leader.id]?.includes(n)&&leader.score>o.scores[o.actorId]!?2.5:0;
-    return n*survive/(1+smallerThreat)+denial+rng()*(o.difficulty==='god'?.15:.7);
+    return n*survive/(1+smallerThreat)+denial+(o.actor.aiBrain?.enabled?0:rng()*(o.difficulty==='god'?.15:.7));
   };
+  if(o.actor.aiBrain?.enabled){const options:AiCandidate<number>[]=pair.map(n=>({action:n,baseScore:30+utility(n)*14,tags:[n===Math.max(...pair)?'offense':'defense',...(leader&&o.offers[leader.id]?.includes(n)&&leader.score>o.scores[o.actorId]!?['retaliate'as const]:[])],label:n===Math.min(...pair)?'低位唯一争分':'高位避撞争分'}));return chooseUtilityAction({gameId:'uniqueMinimum',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);}
   return pair.map(n=>({n,u:utility(n)})).sort((a,b)=>b.u-a.u||a.n-b.n)[0]!.n;
 }
 export function prepareUniqueOffers(s:UniqueState,rng:RandomSource):UniqueState {

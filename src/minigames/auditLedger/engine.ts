@@ -1,4 +1,5 @@
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -70,6 +71,14 @@ function testimony(s:AuditState,viewerId:string,targetId:string,index:number,exc
   else if(brief.fakerIds.includes(targetId))claim=brief.actual[usedIndex]!==brief.clauses[usedIndex]!.amount;
   else if(fragment.clauseIndex===usedIndex&&(viewerId==='PUBLIC'||(s.relationships[targetId]?.[viewerId]?.trust??0)>=25||rng()<.45))claim=fragment.claim;
  }
+ if(p.aiBrain?.enabled&&claim!==null&&command?.kind!=='VOTE_A'&&command?.kind!=='VOTE_B'){
+  const roleFaker=brief.fakerIds.includes(targetId),trust=s.relationships[targetId]?.[viewerId]?.trust??0,pact=auditPacts(s,targetId).some(c=>c.tactical?.type==='audit_verify'&&(!c.plannedBetrayerIds.includes(targetId)||mentalPolicy(p,{gameId:'auditLedger',round:s.round})?.noFirstBetrayal));
+  // The response candidates are made from this speaker's legally known fragment/role only.
+  if(!pact)claim=chooseUtilityAction<boolean|null>({gameId:'auditLedger',actor:p,difficulty:s.difficulty??'pro',round:s.round,matchId:s.matchId},[
+   {action:claim,baseScore:roleFaker?78:65+Math.max(-15,trust*.2),tags:roleFaker?['bluff']:['cooperate'],label:roleFaker?'提交掩护证词':'提供本人线索'},
+   {action:null,baseScore:viewerId==='PUBLIC'?35:50-Math.max(-10,trust*.15),tags:['defense'],label:'保留核查意见'},
+  ],rng);
+ }
  return {id:`${s.matchId}:audit:${s.round}:${viewerId}:${s.testimonies.length+s.publicStatements.length}:${targetId}`,round:s.round,actorId:targetId,viewerId,clauseIndex:usedIndex,claim,exchange};
 }
 export function questionAudit(s:AuditState,viewerId:string,targetId:string,index:number,exchange=false,rng:RandomSource=()=>.5):AuditState {
@@ -105,7 +114,7 @@ export function chooseAuditBet(o:AuditObservation,rng:RandomSource):AuditBet {
  if(command?.kind==='VOTE_A'||command?.kind==='VOTE_B')return {truth:command.kind==='VOTE_A',multiplier:1};
  if(o.role==='FAKER')return {truth:o.authorizedTruth!,multiplier:1};
  const policy=mentalPolicy(o.actor,{gameId:'auditLedger',round:o.round});
- if(!o.ownFragment.claim)return {truth:false,multiplier:policy?.collapse==='FOLLOW'?1:2};
+ if(!o.ownFragment.claim){if(o.actor.aiBrain?.enabled){const options:AiCandidate<AuditBet>[]=[{action:{truth:false,multiplier:1},baseScore:65,tags:['defense','callBluff'],label:'核对已知缺口'},{action:{truth:false,multiplier:2},baseScore:85,tags:['offense','callBluff'],label:'已核缺口加倍'}];return chooseUtilityAction<AuditBet>({gameId:'auditLedger',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options.filter(c=>policy?.collapse==='FOLLOW'?c.action.multiplier===1:policy?.collapse==='ALL_IN'?c.action.multiplier===2:true),rng);}return {truth:false,multiplier:policy?.collapse==='FOLLOW'?1:2};}
  let belief=.25;
  for(const receipt of o.receivedFragments){const trust=o.relations[receipt.fromId]?.trust??0;belief+=receipt.fragment.claim?.06:-(trust>=25?.8:.18);}
  const rows=[...o.publicStatements,...o.privateTestimonies];
@@ -118,6 +127,7 @@ export function chooseAuditBet(o:AuditObservation,rng:RandomSource):AuditBet {
  }
  if(o.challengedClauses.length&&o.difficulty!=='rookie')belief-=.3;
  const truth=policy?.collapse==='FOLLOW'?rows.filter(t=>t.claim===true).length>=rows.filter(t=>t.claim===false).length:belief+(rng()-.5)*(o.difficulty==='rookie'?1.2:o.difficulty==='god'?.18:.5)>=0;
+ if(o.actor.aiBrain?.enabled){const probabilityTrue=Math.max(.04,Math.min(.96,.5+belief*.45)),options:AiCandidate<AuditBet>[]=[];for(const choice of policy?.collapse==='FOLLOW'?[truth]:[true,false])for(const multiplier of [1,2]as const){if(policy?.collapse==='FOLLOW'&&multiplier!==1||policy?.collapse==='ALL_IN'&&multiplier!==2)continue;const chance=choice?probabilityTrue:1-probabilityTrue,expected=(chance*3-(1-chance))*multiplier;options.push({action:{truth:choice,multiplier},baseScore:Math.max(2,45+expected*12-(multiplier===2?(1-chance)*8:0)),tags:[multiplier===2?'offense':'defense',...(!choice&&o.challengedClauses.length?['callBluff'as const]:['control'as const]),...(o.pacts.some(p=>p.type==='audit_verify'&&!p.betrays)?['cooperate'as const]:[])],label:multiplier===2?'核验加倍押注':'保留核查敞口'});}return chooseUtilityAction({gameId:'auditLedger',actor:o.actor,difficulty:o.difficulty,round:o.round,matchId:o.matchId},options,rng);}
  return {truth,multiplier:policy?.collapse==='ALL_IN'||o.difficulty==='god'&&Math.abs(belief)>.45?2:1};
 }
 const validBet=(v:unknown):v is AuditBet=>record(v)&&typeof v.truth==='boolean'&&(v.multiplier===1||v.multiplier===2);

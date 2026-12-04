@@ -1,3 +1,7 @@
+import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
+import {sniperIsmctsAdapter} from '../../ai/ismcts/games/sniperPoker';
+import {evaluateSniperHand,compareSniperHands} from './evaluation';
+export {evaluateFive,evaluateSniperHand,compareSniperHands} from './evaluation';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {MinigameResult} from '../../types/minigame';
@@ -7,6 +11,7 @@ import {createSeededRng,shuffle,type RandomSource} from '../../utils/rng';
 import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy,mentalPersonality} from '../../v3/psychology/decision';
 import {latestLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export const SNIPER_KINDS=['HIGH','PAIR','TWO_PAIR','TRIPS','STRAIGHT','FULL_HOUSE','QUADS'] as const;
 export type SniperKind=typeof SNIPER_KINDS[number];
@@ -31,24 +36,6 @@ const target=(t:unknown):t is SniperTarget=>record(t)&&SNIPER_KINDS.includes(t.k
 const foe=(s:Pick<SniperState,'players'>,id:string)=>s.players.find(p=>p.id!==id)!.id;
 export const createSniperDeck=()=>Array.from({length:10},(_,i)=>Array(4).fill(i+1) as number[]).flat();
 const rank=(b:SniperBest)=>SNIPER_KINDS.indexOf(b.kind);
-export function compareSniperHands(a:SniperBest,b:SniperBest):number {if(rank(a)!==rank(b))return rank(a)-rank(b);for(let i=0;i<Math.max(a.kickers.length,b.kickers.length);i++){const diff=(a.kickers[i]??0)-(b.kickers[i]??0);if(diff)return diff;}return 0;}
-export function evaluateFive(values:readonly number[]):SniperBest {
- if(values.length!==5||!values.every(card)||new Set(values).size===1)throw Error('牌型须由五张合法牌组成。');
- const cards=[...values].sort((a,b)=>b-a),counts=new Map<number,number>();for(const n of cards)counts.set(n,(counts.get(n)??0)+1);
- const groups=[...counts].sort((a,b)=>b[1]-a[1]||b[0]-a[0]),a=groups[0]!,b=groups[1]!,straight=groups.length===5&&cards[0]!-cards[4]===4;
- let kind:SniperKind='HIGH',kickers:number[]=[...cards];
- if(a[1]===4){kind='QUADS';kickers=[a[0],b[0]];}
- else if(a[1]===3&&b[1]===2){kind='FULL_HOUSE';kickers=[a[0],b[0]];}
- else if(straight){kind='STRAIGHT';kickers=[cards[0]!];}
- else if(a[1]===3){kind='TRIPS';kickers=[a[0],...groups.slice(1).map(g=>g[0]).sort((x,y)=>y-x)];}
- else if(a[1]===2&&b[1]===2){kind='TWO_PAIR';kickers=[Math.max(a[0],b[0]),Math.min(a[0],b[0]),groups[2]![0]];}
- else if(a[1]===2){kind='PAIR';kickers=[a[0],...groups.slice(1).map(g=>g[0]).sort((x,y)=>y-x)];}
- return {kind,main:kickers[0]!,kickers,cards};
-}
-export function evaluateSniperHand(values:readonly number[]):SniperBest {
- if(values.length!==6||!values.every(card)||createSniperDeck().some(n=>values.filter(x=>x===n).length>4))throw Error('须以六张牌选五，点数最多四张。');
- return values.map((_,i)=>evaluateFive(values.filter((__,j)=>j!==i))).sort((a,b)=>compareSniperHands(b,a))[0]!;
-}
 export function sniperOutcome(best:Record<string,SniperBest>,targets:Record<string,SniperTarget>):{winnerId:string|null;hitIds:string[]} {
  const ids=Object.keys(best);if(ids.length!==2||!Object.values(targets).every(target))throw Error('摊牌数据无效。');
  const hitIds=ids.filter(id=>Object.values(targets).some(t=>t.kind===best[id]!.kind&&t.main===best[id]!.main)),alive=ids.filter(id=>!hitIds.includes(id));
@@ -71,11 +58,28 @@ const publicHistory=(s:SniperState):SniperRound[]=>s.history.map(h=>({round:h.ro
 /** No other hole or sealed target is reached here, even when the player has paid for one card. */
 export function buildSniperObservation(s:SniperState,id:string){
  const p=s.players.find(p=>p.id===id);if(!p)throw Error('观察者不在桌边。');const other=foe(s,id),peek=s.peekInfo[id];
- return {actorId:id,opponentId:other,round:s.round,street:s.street,status:s.status,turn:s.turn,ownCards:[...s.deal.holes[id]!],publicCards:s.deal.board.slice(0,s.street===1?2:4),peek:peek?.round===s.round?{index:peek.index,value:peek.value}:null,chips:{...s.chips},pot:s.pot,limits:sniperBetLimits(s,id),raises:s.raises,actions:s.actions.map(publicAction),history:publicHistory(s),personality:{...p.personality},...(p.psyche?{psyche:copy(p.psyche)}:{}),difficulty:s.difficulty,lure:s.lure?{actorId:s.lure.actorId,target:publicTarget(s.lure.target)}:null};
+ return {actorId:id,opponentId:other,round:s.round,street:s.street,status:s.status,turn:s.turn,ownCards:[...s.deal.holes[id]!],publicCards:s.deal.board.slice(0,s.street===1?2:4),peek:peek?.round===s.round?{index:peek.index,value:peek.value}:null,chips:{...s.chips},pot:s.pot,limits:sniperBetLimits(s,id),raises:s.raises,actions:s.actions.map(publicAction),history:publicHistory(s),personality:{...p.personality},...(p.aiBrain?{aiBrain:copy(p.aiBrain),actorName:p.name}:{}),...(p.psyche?{psyche:copy(p.psyche)}:{}),difficulty:s.difficulty,lure:s.lure?{actorId:s.lure.actorId,target:publicTarget(s.lure.target)}:null};
 }
 export type SniperObservation=ReturnType<typeof buildSniperObservation>;
+const sniperActor=(o:SniperObservation)=>({id:o.actorId,name:o.actorName,personality:o.personality,psyche:o.psyche,aiBrain:o.aiBrain});
 function possibleOpponents(o:SniperObservation){const deck=createSniperDeck();for(const n of [...o.ownCards,...o.publicCards,...(o.peek?[o.peek.value]:[])])deck.splice(deck.indexOf(n),1);return deck;}
+/** Equity samples come only from the legal unseen multiset, never the dealer's hole table. */
+export function sniperBetCandidates(o:SniperObservation,rng:RandomSource):AiCandidate<SniperAction>[] {
+ const collapse=mentalPolicy(sniperActor(o),{gameId:'sniperPoker',round:o.round,opponentId:o.opponentId})?.collapse;
+ if(collapse==='FOLLOW')return [{action:{kind:o.limits.toCall?'FOLD':'CHECK'},baseScore:100,tags:['defense'],label:'止损保留氧量',decisive:true}];
+ if(collapse==='ALL_IN')return [{action:o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'},baseScore:100,tags:['offense'],label:'情绪高压抢攻',decisive:true}];
+ let equity=Math.min(.95,Math.max(...o.ownCards)/12+Number(o.ownCards[0]===o.ownCards[1])*.25);
+ if(o.publicCards.length===4){const own=evaluateSniperHand([...o.ownCards,...o.publicCards]),deck=possibleOpponents(o),samples=o.difficulty==='rookie'?10:o.difficulty==='pro'?28:64;let wins=0;for(let i=0;i<samples;i++){const index=Math.floor(rng()*deck.length),a=o.peek?.value??deck[index]!,rest=o.peek?deck:deck.filter((_,j)=>j!==index),b=rest[Math.floor(rng()*rest.length)]!,cmp=compareSniperHands(own,evaluateSniperHand([a,b,...o.publicCards]));wins+=cmp>0?1:cmp===0?.5:0;}equity=wins/samples;}
+ const rows:AiCandidate<SniperAction>[]=[{action:{kind:'FOLD'},baseScore:5,tags:['defense'],label:'弃牌止损'}],cost=o.limits.toCall;
+ if(!cost)rows.push({action:{kind:'CHECK'},baseScore:8+equity*10,tags:['defense','control'],label:'过牌控池'});else if(cost<=o.chips[o.actorId]!)rows.push({action:{kind:'CALL'},baseScore:5+(equity*o.pot-(1-equity)*cost)*3,tags:['callBluff'],label:'跟注核验'});
+ if(o.raises<4)for(let amount=1;amount<=o.limits.maxRaise;amount++)rows.push({action:{kind:'RAISE',amount},baseScore:5+(equity*(o.pot+amount)-(1-equity)*(cost+amount))*3+o.personality.risk*2,tags:equity>=.55?['offense']:['bluff','offense'],label:equity>=.55?'加注抢池':'施压抢池'});
+ return rows.map(row=>({...row,baseScore:Math.max(0,row.baseScore)}));
+}
 export function chooseSniperBet(o:SniperObservation,rng:RandomSource):SniperAction {
+ if(o.aiBrain?.enabled){const collapse=mentalPolicy(sniperActor(o),{gameId:'sniperPoker',round:o.round})?.collapse;
+  if(collapse==='ALL_IN'||collapse==='FOLLOW')return chooseUtilityAction({gameId:'sniperPoker',actor:sniperActor(o),difficulty:o.difficulty,round:o.round},sniperBetCandidates(o,rng),rng);
+  const action=resolveIsmctsAction({gameId:'sniperPoker',actor:sniperActor(o),difficulty:o.difficulty,round:o.round},o,sniperIsmctsAdapter,rng);if(action.kind==='SNIPE')throw Error('下注窗口不能锁定准星。');return action;
+ }
  const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(actor,{gameId:'sniperPoker',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!}),risk=mentalPersonality(actor,{gameId:'sniperPoker',round:o.round}).risk;
  if(policy?.collapse==='FOLLOW')return {kind:o.limits.toCall?'FOLD':'CHECK'};if(policy?.collapse==='ALL_IN')return o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'};
  let strength=Math.max(...o.ownCards)/12+Number(o.ownCards[0]===o.ownCards[1])*.25;
@@ -89,10 +93,12 @@ export function chooseSniperBet(o:SniperObservation,rng:RandomSource):SniperActi
 }
 export function chooseSniperTarget(o:SniperObservation,rng:RandomSource):SniperTarget {
  if(o.publicCards.length!==4)throw Error('四张公共牌揭示后才能狙击。');
+ if(o.aiBrain?.enabled){const action=resolveIsmctsAction({gameId:'sniperPoker',actor:sniperActor(o),difficulty:o.difficulty,round:o.round},o,sniperIsmctsAdapter,rng);if(action.kind!=='SNIPE')throw Error('请在准星窗口锁定牌型。');return action.target;}
  const deck=possibleOpponents(o),own=evaluateSniperHand([...o.ownCards,...o.publicCards]),counts=new Map<string,{target:SniperTarget;weight:number}>();
  const publicPressure=o.actions.filter(a=>a.actorId===o.opponentId&&a.kind==='RAISE').reduce((n,a)=>n+a.amount,0);
  const add=(a:number,b:number)=>{const best=evaluateSniperHand([a,b,...o.publicCards]),key=`${best.kind}:${best.main}`,entry=counts.get(key)??{target:{kind:best.kind,main:best.main},weight:0};entry.weight+=1+(o.difficulty==='rookie'?0:Math.min(3,publicPressure/4)*rank(best)/6);counts.set(key,entry);};
  if(o.peek)for(const n of deck)add(o.peek.value,n);else for(let i=0;i<deck.length;i++)for(let j=i+1;j<deck.length;j++)add(deck[i]!,deck[j]!);
+
  if(o.difficulty==='rookie'){const candidates=[...counts.values()];return candidates[Math.floor(rng()*candidates.length)]!.target;}
  const bait=o.lure?.actorId!==o.actorId?o.lure?.target:null,fooled=bait&&rng()<(o.difficulty==='god'?.24:.65);
  const ranked=[...counts.values()].map(e=>({...e,value:e.weight+(fooled&&bait?.kind===e.target.kind&&bait.main===e.target.main?deck.length*3:0)-(e.target.kind===own.kind&&e.target.main===own.main?deck.length*8:0)+rng()*(o.difficulty==='god'?1:12)})).sort((a,b)=>b.value-a.value);

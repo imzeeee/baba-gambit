@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -63,7 +64,7 @@ export function buildStockObservation(s:StockState,id:string){
  return {actor:copy(self),actorId:id,round:s.round,difficulty:s.difficulty,ownCash:s.cash[id]!,ownHoldings:[...s.holdings[id]!],ownPlan:[...s.plans[id]!],secretAvailable:!s.secretUsed[id],masked,prices:STOCK_CODES.map((_,i)=>masked[i]?null:s.prices[i]!),knownPrices:[...s.knownPrices],formula:STOCK_CODES.map((_,i)=>textFor(s,id,i)),ranks:[...(s.history.at(-1)?.ranks??s.players.map(p=>p.id))],history:s.history.map(h=>({round:h.round,prices:STOCK_CODES.map((_,i)=>h.masked[i]?null:h.after[i]!),buys:STOCK_CODES.map((_,i)=>h.masked[i]?null:h.buys[i]!),sells:STOCK_CODES.map((_,i)=>h.masked[i]?null:h.sells[i]!),totals:STOCK_CODES.map((_,i)=>h.masked[i]?null:h.totals[i]!),ranks:[...h.ranks]})),totals:STOCK_CODES.map((_,i)=>masked[i]?null:last?.totals[i]??0),volumes:STOCK_CODES.map((_,i)=>masked[i]?null:(last?.buys[i]??0)+(last?.sells[i]??0))};
 }
 export type StockObservation=ReturnType<typeof buildStockObservation>;
-export function chooseStockPlan(o:StockObservation,rng:RandomSource):number[]{
+export function chooseStockPlanLegacyV40(o:StockObservation,rng:RandomSource):number[]{
  const policy=mentalPolicy(o.actor,{gameId:'mysteryStock',round:o.round}),plan=seven();let budget=o.ownCash;
  const estimates=STOCK_CODES.map((_,i)=>{const price=o.prices[i]??o.knownPrices[i]!,old=o.history.at(-2)?.prices[i]??price,last=o.history.at(-1)?.prices[i]??price;let change=Number(last)-Number(old);
   const known=o.formula[i]!.known;if(known)change=stockPrice(known,price,o.prices[(i+1)%7]??o.knownPrices[(i+1)%7]!,o.totals[i]??12,0,0,o.round)-price;
@@ -115,3 +116,5 @@ export function validateStockRuntime(value:unknown,players?:readonly Player[],ma
 
 
 
+
+export function chooseStockPlan(o:StockObservation,rng:RandomSource):number[]{return selectLegacyUtility("mysteryStock",o,rng,brainRng=>chooseStockPlanLegacyV40(o,brainRng));}

@@ -1,3 +1,5 @@
+import {brainProfile,brainPlayers} from '../ai/kernel/bridge';
+import {readProfiler} from '../ai/kernel/profiler';
 import {getGameExtension} from '../v40/extensions';
 import {getMinorityControlHedges} from '../minigames/minorityGame/control';
 import {canPayMinorityBribe} from '../minigames/minorityGame/control';
@@ -38,6 +40,7 @@ export interface ModeRound {
   players:Player[];modifierId:string|null;runtime:PluginRuntimeSnapshot|null;burnLedger:Record<string,number>;
 }
 export interface EndlessRun {
+  aiProfile?:import('../ai/kernel/types').ProfilerState;
   id:string;seed:number;initialDifficulty:DifficultyLevel;modifiers:boolean;round:number;streak:number;
   stage:'READY'|'PLAYING'|'REWARD'|'FINISHED';pieces:PieceItem[];cards:ModeCard[];
   current:ModeRound;settledRounds:number[];lastResult:MinigameResult|null;
@@ -78,12 +81,12 @@ function roster(seed:number,count:number,inventory:PieceItem[],archetypes?:strin
     pieces:index===0?structuredClone(inventory):pieces(`npc-${seed}-${p.id}`,3),
     ...(index>0&&archetypes?{personality:{...ARCHETYPES[archetypes[index-1]!]!.personality},roleTitle:ARCHETYPES[archetypes[index-1]!]!.name}:{})}));
 }
-function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'>):ModeRound {
+function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'|'aiProfile'>):ModeRound {
   const {gameId,kind}=endlessDraw(run.seed,run.round),seed=deriveRngSeed(run.seed,`endless-round-${run.round}`),difficulty=endlessDifficulty(run.initialDifficulty,run.streak);
   const metadata=kind==='MAIN_MATCH'?getMainMetadata(gameId):getDeathMetadata(gameId);
   const count=kind==='DEATH_MATCH'?2:metadata.minPlayers+Math.floor(createSeededRng(deriveRngSeed(seed,'size'))()*(metadata.maxPlayers-metadata.minPlayers+1));
   const matchId=`${run.id}-round-${run.round}`;
-  return {matchId,gameId,kind,seed,difficulty,players:roster(seed,count,run.pieces).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
+  return {matchId,gameId,kind,seed,difficulty,players:brainPlayers(roster(seed,count,run.pieces),readProfiler(run.aiProfile)).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
 }
 export function createEndlessRun(seed:number,initialDifficulty:DifficultyLevel='rookie',modifiers=true,id=`endless-${seed}`):EndlessRun {
   if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||!difficulties.includes(initialDifficulty)||typeof modifiers!=='boolean'||typeof id!=='string'||!id.length||id.length>200)throw new Error('无尽开局参数无效。');
@@ -108,6 +111,7 @@ export function settleEndless(run:EndlessRun,result:MinigameResult,matchId:strin
   if(matchId!==run.current.matchId||run.settledRounds.includes(run.round))return run;
   if(run.stage!=='PLAYING'||!validModeResult(run.current,result))throw new Error('无尽比赛结果不合法。');
   const human=run.current.players.find(p=>p.isHuman)!;
+  if(run.current.runtime)run={...run,aiProfile:brainProfile(run.current.runtime),current:{...run.current,players:brainPlayers(run.current.players,brainProfile(run.current.runtime))}};
   if(run.current.runtime?.ui?.psychologyVersion===1){const participants=runtimePsychPlayers(run.current.runtime,{players:run.current.players,matchId,gameId:run.current.gameId,day:1,seed:run.current.seed});run={...run,mindHistory:archiveMindReceipt(run.mindHistory,run.current.runtime,run.current.players,run.current.difficulty),psycheByActor:{...run.psycheByActor,...Object.fromEntries(participants.filter(p=>p.psyche).map(p=>[p.id,p.psyche!]))}};}
   const publicLedgerHistory=archiveRuntimeLedger(run.publicLedgerHistory,run.current.runtime,run.current.players,human.id);
   const won=run.current.kind==='MAIN_MATCH'?result.loserId!==human.id:result.winnerIds.includes(human.id);

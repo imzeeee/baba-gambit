@@ -1,7 +1,8 @@
 import { evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
 import type { Player } from '../../types/game';
 import type { WeightedCandidate } from '../../types/ai';
-import type { RandomSource } from '../../utils/rng';
+import {createSeededRng,type RandomSource} from '../../utils/rng';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 import { estimateAuctionValue, type AuctionClue, type AuctionState } from './engine';
 import { difficultyPersonality, leaderPressure,backgroundLeaderPressure,publicLeaderThreat,type PublicLeaderThreat } from '../../v2/difficulty';
 import type { TacticalTerms } from '../../m2/types';
@@ -72,11 +73,15 @@ function auctionActor(observation: AuctionObservation, actor: Player): Player {
   })};
 }
 
-export function chooseAuctionDeclaration(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): boolean {
+export function chooseAuctionDeclaration(observation: AuctionObservation, actor: Player, rng: RandomSource = createSeededRng(`${observation.matchId}:auction-declare:${observation.round}:${actor.id}`)): boolean {
   const policy=mentalPolicy(actor,{gameId:'blindAuction',round:observation.round});
   if(forcedHeavy(policy))return true;
   if(policy?.collapse==='FOLLOW')return false;
   actor = auctionActor(observation, actor);
+  if(actor.aiBrain?.enabled)return chooseUtilityAction({gameId:'blindAuction',actor,difficulty:observation.difficulty??'pro',round:observation.round,matchId:observation.matchId},[
+    {action:true,baseScore:25+actor.personality.risk*35+observation.gem*.5+Math.min(20,observation.ownChips),tags:['offense','bluff'],label:'声明争标'},
+    {action:false,baseScore:50+(1-actor.personality.risk)*20+(observation.ownChips<5?25:0),tags:['defense'],label:'保持观望'},
+  ],rng);
   return sampleSoftmax([
     { action: true, utility: 25 + actor.personality.risk * 35 + observation.gem * 0.5 + Math.min(20, observation.ownChips) },
     { action: false, utility: 50 + (1 - actor.personality.risk) * 20 + (observation.ownChips < 5 ? 25 : 0) },
@@ -86,7 +91,7 @@ export function chooseAuctionDeclaration(observation: AuctionObservation, actor:
 export type AuctionBidStrategy = 'PASS' | 'SNIPE' | 'PRESSURE' | 'SALVAGE' | 'EVADE' | 'RETALIATE';
 export interface AuctionDecision { bid: number; strategy: AuctionBidStrategy; probabilities: WeightedCandidate<{ bid: number; strategy: AuctionBidStrategy }>[]; }
 
-export function chooseAuctionBid(observation: AuctionObservation, actor: Player, rng: RandomSource = Math.random): AuctionDecision {
+export function chooseAuctionBid(observation: AuctionObservation, actor: Player, rng: RandomSource = createSeededRng(`${observation.matchId}:auction-bid:${observation.round}:${actor.id}`)): AuctionDecision {
   const policy=mentalPolicy(actor,{gameId:'blindAuction',round:observation.round,leading:observation.scores[actor.id]===Math.max(...Object.values(observation.scores)),alliedWithPlayer:observation.promises.some(p=>p.allyId==='human')});
   const fixed=(bid:number,strategy:AuctionBidStrategy):AuctionDecision=>({bid,strategy,probabilities:[{action:{bid,strategy},utility:100,probability:1}]});
   if(resolveIntelDirective(actor,'blindAuction',observation.matchId??'')?.command?.kind==='YIELD_AUCTION')return fixed(0,'EVADE');
@@ -152,5 +157,6 @@ export function chooseAuctionBid(observation: AuctionObservation, actor: Player,
     }
   }
   const probabilities = softmax(candidates, logic);
+  if(actor.aiBrain?.enabled){const options:AiCandidate<{bid:number;strategy:AuctionBidStrategy}>[]=candidates.map(c=>({action:c.action,baseScore:Math.max(2,c.utility),tags:c.action.strategy==='PASS'?['abstain',...(claimedAllies.length?['cooperate'as const]:[])]:c.action.strategy==='RETALIATE'?['retaliate','offense']:c.action.strategy==='PRESSURE'?['offense',...(hasPlannedBetrayal?['betray'as const]:['bluff'as const])]:c.action.strategy==='SALVAGE'?['defense','control']:['offense'],label:c.action.strategy==='RETALIATE'?'针对竞标':c.action.strategy==='PRESSURE'?'抬价施压':c.action.bid===0?'保留筹码':'估值争标'}));return {...chooseUtilityAction({gameId:'blindAuction',actor,difficulty:observation.difficulty??'pro',round:observation.round,matchId:observation.matchId},options,rng),probabilities};}
   return { ...sampleSoftmax(candidates, logic, rng), probabilities };
 }

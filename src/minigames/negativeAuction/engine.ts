@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -75,7 +76,7 @@ export function buildNegativeObservation(s:NegativeState,id:string){
 }
 export type NegativeObservation=ReturnType<typeof buildNegativeObservation>;
 export type NegativeAction={kind:'PASS'|'TAKE'};
-export function chooseNegativeAction(o:NegativeObservation,rng:RandomSource):NegativeAction {
+export function chooseNegativeActionLegacyV40(o:NegativeObservation,rng:RandomSource):NegativeAction {
  const self=o.actors.find(p=>p.id===o.actorId)!;if(!self.chips)return {kind:'TAKE'};
  const gain=negativeCardGain(self.cards,o.currentCard)+o.pot,policy=mentalPolicy(o.actor,{gameId:'negativeAuction',round:o.round});
  if(o.difficulty==='rookie')return {kind:gain>=-3+(rng()-.5)*8||self.chips<2?'TAKE':'PASS'};
@@ -116,3 +117,5 @@ function replayNegative(s:NegativeState):boolean {
 export function validateNegativeRuntime(value:unknown,players?:readonly Player[],matchId?:string):value is NegativeState {
  try{if(!record(value))return false;const s=value as unknown as NegativeState;if(s.gameId!=='negativeAuction'||s.rulesVersion!==1||!validM3Players(s.players,[4,8],players)||s.players.filter(p=>p.isHuman).length>1||typeof s.matchId!=='string'||matchId&&s.matchId!==matchId||!integer(s.day,1,100)||!integer(s.rngSeed,0,0xffffffff)||!integer(s.round,1,31)||!Array.isArray(s.commands)||!Array.isArray(s.contracts)||!record(s.relationships)||!Array.isArray(s.socialSignals)||!['rookie','pro','god'].includes(s.difficulty??'pro'))return false;return replayNegative(s);}catch{return false;}
 }
+
+export function chooseNegativeAction(o:NegativeObservation,rng:RandomSource):NegativeAction{return selectLegacyUtility("negativeAuction",o,rng,brainRng=>chooseNegativeActionLegacyV40(o,brainRng));}

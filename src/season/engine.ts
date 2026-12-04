@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import {getGameExtension} from '../v40/extensions';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import { createSeasonPlayers, createV2SeasonPlayers } from '../data/npcs';
@@ -80,7 +81,7 @@ export function createConfiguredSeason(sessionId: string, input: SeasonConfig): 
   });
 }
 
-export function social(state: SeasonState, action: SocialAction, rng: RandomSource = Math.random): SeasonState {
+export function social(state: SeasonState, action: SocialAction, rng: RandomSource = deterministicFallback('src/season/engine.ts')): SeasonState {
   assertPhase(state, 'PRE_MATCH_SOCIAL');
   if (action.actorId && action.actorId !== 'human') throw new Error('玩家只能发起自己的密谋行动。');
   const outcome = executeSocialAction({...state, players: difficultyActors(state)}, action, rng);
@@ -116,7 +117,7 @@ export function buyImmunity(state: SeasonState, playerId = 'human'): SeasonState
 }
 
 /** NPCs make one private proposal each, using their own relations and personality. */
-export function enterMainMatch(state: SeasonState, rng: RandomSource = Math.random): SeasonState {
+export function enterMainMatch(state: SeasonState, rng: RandomSource = deterministicFallback('src/season/engine.ts')): SeasonState {
   assertPhase(state, 'PRE_MATCH_SOCIAL');
   let next = state;
   const npcs = difficultyActors(state).filter((player) => player.isAlive && !player.isHuman);
@@ -320,7 +321,7 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
 export function debugMainMatch(
   state: SeasonState,
   options: { loserId?: string } = {},
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/season/engine.ts'),
 ): SeasonState {
   assertPhase(state, 'MAIN_MATCH');
   const survivors = state.players.filter((player) => player.isAlive);
@@ -386,7 +387,7 @@ function nomination(state: SeasonState, rng: RandomSource): string {
 export function pickEliminationOpponent(
   state: SeasonState,
   targetId?: string,
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/season/engine.ts'),
 ): SeasonState {
   assertPhase(state, 'ELIMINATION_PICK');
   if (!state.mainResult) throw new Error('主赛尚未结算。');
@@ -523,7 +524,7 @@ export function nextDay(state: SeasonState): SeasonState {
 }
 
 /** Both NPC seats use exactly the P0 rule engine and sanitized observations. */
-export function simulateSeasonDuel(state: SeasonState, rng: RandomSource = Math.random): MinigameResult {
+export function simulateSeasonDuel(state: SeasonState, rng: RandomSource = deterministicFallback('src/season/engine.ts')): MinigameResult {
   assertPhase(state, 'DEATH_MATCH');
   if (!state.eliminationPair) throw new Error('缺少淘汰赛参赛名单。');
   const actors = { human: alivePlayer(state, state.eliminationPair[0]), ai: alivePlayer(state, state.eliminationPair[1]) };

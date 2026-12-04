@@ -38,6 +38,8 @@ export interface PlayerMemory {
 }
 
 export interface Player {
+  /** Optional on legacy runs; only public, bounded observations enter this brain. */
+  aiBrain?: import('../ai/kernel/types').KernelBrain;
   background?: import('../v32/backgrounds').BackgroundState;
   id: string;
   name: string;

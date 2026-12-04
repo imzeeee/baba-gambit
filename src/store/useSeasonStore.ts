@@ -1,3 +1,5 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
+import {brainProfile} from '../ai/kernel/bridge';
 import {listMainMetadata} from '../minigames/catalog';
 import {reconcileRuntimeWallets} from '../v40/runtimeWallets';
 import { create } from 'zustand';
@@ -133,7 +135,7 @@ export type OverrideCommand = { kind: 'PURCHASE'; rule: OverrideRule } | { kind:
 
 let sequence = 1;
 const knownWeaknessIds=()=>Object.entries(useDossierStore.getState().entries).filter(([,entry])=>entry.weakness).map(([id])=>id);
-const sessionPrefix = `season-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`}`;
+const sessionPrefix = `season-${globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${deterministicFallback('src/store/useSeasonStore.ts')().toString(36).slice(2)}`}`;
 function appendStories(season: SeasonState, events: StoryEvent[]): SeasonState {
   if (!season.m2 || !events.length) return season;
   const seen = new Set([...(season.m2.seenStoryIds ?? []), ...(season.m2.storyQueue ?? []).map((event) => event.id)]);
@@ -195,7 +197,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     try {
       const previous = get().season;
       const stream = previous.rngSeed === undefined ? null : createTrackedRng(previous.rngSeed, previous.rngStep ?? 0);
-      const raw = apply(previous, stream?.next ?? Math.random);
+      const raw = apply(previous, stream?.next ?? deterministicFallback('src/store/useSeasonStore.ts'));
       commit(previous, raw !== previous && stream ? {...raw, rngStep: stream.getStep()} : raw,action);
     }
     catch (error) { set({ error: error instanceof Error ? error.message : '操作未完成。' }); }
@@ -318,7 +320,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const seenStoryIds = finishedVignettes && Array.isArray(breaches) ? [...new Set([...(state.m2!.seenStoryIds ?? []),
         ...breaches.filter((event) => state.contracts.some((contract) => contract.id === event.contractId))
           .map((event) => `${state.sessionId}:story:betrayal:${event.contractId}`)])] : null;
-      const mental=syncMainline(state,takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime),runtime);
+      const evolved=syncMainline(state,takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime),runtime);
+      const mental={...evolved,players:evolved.players.map(p=>({...p,aiBrain:{enabled:true as const,profile:brainProfile(runtime,evolved.players)}}))};
       if(!get().debugSession)useCaseLibrary.getState().observe(mental.mainline?.records??[]);
       set({runtimeSnapshots: {...get().runtimeSnapshots, [expected]: runtime},
         ...(seenStoryIds ? {season: {...mental, m2: {...mental.m2!, seenStoryIds}}} : mental!==state?{season:mental}:{})});
@@ -560,13 +563,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
           case 'PLAY': next = lockOverrideCard(battle, 'human', action.card); break;
           case 'BOSS': {
             if (battle.match.status !== 'PLAYING' || battle.match.turn !== 'ai') return;
-            const decision = chooseMirrorCard(buildAiObservation(battle.match), model, battle.activeRules, stream?.next ?? Math.random);
+            const decision = chooseMirrorCard(buildAiObservation(battle.match), model, battle.activeRules, stream?.next ?? deterministicFallback('src/store/useSeasonStore.ts'));
             decisionLine = decision.log;
             next = lockOverrideCard(battle, 'ai', decision.card); break;
           }
           case 'REVEAL': next = resolveOverrideRound(battle); break;
           case 'ADVANCE': next = advanceOverrideRound(battle); break;
-          case 'TIEBREAK': next = resolveOverrideTiebreak(battle, stream?.next ?? Math.random); break;
+          case 'TIEBREAK': next = resolveOverrideTiebreak(battle, stream?.next ?? deterministicFallback('src/store/useSeasonStore.ts')); break;
         }
         const log = [...state.log];
         if (action.kind === 'PURCHASE') {

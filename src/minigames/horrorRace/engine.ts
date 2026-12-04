@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -97,7 +98,7 @@ export function planHorrorTrap(s:HorrorState,id:string):HorrorState {if(s.status
 export function buildHorrorObservation(s:HorrorState,id:string){const actor=person(s,id);return {actor:copy(actor),actorId:id,difficulty:s.difficulty,round:s.round,status:s.status,turn:s.turn,support:s.supports[id]?[...s.supports[id]!]as[HorrorMonster,HorrorMonster]:null,coins:[...s.hands[id]!]as HorrorCoins,groups:copy(s.groups),finishOrder:[...s.finishOrder],monsterPriority:[...s.monsterPriority],seatOrder:[...s.seatOrder],actors:s.players.map(p=>({id:p.id,name:p.name})),history:copy(s.history),knownSupports:copy(s.knownSupports[id]??{})};}
 export type HorrorObservation=ReturnType<typeof buildHorrorObservation>;
 /** Scores only simulated public positions; no other live coin, vote, or support is read. */
-export function chooseHorrorAction(o:HorrorObservation,rng:RandomSource):HorrorAllocation {
+export function chooseHorrorActionLegacyV40(o:HorrorObservation,rng:RandomSource):HorrorAllocation {
  if(o.status!=='VOTING'||o.turn!==o.actorId||!o.support)throw Error('应援封存且轮到本人后才可投币。');const policy=mentalPolicy(o.actor,{gameId:'horrorRace',round:o.round});if(policy?.collapse==='ALL_IN')return [3,3,3];if(policy?.collapse==='FOLLOW')return [1,1,1];
  if(o.difficulty==='rookie')return o.coins.map(()=>1+Math.floor(rng()*3))as HorrorAllocation;
  const samples=o.difficulty==='god'?7:2,background=Array.from({length:samples},()=>{const counts=Array.from({length:3},()=>[0,0,0,0,0]);for(const id of o.seatOrder.filter(id=>id!==o.actorId))for(let i=0;i<3;i++){const previous=o.history.at(-1),past=previous?.allocations[id],m=HORROR_MONSTERS[Math.floor(rng()*5)]!,z=past&&rng()<.65?past[i]!:1+Math.floor(rng()*3);counts[z-1]![m]!++;}return counts;});
@@ -122,3 +123,5 @@ export function validateHorrorRuntime(value:unknown,players?:readonly Player[],m
  let r=createHorrorRace(s);for(const c of s.commands){if(c.kind==='SUPPORT')r=chooseHorrorSupport(r,c.actorId,c.monsters);else if(c.kind==='VOTE')r=sealHorrorVotes(r,c.actorId,c.allocation);else if(c.kind==='NEXT')r=advanceHorrorRound(r);else if(c.kind==='PLAN')r=planHorrorTrap(r,c.actorId);else if(c.kind==='PEEK'){r.players=r.players.map(p=>({...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}));r=burnHorrorSupport(r,c.actorId,c.targetId);}else return false;}
  const fields=['status','round','maxRounds','turn','humanId','seatOrder','monsterPriority','supports','hands','sealedVotes','groups','finishOrder','knownSupports','burnRounds','history','commands']as const,earned=(x:HorrorState)=>(x.loopholes?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.targetId,u.accepted,u.fulfilled,u.benefit]);return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify(earned(r))===JSON.stringify(earned(s));
  }catch{return false;}}
+
+export function chooseHorrorAction(o:HorrorObservation,rng:RandomSource):HorrorAllocation{return selectLegacyUtility("horrorRace",o,rng,brainRng=>chooseHorrorActionLegacyV40(o,brainRng));}

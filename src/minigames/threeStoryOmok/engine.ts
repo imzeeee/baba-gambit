@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -89,7 +90,7 @@ export function burnThreeRadar(s:ThreeState,id:string):ThreeState {if(!canRadarT
 export function planThreeFork(s:ThreeState,id:string):ThreeState {if(s.status!=='PLAYING'||s.turn!==id||s.loopholes?.uses.some(u=>u.humanId===id&&u.round===s.round))throw Error('本回合只登记一次平塔双将。');return {...s,loopholes:{version:1,uses:[...(s.loopholes?.uses??[]),{gameId:'threeStoryOmok',round:s.round,humanId:id,accepted:true}]},commands:[...s.commands,{kind:'PLAN',actorId:id}]};}
 export function buildThreeObservation(s:ThreeState,id:string){const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('无此参赛者。');return {actor:copy(actor),actorId:id,seat:seatOf(s,id),board:copy(s.board),reserve:[...s.reserve]as[number,number],round:s.round,ply:s.ply,status:s.status,turn:s.turn,difficulty:s.difficulty,priorityId:s.priorityId,radar:s.radars[id]?.round===s.round?copy(s.radars[id]!):null};}
 function evaluateThree(p:ThreePosition,seat:ThreeSeat){const a=threeMetrics(p,seat),b=threeMetrics(p,other(seat));return 50*(a.towers-b.towers)+12*(a.twos-b.twos)+6*(a.longest*a.longest-b.longest*b.longest)+a.visible-b.visible;}
-export function chooseThreeAction(o:ReturnType<typeof buildThreeObservation>,rng:RandomSource):ThreeAction {
+export function chooseThreeActionLegacyV40(o:ReturnType<typeof buildThreeObservation>,rng:RandomSource):ThreeAction {
  const setup=o.status==='SETUP',legal=legalThreeActions(o,o.seat,setup);if(!legal.length)throw Error('本席无合法步，应先跳过。');const policy=mentalPolicy(o.actor,{gameId:'threeStoryOmok',round:o.round});
  if(setup){const scored=legal.map(a=>({a,value:Math.abs(THREE_POINTS[a.to]!.q)+Math.abs(THREE_POINTS[a.to]!.r)}));const best=Math.min(...scored.map(v=>v.value)),pool=scored.filter(v=>v.value===best);return pool[Math.floor(rng()*pool.length)]!.a;}
  const scored=legal.map(a=>{const p=applyThreePosition(o,o.seat,a),win=threeWinCondition(p,o.seat);return {a,p,value:win?100000:evaluateThree(p,o.seat)};});
@@ -109,3 +110,5 @@ export function getThreeResult(s:ThreeState):MinigameResult {if(s.status!=='FINI
 export function validateThreeRuntime(value:unknown,players?:readonly Player[],matchId?:string):value is ThreeState {try{if(!record(value))return false;const s=value as unknown as ThreeState;if(s.gameId!=='threeStoryOmok'||s.rulesVersion!==1||!validM3Players(s.players,2,players)||typeof s.matchId!=='string'||matchId&&s.matchId!==matchId||!Number.isSafeInteger(s.day)||s.day<1||s.day>100||!Number.isSafeInteger(s.rngSeed)||s.rngSeed<0||s.rngSeed>0xffffffff||!['rookie','pro','god'].includes(s.difficulty)||!Array.isArray(s.contracts)||!Array.isArray(s.commands)||s.commands.length>250)return false;let r=createThreeStoryOmok(s);for(const c of s.commands){if(c.kind==='ACT')r=applyThreeAction(r,c.actorId,c.action);else if(c.kind==='PLAN')r=planThreeFork(r,c.actorId);else if(c.kind==='RADAR'){r.players=r.players.map(p=>({...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}));r=burnThreeRadar(r,c.actorId);}else return false;}
  const fields=['board','reserve','status','round','ply','setupIndex','firstId','priorityId','turn','winnerId','reason','history','commands','radars','burnRounds']as const,uses=(n:ThreeState)=>(n.loopholes?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]);return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify(uses(r))===JSON.stringify(uses(s));
  }catch{return false;}}
+
+export function chooseThreeAction(o:ReturnType<typeof buildThreeObservation>,rng:RandomSource):ThreeAction{return selectLegacyUtility("threeStoryOmok",o,rng,brainRng=>chooseThreeActionLegacyV40(o,brainRng));}

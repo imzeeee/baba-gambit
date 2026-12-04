@@ -28,7 +28,19 @@ export default defineConfig({
         if(path.endsWith('/src/minigames/minorityGame/control.ts'))return 'minority-control';
         if(path.endsWith('/src/minigames/blackAndWhite/ai.ts'))return 'mirror-ai';
         if(/\.(css|svg)$/.test(path))return;
+        if(path.endsWith('/src/utils/rng.ts'))return 'rng-contracts';
+        const ismctsGame=path.match(/\/src\/ai\/ismcts\/games\/([^/]+)\.ts$/)?.[1];
+        if(ismctsGame)return `ismcts-${ismctsGame}`;
+        if(path.includes('/src/ai/ismcts/'))return 'ismcts-core';
+        const cfrTable=path.match(/\/src\/ai\/cfr\/tables\/([^/]+)\.cfr\.json$/)?.[1];
+        if(cfrTable)return `cfr-${cfrTable}`;
+        const cfrGame=path.match(/\/src\/ai\/cfr\/games\/([^/]+)\.ts$/)?.[1];
+        if(cfrGame)return cfrGame==='bFeatures'?'cfr-features':`cfr-${cfrGame}-adapter`;
+        if(path.includes('/src/ai/cfr/'))return 'cfr-contracts';
+        if(path.includes('/src/ai/kernel/'))return path.endsWith('.tsx')?'ai-inspector':'ai-kernel';
         if(gameDirectory){
+          // Shared hand/board arithmetic must not pull its owning View or engine into an adapter cycle.
+          if(/\/(evaluation|geometry|money)\.ts$/.test(path))return `game-${gameDirectory}-rules`;
           if(/\/(data|metadata|rules)\.ts$/.test(path))return `game-${gameDirectory}-data`;
           if(/\/(engine|ai|parser|geometry|money|control|charge)\.ts$/.test(path))return `game-${gameDirectory}-engine`;
           return `game-${gameDirectory}`;

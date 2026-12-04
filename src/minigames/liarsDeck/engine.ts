@@ -1,3 +1,5 @@
+import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
+import {liarIsmctsAdapter} from '../../ai/ismcts/games/liarsDeck';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -7,6 +9,7 @@ import {createSeededRng,shuffle,type RandomSource} from '../../utils/rng';
 import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy} from '../../v3/psychology/decision';
 import {highlight,prioritizeHighlights,recapId,type RoundRecap} from '../../v341/recapTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export type LiarRank='K'|'Q'|'A'|'Joker';
 export interface LiarCard {id:string;rank:LiarRank;devil:boolean}
@@ -88,13 +91,30 @@ export function planLiarTrap(s:LiarState,id:string):LiarState {
 }
 /** Exact opposing hands, discarded sealed contents and live chamber positions never cross this boundary. */
 export function buildLiarObservation(s:LiarState,id:string){
- const self=person(s,id),peek=s.peeks[id];return {actor:copy(self),actorId:id,round:s.round,difficulty:s.difficulty??'pro',tableRank:s.tableRank,ownHand:copy(s.hands[id]!),turn:s.turn,
+ // Recover only cards that this seat has itself held and submitted. The immutable
+ // deal is a receipt lookup by those authorized IDs, never a source of rival cards.
+ const playedIds=new Set(s.commands.flatMap(c=>c.kind==='PLAY'&&c.actorId===id?c.cardIds.filter(key=>key.startsWith(`${s.round}:`)):[]));
+ const ownPlayed=[...playedIds].flatMap(key=>{const card=s.deck.find(c=>c.id===key);return card?[{...card}]:[];});
+ const self=person(s,id),peek=s.peeks[id];return {actor:copy(self),actorId:id,round:s.round,difficulty:s.difficulty??'pro',tableRank:s.tableRank,ownHand:copy(s.hands[id]!),...(ownPlayed.length?{ownPlayed}:{}),turn:s.turn,
  actors:s.players.map(p=>({id:p.id,name:p.name,active:s.activeIds.includes(p.id),cards:s.hands[p.id]!.length,pulls:s.pulls[p.id]!,risk:s.activeIds.includes(p.id)?liarDeathRisk(s.pulls[p.id]!):1,score:s.scores[p.id]!})),
  lastPlay:s.lastPlay?{actorId:s.lastPlay.actorId,count:s.lastPlay.cards.length,serial:s.lastPlay.serial}:null,mustChallenge:mustChallengeLiar(s,id),history:copy(s.history),plays:copy(s.plays),peek:peek&&peek.round===s.round&&peek.serial===s.lastPlay?.serial?{hasFake:peek.hasFake}:null};
 }
 export type LiarObservation=ReturnType<typeof buildLiarObservation>;
 export type LiarAction={kind:'PLAY';cardIds:string[]}|{kind:'CHALLENGE'};
+export function liarUtilityCandidates(o:LiarObservation):AiCandidate<LiarAction>[] {
+ if(o.mustChallenge)return [{action:{kind:'CHALLENGE'},baseScore:200,tags:['callBluff'],label:'核验最后封存',decisive:true}];
+ const rows:AiCandidate<LiarAction>[]=[],risk=o.actors.find(p=>p.id===o.actorId)!.risk;
+ if(o.lastPlay){const revealed=o.history.filter(h=>h.authorId===o.lastPlay!.actorId),past=(revealed.filter(h=>!h.truth).length+1)/(revealed.length+3),ownTrue=o.ownHand.filter(c=>isTrueLiarCard(c,o.tableRank)).length;
+  const fake=o.peek?Number(o.peek.hasFake):Math.max(.05,Math.min(.95,.12+o.lastPlay.count*.12+past*.25+ownTrue*.025));rows.push({action:{kind:'CHALLENGE'},baseScore:20+(fake*2-1)*30-risk*8,tags:['callBluff','retaliate'],label:'质疑公开封存',decisive:o.peek?.hasFake===true});
+ }
+ // Enumerate all physical subsets; only a lone devil is legal, and no rival hand is consulted.
+ for(let mask=1;mask<1<<o.ownHand.length;mask++){const cards=o.ownHand.filter((_,i)=>mask&(1<<i));if(cards.length>3||cards.some(c=>c.devil)&&cards.length!==1)continue;const fake=cards.some(c=>!isTrueLiarCard(c,o.tableRank)),devil=cards[0]!.devil;
+  rows.push({action:{kind:'PLAY',cardIds:cards.map(c=>c.id)},baseScore:devil?32+o.actor.personality.risk*6:12+cards.length*7+(fake?o.actor.personality.risk*10-8:3)-risk*(fake?12:2),tags:devil?['bluff','retaliate']:fake?['bluff','offense']:['cooperate','control'],label:devil?'封存反制':'封存公开声明'});
+ }
+ return rows.map(row=>({...row,baseScore:Math.max(0,row.baseScore)}));
+}
 export function chooseLiarAction(o:LiarObservation,rng:RandomSource):LiarAction {
+ if(o.actor.aiBrain?.enabled){const collapse=mentalPolicy(o.actor,{gameId:'liarsDeck',round:o.round})?.collapse,forced=collapse&&collapse!=='NONE'?chooseLiarAction({...o,actor:{...o.actor,aiBrain:undefined}},rng):null;if(!forced)return resolveIsmctsAction({gameId:'liarsDeck',actor:o.actor,difficulty:o.difficulty,round:o.round},o,liarIsmctsAdapter,rng);return chooseUtilityAction({gameId:'liarsDeck',actor:o.actor,difficulty:o.difficulty,round:o.round},[{action:forced,baseScore:100,tags:[collapse==='FOLLOW'?'defense':'offense'],label:'高压既定反应',decisive:true}],rng);}
  const policy=mentalPolicy(o.actor,{gameId:'liarsDeck',round:o.round}),trueCards=o.ownHand.filter(c=>isTrueLiarCard(c,o.tableRank)),devil=o.ownHand.find(c=>c.devil),risk=o.actors.find(p=>p.id===o.actorId)!.risk;
  if(o.mustChallenge)return {kind:'CHALLENGE'};
  if(o.lastPlay){let chance=.18+o.lastPlay.count*.12+(o.difficulty==='rookie'?0:o.history.filter(h=>h.authorId===o.lastPlay!.actorId&&!h.truth).length*.08)-risk*.24;
@@ -109,7 +129,7 @@ export function chooseLiarAction(o:LiarObservation,rng:RandomSource):LiarAction 
 }
 export function applyLiarAction(s:LiarState,id:string,a:LiarAction){return a.kind==='CHALLENGE'?challengeLiar(s,id):playLiarCards(s,id,a.cardIds);}
 export function getLiarPublicView(s:LiarState,id='human'){const o=buildLiarObservation(s,id);return {gameId:s.gameId,round:s.round,status:s.status,turn:s.turn,tableRank:o.tableRank,actors:o.actors,ownHand:o.ownHand,lastPlay:o.lastPlay,mustChallenge:o.mustChallenge,peek:o.peek,history:o.history};}
-export function getLiarLedger(s:LiarState,_id='human'):LedgerFrame{return {gameId:s.gameId,matchId:s.matchId,round:s.round,actors:s.players.map(p=>({id:p.id,name:p.name})),events:[...s.plays.map(p=>({id:`${p.serial}:play`,actorId:p.actorId,round:p.round,kind:'play' as const,value:p.count,label:'公开封存张数'})),...s.history.flatMap(h=>h.shots.map(shot=>({id:`${h.round}:${shot.actorId}:shot`,actorId:shot.actorId,round:h.round,kind:'play' as const,value:shot.died?-1:0,label:shot.died?'本场退席':'公开空枪'})))]};}
+export function getLiarLedger(s:LiarState,_id='human'):LedgerFrame{return {gameId:s.gameId,matchId:s.matchId,round:s.round,actors:s.players.map(p=>({id:p.id,name:p.name})),events:[...s.plays.map(p=>({id:`${p.serial}:play`,actorId:p.actorId,round:p.round,kind:'play' as const,value:p.count,label:'公开封存张数'})),...s.history.map(h=>({id:`${h.round}:${h.authorId}:revealed-proof`,actorId:h.authorId,round:h.round,kind:'play' as const,label:'质疑翻牌公开核验',profileProof:{bluff:!h.truth,trap:h.devil&&h.declaredDevilTrap}})),...s.history.flatMap(h=>h.shots.map(shot=>({id:`${h.round}:${shot.actorId}:shot`,actorId:shot.actorId,round:h.round,kind:'play' as const,value:shot.died?-1:0,label:shot.died?'本场退席':'公开空枪'})))]};}
 export function getLiarResult(s:LiarState):MainMatchResult {
  if(s.status!=='FINISHED')throw Error('仍有多名参赛者未完成清算。');
  const rankingIds=[...s.players].sort((a,b)=>Number(s.activeIds.includes(b.id))-Number(s.activeIds.includes(a.id))||s.eliminatedAt[b.id]!-s.eliminatedAt[a.id]!||s.scores[b.id]!-s.scores[a.id]!||a.codename.localeCompare(b.codename)).map(p=>p.id),human=s.players.find(p=>p.isHuman)?.id;

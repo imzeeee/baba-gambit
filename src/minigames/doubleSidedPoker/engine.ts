@@ -1,3 +1,5 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import {chooseCfrDouble} from '../../ai/cfr/games/doubleSidedPoker';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -86,10 +88,10 @@ export function planDoubleTrap(s:DoubleState,id:string):DoubleState {
 /** The observer never reads the opponent back unless this actor has a paid receipt. */
 export function buildDoubleObservation(s:DoubleState,id:string){
  const p=s.players.find(p=>p.id===id);if(!p)throw Error('观察席位不存在。');const other=foe(s,id),peek=s.peeks[id];
- return {actorId:id,opponentId:other,round:s.round,status:s.status,turn:s.turn,firstId:s.firstId,face:s.face,own:{...s.cards[id]!},opponentFront:s.cards[other]!.front,opponentBack:peek?.round===s.round?peek.value:null,chips:{...s.chips},pot:s.pot,claimantId:s.claimantId,limits:doubleLimits(s,id),raises:s.raises,history:s.history.map(h=>clone(h)),personality:{...p.personality},...(p.psyche?{psyche:clone(p.psyche)}:{}),difficulty:s.difficulty};
+ return {actorId:id,opponentId:other,round:s.round,status:s.status,turn:s.turn,firstId:s.firstId,face:s.face,own:{...s.cards[id]!},opponentFront:s.cards[other]!.front,opponentBack:peek?.round===s.round?peek.value:null,chips:{...s.chips},pot:s.pot,claimantId:s.claimantId,limits:doubleLimits(s,id),raises:s.raises,history:s.history.map(h=>clone(h)),personality:{...p.personality},...(p.aiBrain?{aiBrain:clone(p.aiBrain)}:{}),...(p.psyche?{psyche:clone(p.psyche)}:{}),difficulty:s.difficulty};
 }
 export type DoubleObservation=ReturnType<typeof buildDoubleObservation>;
-export function chooseDoubleAction(o:DoubleObservation,rng:RandomSource=()=>.5):DoubleBet|{kind:'FACE';face:DoubleFace}{
+export function chooseDoubleActionLegacyV40(o:DoubleObservation,rng:RandomSource=()=>.5):DoubleBet|{kind:'FACE';face:DoubleFace}{
  const backs=o.opponentBack!==null?[o.opponentBack]:Array.from({length:5},(_,i)=>(o.opponentFront%2===0?1:2)+i*2),average=(values:number[])=>values.reduce((a,b)=>a+b,0)/values.length;
  const normal=(face:DoubleFace)=>average(backs.map(back=>{const d=(face==='FRONT'?o.own.front:o.own.back)-(face==='FRONT'?o.opponentFront:back);return d>0?1:d===0?.5:0;}));
  if(o.status==='SELECT_FACE')return {kind:'FACE',face:o.difficulty==='rookie'?(rng()<.5?'FRONT':'BACK'):normal('FRONT')>=normal('BACK')?'FRONT':'BACK'};
@@ -131,4 +133,10 @@ export function validateDoubleRuntime(value:unknown,players?:readonly Player[],m
   const uses=(state:DoubleState)=>state.loopholes?.uses.map(({gameId,round,humanId,fulfilled,benefit})=>({gameId,round,humanId,fulfilled,benefit}));if(JSON.stringify(uses(s))!==JSON.stringify(uses(replay)))return false;
   return Object.values(s.chips).every(n=>int(n))&&Object.values(s.chips).reduce((a,b)=>a+b,0)+s.pot===60;
  }catch{return false;}
+}
+
+export function chooseDoubleAction(o:DoubleObservation,rng:RandomSource=()=>.5):DoubleBet|{kind:'FACE';face:DoubleFace}{
+ const policy=mentalPolicy({id:o.actorId,personality:o.personality,psyche:o.psyche},{gameId:'doubleSidedPoker',round:o.round,opponentId:o.opponentId});
+ if(o.aiBrain?.enabled&&o.difficulty!=='rookie'&&(!policy||policy.collapse==='NONE')&&o.opponentBack===null)return chooseCfrDouble(o,rng);
+ return selectLegacyUtility("doubleSidedPoker",o,rng,brainRng=>chooseDoubleActionLegacyV40(o,brainRng));
 }

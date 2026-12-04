@@ -163,7 +163,7 @@ export function declareAuctionInterest(state: AuctionState, playerId: string, wa
 }
 
 /** The NPCs commit before receiving the human's sealed bid. No candidate can inspect another sealed bid. */
-export function prepareAuctionBids(state: AuctionState, rng: RandomSource = Math.random): AuctionState {
+export function prepareAuctionBids(state: AuctionState, rng: RandomSource = createSeededRng(`${state.rngSeed??0}:${state.matchId}:auction-lock:${state.round}`)): AuctionState {
   const human = state.players.find((player) => player.isHuman)!;
   if (state.status !== 'DECLARE' || state.declarations[human.id] === undefined) throw new Error('请先声明本轮是否争夺。');
   let prepared = state;

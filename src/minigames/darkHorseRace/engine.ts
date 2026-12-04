@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {registerGameExtension} from '../../v40/extensions';
 import {HORSE_TRACKS} from '../../v40/publicHelpers/cardFacts';
@@ -73,7 +74,7 @@ export function buildHorseObservation(s:DarkHorseState,actorId:string) {
     relationships:copy(s.relationships[actorId]??{}),contracts:copy(active(s).filter(c=>c.members.includes(actorId))).map(c=>({...c,plannedBetrayerIds:c.plannedBetrayerIds.filter(id=>id===actorId)})),difficulty:s.difficulty,profile:copy(s.profileSnapshot)};
 }
 export type HorseObservation=ReturnType<typeof buildHorseObservation>;
-export function chooseHorseOrder(o:HorseObservation,rng:RandomSource):HorseOrder {
+export function chooseHorseOrderLegacyV40(o:HorseObservation,rng:RandomSource):HorseOrder {
   const command=resolveIntelDirective(o.actor,'darkHorseRace',o.matchId??'')?.command;
   if(command?.kind==='PUSH_LANE')return {trade:'HOLD',trackIndex:command.lane,quantity:0,pushTrack:command.lane,push:Math.min(3,o.cash)};
   const policy=mentalPolicy(o.actor,{gameId:'darkHorseRace',round:o.round,alliedWithPlayer:o.contracts.some(c=>c.members.includes('human'))});
@@ -191,3 +192,5 @@ export function validateDarkHorseRuntime(v:unknown,players?:readonly Player[],ma
 registerGameExtension('darkHorseRace',{recalculateDecision:(value,id,rng)=>chooseHorseOrder(buildHorseObservation(value as DarkHorseState,id),rng)});
 
 registerEngineRuntime('darkHorseRace', {validate: (state, matchId) => validateDarkHorseRuntime(state, undefined, matchId)});
+
+export function chooseHorseOrder(o:HorseObservation,rng:RandomSource):HorseOrder{return selectLegacyUtility("darkHorseRace",o,rng,brainRng=>chooseHorseOrderLegacyV40(o,brainRng));}

@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -123,18 +124,18 @@ function boardValue(board:readonly (JanggiPiece|null)[],o:Pick<JanggiObservation
  const distance=(a:number,b:number)=>Math.abs(a%5-b%5)+Math.abs(Math.floor(a/5)-Math.floor(b/5));
  return (board.filter(p=>p?.ownerId===o.actorId).length-board.filter(p=>p?.ownerId===o.opponentId).length)*30+(distance(enemyKing,enemyGoal)-distance(ownKing,ownGoal))*5;
 }
-export function chooseJanggiOrder(o:JanggiObservation,rng:RandomSource):Animal[] {
+export function chooseJanggiOrderLegacyV40(o:JanggiObservation,rng:RandomSource):Animal[] {
  const shuffled=shuffle([...ANIMALS],rng);if(o.difficulty==='rookie')return shuffled;let board=o.board.map(p=>p?{...p}:null),remaining=[...shuffled],order:Animal[]=[];
  while(remaining.length){const options=remaining.map(card=>{const moves=legalJanggiMoves(board,o.actorId,card),best=moves.map(move=>({move,value:boardValue(appliedBoard(board,move),o)})).sort((a,b)=>b.value-a.value);return {card,value:best[0]?.value??-1000,move:best[0]?.move};}).sort((a,b)=>b.value-a.value);const option=options[0]!;order.push(option.card);remaining=remaining.filter(c=>c!==option.card);if(option.move)board=appliedBoard(board,option.move);}return order;
 }
-export function chooseJanggiMove(o:JanggiObservation,rng:RandomSource):JanggiMove {
+export function chooseJanggiMoveLegacyV40(o:JanggiObservation,rng:RandomSource):JanggiMove {
  const card=o.current?.cards[o.actorId];if(!card)throw Error('当前动物卡尚未公开。');const moves=legalJanggiMoves(o.board,o.actorId,card);if(!moves.length)throw Error('本步应自动跳过。');const policy=mentalPolicy(o.actor,{gameId:'cardJanggi',round:o.round,opponentId:o.opponentId});
  if(o.difficulty==='rookie'&&rng()<.55||policy?.collapse==='ALL_IN')return moves[Math.floor(rng()*moves.length)]!;
  const publicReply=o.pairTurn===0?o.current?.cards[o.opponentId]:undefined,known=o.peek.find(p=>p.index===o.index+1)?.animal,possible=publicReply?[publicReply]:known?[known]:o.opponentRemaining;
  const scored=moves.map(move=>{const next=appliedBoard(o.board,move);let value=boardValue(next,o);if(o.difficulty==='god'&&Math.abs(value)<90000){let worst=Infinity;for(const replyCard of possible)for(const reply of legalJanggiMoves(next,o.opponentId,replyCard)){const after=appliedBoard(next,reply);worst=Math.min(worst,boardValue(after,o));}if(Number.isFinite(worst))value=value*.2+worst*.8;}else if(Math.abs(value)<90000){const king=next.findIndex(p=>p?.ownerId===o.actorId&&p.king);if(possible.some(c=>legalJanggiMoves(next,o.opponentId,c).some(m=>m.to===king)))value-=65;}return {move,value:value+(rng()-.5)*(o.difficulty==='god'?.01:2)};}).sort((a,b)=>b.value-a.value);return scored[0]!.move;
 }
 export type JanggiAiAction={kind:'ORDER';order:Animal[]}|{kind:'MOVE';move:JanggiMove};
-export function chooseJanggiAction(o:JanggiObservation,rng:RandomSource):JanggiAiAction{return o.status==='PLAN'?{kind:'ORDER',order:chooseJanggiOrder(o,rng)}:{kind:'MOVE',move:chooseJanggiMove(o,rng)};}
+export function chooseJanggiActionLegacyV40(o:JanggiObservation,rng:RandomSource):JanggiAiAction{return o.status==='PLAN'?{kind:'ORDER',order:chooseJanggiOrder(o,rng)}:{kind:'MOVE',move:chooseJanggiMove(o,rng)};}
 export const applyJanggiAi=(s:JanggiState,id:string,a:JanggiAiAction)=>a.kind==='ORDER'?lockJanggiOrder(s,id,a.order):moveJanggi(s,id,a.move);
 export function getJanggiPublicView(s:JanggiState,id=s.players.find(p=>p.isHuman)?.id??s.players[0]!.id){const o=buildJanggiObservation(s,id),pair=o.current,visible=o.reveals.filter(r=>r.hand===s.hand&&r.cycle===s.cycle);return {gameId:s.gameId,round:s.round,hand:s.hand,handPly:s.handPly,cycle:s.cycle,index:s.index,status:s.status,turn:s.turn,firstId:s.firstId,priorityId:s.priorityId,winnerId:s.winnerId,board:o.board,own:{id,order:o.ownOrder,locked:o.locked[id]},opponent:{id:o.opponentId,locked:o.locked[o.opponentId],slots:ANIMALS.map((_,i)=>visible.find(r=>r.index===i)?.cards[o.opponentId]??null)},current:pair,peek:o.peek,actors:s.players.map(p=>({id:p.id,name:p.name,wins:s.wins[p.id]!,captures:s.captures[p.id]!,pieces:o.board.filter(q=>q?.ownerId===p.id).length})),last:s.events.at(-1)?clone(s.events.at(-1)!):null,planned:s.plans.some(p=>p.actorId===id&&p.hand===s.hand&&p.cycle===s.cycle),moves:pair&&s.turn===id?legalJanggiMoves(o.board,id,pair.cards[id]!):[]};}
 export function getJanggiLedger(s:JanggiState):LedgerFrame{return {gameId:s.gameId,matchId:s.matchId,round:s.round,actors:s.players.map(p=>({id:p.id,name:p.name})),events:s.events.flatMap(e=>[{id:`${e.id}:play`,actorId:e.actorId,round:e.round,kind:'play' as const,value:e.kind==='MOVE'?1:0,label:`公开${ANIMAL_NAMES[e.animal]}${e.kind==='SKIP'?'无步跳过':'行棋'}`},...(e.capturedId?[{id:`${e.id}:capture`,actorId:e.actorId,round:e.round,kind:'capture' as const,value:1,label:e.capturedKing?'吃大棋':'吃卫'}]:[])])};}
@@ -144,3 +145,9 @@ export function validateJanggiRuntime(value:unknown,players?:readonly Player[],m
  let r=createCardJanggi(s);for(const c of s.commands){if(!record(c))return false;if(c.kind==='DRAFT')r=draftJanggiOrder(r,c.actorId,c.order);else if(c.kind==='ORDER')r=lockJanggiOrder(r,c.actorId,c.order);else if(c.kind==='MOVE')r=moveJanggi(r,c.actorId,c.move);else if(c.kind==='NEXT')r=advanceJanggiHand(r);else if(c.kind==='PLAN')r=planJanggiChain(r,c.actorId);else if(c.kind==='PEEK'){r.players=r.players.map(p=>p.id===c.actorId?{...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}:p);r=burnJanggiPeek(r,c.actorId);}else return false;}
  const keys=['status','round','hand','handPly','cycle','index','pairTurn','turn','firstId','initialFirstId','priorityId','winnerId','board','orders','locked','reveals','handResults','wins','captures','events','positions','peeks','peekSlots','burnRounds','plans','commands']as const,uses=(v:LoopholeRuntime|undefined)=>(v?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.targetId,u.accepted,u.fulfilled,u.benefit]);return keys.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify(uses(r.loopholes))===JSON.stringify(uses(s.loopholes));
  }catch{return false;}}
+
+export function chooseJanggiOrder(o:JanggiObservation,rng:RandomSource):Animal[]{return selectLegacyUtility("cardJanggi",o,rng,brainRng=>chooseJanggiOrderLegacyV40(o,brainRng));}
+
+export function chooseJanggiMove(o:JanggiObservation,rng:RandomSource):JanggiMove{return selectLegacyUtility("cardJanggi",o,rng,brainRng=>chooseJanggiMoveLegacyV40(o,brainRng));}
+
+export function chooseJanggiAction(o:JanggiObservation,rng:RandomSource):JanggiAiAction{return selectLegacyUtility("cardJanggi",o,rng,brainRng=>chooseJanggiActionLegacyV40(o,brainRng));}

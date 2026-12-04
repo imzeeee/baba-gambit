@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -77,7 +78,7 @@ export function burnMancalaPreview(s:MancalaState,id:string):MancalaState {
 export function buildMancalaObservation(s:MancalaState,id:string){const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('没有该席位。');return {actor:copy(actor),actorId:id,difficulty:s.difficulty,rngSeed:s.rngSeed,placementCount:s.placementCount,round:s.round,status:s.status,turn:s.turn,seatOrder:[...s.seatOrder],board:s.board.map(stack=>[...stack]),scores:copy(s.scores),legal:legalMancalaSlots(s,id)};}
 export type MancalaObservation=ReturnType<typeof buildMancalaObservation>;
 const evalMancala=(s:Pick<MancalaState,'scores'>,id:string)=>balanceScore(s.scores[id]!)-Math.max(...Object.keys(s.scores).filter(p=>p!==id).map(p=>balanceScore(s.scores[p]!)))*.55;
-export function chooseMancalaAction(o:MancalaObservation,rng:RandomSource):{kind:'PLACE'|'SOW';slot:number} {
+export function chooseMancalaActionLegacyV40(o:MancalaObservation,rng:RandomSource):{kind:'PLACE'|'SOW';slot:number} {
  if(o.turn!==o.actorId||o.status==='FINISHED')throw Error('该席当前不能行动。');if(o.status==='SETUP')return {kind:'PLACE',slot:recommendedMancalaPlacement(o)};
  const policy=mentalPolicy(o.actor,{gameId:'balanceMancala',round:o.round,leading:mancalaRanking(o)[0]===o.actorId});
  const options=o.legal.map(slot=>{const m=mancalaMovePreview(o,slot);let utility=evalMancala(m,o.actorId)-evalMancala(o,o.actorId);
@@ -115,3 +116,5 @@ export function validateMancalaRuntime(value:unknown,players?:readonly Player[],
  const fields=['status','round','moveCount','placementCount','maxRounds','turn','seatOrder','board','remaining','scores','previewTurns','events','commands']as const;
  return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify((r.loopholes?.uses??[]).map(u=>[u.round,u.humanId,u.targetId,u.fulfilled,u.benefit]))===JSON.stringify((s.loopholes?.uses??[]).map(u=>[u.round,u.humanId,u.targetId,u.fulfilled,u.benefit]));
  }catch{return false;}}
+
+export function chooseMancalaAction(o:MancalaObservation,rng:RandomSource):{kind:'PLACE'|'SOW';slot:number}{return selectLegacyUtility("balanceMancala",o,rng,brainRng=>chooseMancalaActionLegacyV40(o,brainRng));}

@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
@@ -73,10 +74,11 @@ export function blastSiegeWall(s:SiegeState,id:string,wall:string):SiegeState {
 }
 export function buildSiegeObservation(s:SiegeState,id:string){
  const side=s.players.findIndex(p=>p.id===id);if(side<0)throw Error('对局席位无效。');
- return {actorId:id,side:side as SiegeSeat,turn:s.turn,status:s.status,round:s.round,difficulty:s.difficulty,board:[...s.board],walls:[...s.walls],setupIndex:s.setupIndex,history:s.history.map(h=>({round:h.round,actorId:h.actorId,from:h.from,to:h.to,wall:h.wall,zeroMove:h.zeroMove,territoryBefore:[...h.territoryBefore],territoryAfter:[...h.territoryAfter]}))};
+ const self=s.players[side]!;
+ return {actorId:id,...(self.aiBrain?{actor:clone(self)}:{}),side:side as SiegeSeat,turn:s.turn,status:s.status,round:s.round,difficulty:s.difficulty,board:[...s.board],walls:[...s.walls],setupIndex:s.setupIndex,history:s.history.map(h=>({round:h.round,actorId:h.actorId,from:h.from,to:h.to,wall:h.wall,zeroMove:h.zeroMove,territoryBefore:[...h.territoryBefore],territoryAfter:[...h.territoryAfter]}))};
 }
 export type SiegeObservation=ReturnType<typeof buildSiegeObservation>;
-export function chooseSiegeAction(o:SiegeObservation,rng:RandomSource):SiegeAction|number {
+export function chooseSiegeActionLegacyV40(o:SiegeObservation,rng:RandomSource):SiegeAction|number {
  if(o.status==='SETUP'){
  const free=o.board.map((v,i)=>v===null?i:-1).filter(i=>i>=0);if(!free.length)throw Error('没有布阵空格。');
  if(o.difficulty==='rookie')return free[Math.floor(rng()*free.length)]!;
@@ -122,3 +124,5 @@ export function validateSiegeRuntime(value:unknown,players?:readonly Player[],ma
 }
 
 registerEngineRuntime('siegeBlockade', {validate: (state, matchId) => validateSiegeRuntime(state, undefined, matchId)});
+
+export function chooseSiegeAction(o:SiegeObservation,rng:RandomSource):SiegeAction|number{return selectLegacyUtility("siegeBlockade",o,rng,brainRng=>chooseSiegeActionLegacyV40(o,brainRng));}

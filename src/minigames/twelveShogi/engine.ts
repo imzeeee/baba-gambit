@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,shogiSquareAttacked,isSafeShogiTry} from '../../v40/publicHelpers/shogiGeometry';
 export {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,shogiSquareAttacked,isSafeShogiTry} from '../../v40/publicHelpers/shogiGeometry';
@@ -101,7 +102,7 @@ export function undoShogiMove(s:TwelveShogiState,id:string):TwelveShogiState {
 export function buildShogiObservation(s:TwelveShogiState,actorId:string) {
   const side=s.players.findIndex(p=>p.id===actorId);if(side<0)throw new Error('观察者不在场。');
   const actor=s.players[side]!;
-  return {...clonePosition(s),actorSide:side as ShogiSeat,difficulty:s.difficulty,round:s.round,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
+  return {...clonePosition(s),actor:structuredClone(actor),actorSide:side as ShogiSeat,difficulty:s.difficulty,round:s.round,...(actor.psyche?{mentalActor:{id:actor.id,...(actor.aiBrain?{aiBrain:actor.aiBrain}:{}),personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
 }
 export type ShogiObservation=ReturnType<typeof buildShogiObservation>;
 function evaluate(p:ShogiPosition,side:ShogiSeat):number {
@@ -142,7 +143,7 @@ export function searchShogi(o:ShogiObservation,rng:RandomSource):ShogiSearchResu
   if(selected.length)best=selected[Math.min(selected.length-1,Math.floor(rng()*selected.length))]!;
   return {action:{...best},nodes:Math.min(nodes,budget),depth:completedDepth};
 }
-export function chooseShogiAction(o:ShogiObservation,rng:RandomSource):ShogiAction{return searchShogi(o,rng).action;}
+export function chooseShogiActionLegacyV40(o:ShogiObservation,rng:RandomSource):ShogiAction{return searchShogi(o,rng).action;}
 export function getShogiResult(s:TwelveShogiState):MinigameResult {
   if(s.status!=='FINISHED'||!s.winnerId)throw new Error('十二将棋尚未分出胜负。');
   const human=s.players.find(p=>p.isHuman),stats=human?s.telemetry[human.id]!:emptyStats();
@@ -178,3 +179,5 @@ export function validateTwelveShogiRuntime(v:unknown,players?:readonly Player[],
 }
 
 registerEngineRuntime('twelveShogi', {validate: (state, matchId) => validateTwelveShogiRuntime(state, undefined, matchId)});
+
+export function chooseShogiAction(o:ShogiObservation,rng:RandomSource):ShogiAction{return selectLegacyUtility("twelveShogi",o,rng,brainRng=>chooseShogiActionLegacyV40(o,brainRng));}

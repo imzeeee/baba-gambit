@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {latestLoophole,changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
@@ -66,7 +67,7 @@ export function inferContactRisk(o:ContactObservation,targetId:string):number {
   return Math.min(.95,risk);
 }
 function guarded(o:ContactObservation,targetId:string) {return o.contracts.find(c=>c.tactical?.type==='contact_guard'&&c.members.includes(targetId));}
-export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):ContactChoice {
+export function chooseContactInvitationLegacyV40(o:ContactObservation,rng:RandomSource):ContactChoice {
   if(resolveIntelDirective(o.actor,'silentContact',o.matchId??'')?.command?.kind==='CONTACT_PLAYER')return o.players.some(p=>p.id==='human')?'human':null;
   const policy=mentalPolicy(o.actor,{gameId:'silentContact',round:o.round}),p=mentalPersonality(o.actor,{gameId:'silentContact',round:o.round}),noise=o.difficulty==='rookie'?2:o.difficulty==='god'?.35:.8;
   let best:ContactChoice=null,bestUtility=(o.solitudeStreak>=1?-1:0)+(rng()-.5)*noise;
@@ -88,7 +89,7 @@ export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):C
   }
   return best;
 }
-export function chooseContactAcceptance(o:ContactObservation,inviterId:string,rng:RandomSource):boolean {
+export function chooseContactAcceptanceLegacyV40(o:ContactObservation,inviterId:string,rng:RandomSource):boolean {
   if(inviterId===o.actor.id||!o.relationships[inviterId])return false;
   if(inviterId==='human'&&resolveIntelDirective(o.actor,'silentContact',o.matchId??'')?.command?.kind==='CONTACT_PLAYER')return true;
   const policy=mentalPolicy(o.actor,{gameId:'silentContact',round:o.round,alliedWithPlayer:inviterId==='human'});
@@ -225,3 +226,7 @@ export function validateSilentContactRuntime(value:unknown,players?:readonly Pla
 function idListRound(value:unknown,max:number):boolean{return Array.isArray(value)&&value.length<=5&&new Set(value).size===value.length&&value.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
 
 registerEngineRuntime('silentContact', {validate: (state, matchId) => validateSilentContactRuntime(state, undefined, matchId)});
+
+export function chooseContactInvitation(o:ContactObservation,rng:RandomSource):ContactChoice{return selectLegacyUtility("silentContact",o,rng,brainRng=>chooseContactInvitationLegacyV40(o,brainRng));}
+
+export function chooseContactAcceptance(o:ContactObservation,inviterId:string,rng:RandomSource):boolean{return selectLegacyUtility("silentContact",o,rng,brainRng=>chooseContactAcceptanceLegacyV40(o,inviterId,brainRng));}

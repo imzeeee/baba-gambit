@@ -6,11 +6,12 @@ import {createSeededRng,shuffle,type RandomSource} from '../../utils/rng';
 import {record,validM3Players} from '../../m3/validation';
 import {mentalPolicy,mentalPersonality} from '../../v3/psychology/decision';
 import {highlight,recapId,prioritizeHighlights,type RoundRecap} from '../../v341/recapTypes';
+import {type AiCandidate} from '../../ai/kernel';
+import {chooseChoiceCfr} from '../../ai/cfr/games/choiceHoldem';
+import {CHOICE_KINDS,evaluateChoiceHand,compareChoiceHands,type ChoiceKind,type ChoiceBest} from '../../v40/publicHelpers/choiceEvaluation';
+export {CHOICE_KINDS,evaluateChoiceHand,compareChoiceHands,type ChoiceKind,type ChoiceBest} from '../../v40/publicHelpers/choiceEvaluation';
 
-export const CHOICE_KINDS=['HIGH','PAIR','TWO_PAIR','TRIPS','STRAIGHT','FULL_HOUSE','QUADS'] as const;
-export type ChoiceKind=typeof CHOICE_KINDS[number];
 export const CHOICE_LABELS:Record<ChoiceKind,string>={HIGH:'高牌',PAIR:'一对',TWO_PAIR:'两对',TRIPS:'三条',STRAIGHT:'顺子',FULL_HOUSE:'葫芦',QUADS:'四条'};
-export interface ChoiceBest {kind:ChoiceKind;main:number;kickers:number[]}
 export interface ChoiceDeal {initial:Record<string,number>;board:number[];split:[number,number]}
 export type ChoiceBet={kind:'CHECK'|'CALL'|'FOLD'}|{kind:'RAISE';amount:number};
 export interface ChoiceAction {actorId:string;street:1|2;kind:ChoiceBet['kind'];amount:number}
@@ -31,14 +32,6 @@ export const createChoiceDeck=()=>Array.from({length:5},(_,i)=>Array<number>(4).
 export function dealChoice(players:readonly Pick<Player,'id'>[],seed:number,round:number):ChoiceDeal {
  const deck=shuffle(createChoiceDeck(),createSeededRng(`${seed}:choice:${round}`));return {initial:Object.fromEntries(players.map((p,i)=>[p.id,deck[i]!])),board:deck.slice(2,5),split:[deck[5]!,deck[6]!]};
 }
-export function evaluateChoiceHand(values:readonly number[]):ChoiceBest {
- if(values.length!==5||!values.every(validCard)||values.some(n=>values.filter(x=>x===n).length>4))throw Error('须由五张1至5牌组成，点数最多四张。');
- const counts=new Map<number,number>();for(const n of values)counts.set(n,(counts.get(n)??0)+1);const groups=[...counts].sort((a,b)=>b[1]-a[1]||b[0]-a[0]),a=groups[0]!,b=groups[1]!;
- let kind:ChoiceKind='HIGH',kickers=[...values].sort((x,y)=>y-x);
- if(a[1]===4){kind='QUADS';kickers=[a[0],b[0]];}else if(a[1]===3&&b[1]===2){kind='FULL_HOUSE';kickers=[a[0],b[0]];}else if(groups.length===5){kind='STRAIGHT';kickers=[5];}else if(a[1]===3){kind='TRIPS';kickers=[a[0],...groups.slice(1).map(g=>g[0])];}else if(a[1]===2&&b[1]===2){kind='TWO_PAIR';kickers=[Math.max(a[0],b[0]),Math.min(a[0],b[0]),groups[2]![0]];}else if(a[1]===2){kind='PAIR';kickers=[a[0],...groups.slice(1).map(g=>g[0])];}
- return {kind,main:kickers[0]!,kickers};
-}
-export function compareChoiceHands(a:ChoiceBest,b:ChoiceBest):number {const rank=CHOICE_KINDS.indexOf(a.kind)-CHOICE_KINDS.indexOf(b.kind);if(rank)return rank;for(let i=0;i<Math.max(a.kickers.length,b.kickers.length);i++){const d=(a.kickers[i]??0)-(b.kickers[i]??0);if(d)return d;}return 0;}
 export function createChoiceHoldem(ctx:DeathMatchInitContext):ChoiceState {
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1)throw Error('选择德州需要两名参赛者。');const players=copy(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id),seed=ctx.rngSeed??1;
  return {gameId:'choiceHoldem',rulesVersion:1,players,contracts:copy(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),round:1,status:'BETTING',street:1,firstId:ids[0]!,turn:ids[0]!,deal:dealChoice(players,seed,1),offer:null,second:{},selection:null,chips:map(ids,19),roundStart:map(ids,20),pot:2,carryIn:0,contributions:map(ids,1),streetPaid:map(ids,0),currentBet:0,checks:0,raises:0,peekInfo:{},peekRounds:{},actions:[],history:[],winnerId:null,tiePriorityId:ids[createSeededRng(`${seed}:choice-priority`)()<.5?0:1]!};
@@ -87,11 +80,22 @@ export function buildChoiceObservation(s:ChoiceState,id:string){
  const p=s.players.find(p=>p.id===id);if(!p)throw Error('观察席位不存在。');const peek=s.peekInfo[id],ownCards=[s.deal.initial[id]!,...(s.second[id]!==undefined?[s.second[id]!]:[])];
  const knownBack=s.offer&&id===s.firstId?s.deal.split[1-s.offer.openIndex]!:peek?.round===s.round&&peek.kind==='OFFER'?peek.value:null;
  const publicSecond=s.offer&&s.selection&&(id===s.firstId?s.selection==='OPEN':s.selection==='HIDDEN')?s.offer.open:null,opponentKnownSecond=publicSecond??(s.selection&&(id===s.firstId||s.selection==='OPEN')?knownBack:null);
- return {actorId:id,opponentId:other(s,id),round:s.round,street:s.street,status:s.status,turn:s.turn,firstId:s.firstId,ownCards,opponentKnownSecond,publicCards:[...s.deal.board],splitCandidates:s.status==='ARRANGE'&&id===s.firstId?[...s.deal.split]:null,offer:s.offer?{open:s.offer.open,hidden:knownBack}:null,peek:peek?.round===s.round?{kind:peek.kind,value:peek.value}:null,chips:{...s.chips},pot:s.pot,limits:choiceLimits(s,id),raises:s.raises,history:publicHistory(s),personality:{...p.personality},...(p.psyche?{psyche:copy(p.psyche)}:{}),difficulty:s.difficulty};
+ return {actorId:id,opponentId:other(s,id),round:s.round,street:s.street,status:s.status,turn:s.turn,firstId:s.firstId,ownCards,opponentKnownSecond,publicCards:[...s.deal.board],splitCandidates:s.status==='ARRANGE'&&id===s.firstId?[...s.deal.split]:null,offer:s.offer?{open:s.offer.open,hidden:knownBack}:null,peek:peek?.round===s.round?{kind:peek.kind,value:peek.value}:null,chips:{...s.chips},pot:s.pot,limits:choiceLimits(s,id),raises:s.raises,history:publicHistory(s),personality:{...p.personality},...(p.aiBrain?{aiBrain:copy(p.aiBrain),actorName:p.name}:{}),...(p.psyche?{psyche:copy(p.psyche)}:{}),difficulty:s.difficulty};
 }
 export type ChoiceObservation=ReturnType<typeof buildChoiceObservation>;
 function unseen(o:ChoiceObservation){const deck=createChoiceDeck();const known=[...o.ownCards,...o.publicCards,...(o.offer&&o.ownCards.length<2?[o.offer.open]:[]),...(o.splitCandidates??[])];if(o.peek?.kind==='INITIAL')known.push(o.peek.value);if(o.peek?.kind==='OFFER'&&o.ownCards.length<2)known.push(o.peek.value);if(o.ownCards.length===2&&o.opponentKnownSecond!==null)known.push(o.opponentKnownSecond);for(const n of known){const i=deck.indexOf(n);if(i>=0)deck.splice(i,1);}return deck;}
+export type ChoiceDecision=ChoiceBet|{kind:'ARRANGE';openIndex:0|1}|{kind:'PICK';selection:'OPEN'|'HIDDEN'};
+export function choiceUtilityCandidates(o:ChoiceObservation,rng:RandomSource):AiCandidate<ChoiceDecision>[] {
+ const strength=(card:number)=>{const b=evaluateChoiceHand([...o.ownCards.slice(0,1),card,...o.publicCards]);return CHOICE_KINDS.indexOf(b.kind)*6+b.main;};
+ if(o.status==='ARRANGE'){if(!o.splitCandidates)throw Error('未获授权检视候选牌。');return ([0,1]as const).map(i=>({action:{kind:'ARRANGE',openIndex:i},baseScore:10+strength(o.splitCandidates![i===0?1:0])-strength(o.splitCandidates![i]!)*.25,tags:['bluff','control'],label:'摆出明暗报价'}));}
+ if(o.status==='CHOOSE'){if(!o.offer)throw Error('尚未摆牌。');const deck=unseen(o),open=strength(o.offer.open),hidden=o.offer.hidden!==null?strength(o.offer.hidden):deck.reduce((sum,c)=>sum+strength(c),0)/Math.max(1,deck.length);return [{action:{kind:'PICK',selection:'OPEN'},baseScore:5+open,tags:['defense','callBluff'],label:'接明牌核验'},{action:{kind:'PICK',selection:'HIDDEN'},baseScore:5+hidden,tags:['offense','callBluff'],label:'接暗牌反制'}];}
+ const collapse=mentalPolicy({id:o.actorId,personality:o.personality,psyche:o.psyche},{gameId:'choiceHoldem',round:o.round,opponentId:o.opponentId})?.collapse;if(collapse==='FOLLOW')return [{action:{kind:o.limits.toCall?'FOLD':'CHECK'},baseScore:100,tags:['defense'],label:'情绪止损',decisive:true}];if(collapse==='ALL_IN')return [{action:o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'},baseScore:100,tags:['offense'],label:'情绪抢攻',decisive:true}];
+ const pool=unseen(o),samples=o.difficulty==='rookie'?10:o.difficulty==='pro'?30:72;let wins=0;for(let i=0;i<samples;i++){const deck=[...pool],draw=()=>deck.splice(Math.floor(rng()*deck.length),1)[0]!,own=o.ownCards.length===2?o.ownCards:[o.ownCards[0]!,draw()],enemyA=o.peek?.kind==='INITIAL'?o.peek.value:draw(),enemyB=o.opponentKnownSecond??draw(),cmp=compareChoiceHands(evaluateChoiceHand([...own,...o.publicCards]),evaluateChoiceHand([enemyA,enemyB,...o.publicCards]));wins+=cmp>0?1:cmp===0?.5:0;}
+ const equity=wins/samples,cost=o.limits.toCall,rows:AiCandidate<ChoiceDecision>[]=[{action:{kind:'FOLD'},baseScore:5,tags:['defense'],label:'弃牌止损'}];if(!cost)rows.push({action:{kind:'CHECK'},baseScore:9+equity*7,tags:['defense','control'],label:'过牌保留选择'});else if(cost<=o.chips[o.actorId]!)rows.push({action:{kind:'CALL'},baseScore:5+(equity*o.pot-(1-equity)*cost)*3,tags:['callBluff'],label:'跟注核验'});
+ if(o.raises<4)for(let amount=1;amount<=o.limits.maxRaise;amount++)rows.push({action:{kind:'RAISE',amount},baseScore:5+(equity*(o.pot+amount)-(1-equity)*(cost+amount))*3,tags:equity>=.55?['offense']:['bluff','offense'],label:equity>=.55?'加注争池':'加注施压'});return rows.map(row=>({...row,baseScore:Math.max(0,row.baseScore)}));
+}
 export function chooseChoiceAction(o:ChoiceObservation,rng:RandomSource=()=>.5):ChoiceBet|{kind:'ARRANGE';openIndex:0|1}|{kind:'PICK';selection:'OPEN'|'HIDDEN'} {
+ if(o.aiBrain?.enabled)return chooseChoiceCfr(o,choiceUtilityCandidates(o,rng),rng);
  if(o.status==='ARRANGE'){
   const cards=o.splitCandidates;if(!cards)throw Error('未获授权检视候选牌。');if(o.difficulty==='rookie')return {kind:'ARRANGE',openIndex:rng()<.5?0:1};
   const strength=cards.map(n=>evaluateChoiceHand([...o.ownCards.slice(0,1),n,...o.publicCards])),better=compareChoiceHands(strength[0]!,strength[1]!)>=0?0:1;

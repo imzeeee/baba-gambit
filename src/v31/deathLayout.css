@@ -20,6 +20,9 @@
   .battle-frame[data-game=indianPoker] .v3-chip-pot{padding:8px 10px}
   .battle-frame[data-game=indianPoker] .main-decision .season-field{display:inline-flex;align-items:center;gap:8px;margin:3px 9px 3px 0}
   .battle-frame[data-game=indianPoker] .main-decision input{width:100px}
+  .battle-frame[data-game=indianPoker] .main-decision>p{font-size:11px;line-height:1.45;margin:3px 0}
+  .battle-frame[data-game=indianPoker] .main-decision>.button{display:inline-flex;width:auto;min-height:30px;margin:3px 0;padding:6px 10px}
+  .battle-frame[data-game=indianPoker] .main-decision .main-actions{gap:6px;margin:3px 0}
   .battle-frame[data-game=limitedRps] .v3-death-panel{min-height:305px;flex:1 0 305px}
   .battle-frame[data-game=limitedRps] .v3-rps-pool{margin:6px 0;gap:6px}
   .battle-frame[data-game=limitedRps] .v3-rps-pool>div{padding:5px 2px;gap:4px}

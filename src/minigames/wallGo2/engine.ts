@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -91,7 +92,7 @@ export function breakWallGoWall(s:WallState,id:string,wall:string):WallState {
 }
 export function buildWallGoObservation(s:WallState,id:string){const seat=seatOf(s,id),actor=s.players.find(p=>p.id===id);if(!actor)throw Error('席位无效。');return {actor:clone(actor),actorId:id,seat,board:clone(s.board),walls:[...s.walls],status:s.status,turn:s.turn,round:s.round,setupIndex:s.setupIndex,difficulty:s.difficulty,prioritySeat:seatOf(s,s.priorityId)};}
 export type WallObservation=ReturnType<typeof buildWallGoObservation>;
-export function chooseWallGoAction(o:WallObservation,rng:RandomSource):WallAction|number {
+export function chooseWallGoActionLegacyV40(o:WallObservation,rng:RandomSource):WallAction|number {
  if(o.status==='SETUP'){const free=o.board.flatMap((p,i)=>p?[]:[i]);return o.difficulty==='rookie'?free[Math.floor(rng()*free.length)]!:free.map(n=>({n,u:6-Math.abs(n%7-3)-Math.abs(Math.floor(n/7)-3)+rng()*.5})).sort((a,b)=>b.u-a.u)[0]!.n;}
  const actions=legalWallActions(o,o.seat);if(!actions.length)throw Error('本方无合法移动筑墙组合。');const policy=mentalPolicy(o.actor,{gameId:'wallGo2',round:o.round});
  if(o.difficulty==='rookie'&&policy?.collapse!=='FOLLOW')return actions[Math.floor(rng()*actions.length)]!;
@@ -124,3 +125,5 @@ export function validateWallGoRuntime(value:unknown,players?:readonly Player[],m
   return ['board','walls','round','status','turn','setupIndex','priorityId','winnerId','reason','history','breakUsedIds'].every(k=>JSON.stringify(r[k as keyof WallState])===JSON.stringify(s[k as keyof WallState]))&&JSON.stringify(uses(r.loopholes))===JSON.stringify(uses(s.loopholes));
  }catch{return false;}
 }
+
+export function chooseWallGoAction(o:WallObservation,rng:RandomSource):WallAction|number{return selectLegacyUtility("wallGo2",o,rng,brainRng=>chooseWallGoActionLegacyV40(o,brainRng));}

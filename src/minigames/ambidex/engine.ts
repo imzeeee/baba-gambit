@@ -10,6 +10,7 @@ import {mentalMemory,mentalPolicy} from '../../v3/psychology/decision';
 import {readPsyche,evolvePsyche} from '../../v3/psychology/engine';
 import type {NpcPsyche} from '../../v3/psychology/types';
 import {highlight,prioritizeHighlights,recapId,type RoundRecap} from '../../v341/recapTypes';
+import {chooseUtilityAction,type AiCandidate} from '../../ai/kernel';
 
 export type AmbidexChoice='ALLY'|'BETRAY';
 export type AmbidexStatement='PROMISE'|'SILENT'|'WARN';
@@ -83,7 +84,13 @@ export function ambidexBetrayalChance(o:AmbidexObservation):number {
 
  return clamp(chance,.03,.97);
 }
-export function chooseAmbidexChoice(o:AmbidexObservation,rng:RandomSource):AmbidexChoice{return rng()<ambidexBetrayalChance(o)?'BETRAY':'ALLY';}
+export function ambidexUtilityCandidates(o:AmbidexObservation):AiCandidate<AmbidexChoice>[] {
+ if(!o.opponentId)throw Error('轮空没有投票。');const enemy=o.opponentId,prior=o.history.flatMap(h=>h.pairs).filter(pair=>pair.members.includes(enemy)),betray=prior.filter(pair=>pair.choices[pair.members.indexOf(enemy)]==='BETRAY').length;
+ let hostile=(betray+1)/(prior.length+3)+(o.relationship?.grudge??0)/350-(o.relationship?.trust??0)/500;if(o.statements[enemy]==='WARN')hostile+=.2;if(o.statements[enemy]==='PROMISE')hostile-=.12;hostile=clamp(hostile,.04,.96);
+ const policy=mentalPolicy(o.actor,{gameId:'ambidex',round:o.round,opponentId:enemy}),choices:AmbidexChoice[]=policy?.collapse==='ALL_IN'?['BETRAY']:policy?.collapse==='FOLLOW'||policy?.noFirstBetrayal&&!inAmbidexTrap(o.bp[enemy]!)?['ALLY']:['ALLY','BETRAY'];
+ return choices.map(choice=>{let utility=0;for(const [their,p]of [['ALLY',1-hostile],['BETRAY',hostile]]as const){const [ownGain,theirGain]=ambidexPayoff(choice,their),after=o.bp[o.actorId]!+ownGain;utility+=p*(ownGain*4+(after>=9?35:0)-(after<=0?35:0)-(o.bp[enemy]!+theirGain>=9&&after<9?18:0));}if(choice==='ALLY'&&o.allied)utility+=3+o.actor.personality.loyalty*3;if(choice==='BETRAY'&&o.statements[o.actorId]==='PROMISE')utility-=4*o.actor.personality.loyalty;return {action:choice,baseScore:Math.max(0,15+utility),tags:choice==='ALLY'?['cooperate','defense']:['betray','retaliate','offense'],label:choice==='ALLY'?'履行互保':'阻断对手出线'};});
+}
+export function chooseAmbidexChoice(o:AmbidexObservation,rng:RandomSource):AmbidexChoice{if(o.actor.aiBrain?.enabled)return chooseUtilityAction({gameId:'ambidex',actor:o.actor,difficulty:o.difficulty,round:o.round},ambidexUtilityCandidates(o),rng);return rng()<ambidexBetrayalChance(o)?'BETRAY':'ALLY';}
 function updateBetrayal(n:AmbidexState,actorId:string,victimId:string,promised:boolean){
  const victim=person(n,victimId),human=person(n,actorId).isHuman,edge=n.relationships[victimId]?.[actorId];
  if(edge)n.relationships[victimId]![actorId]={...edge,trust:clamp(edge.trust-(promised?32:20),-100,100),grudge:clamp(edge.grudge+(promised?36:25),0,100)};

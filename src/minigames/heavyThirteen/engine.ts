@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -52,7 +53,7 @@ export function buildHeavyObservation(s:HeavyState,id:string){
  return {actor:copy(p),actorId:id,round:s.round,matchId:s.matchId,difficulty:s.difficulty??'pro',status:s.status,hands:[...(s.hands[id]??[])],tokens:{...s.tokens[id]!},trays:Object.fromEntries(HEAVY_COLORS.map(color=>[color,s.trays[color].map(c=>({rock:c.rock,actorId:c.actorId}))])) as Record<HeavyColor,{rock:number;actorId:string}[]>,participants:s.players.map(p=>({id:p.id,name:p.name,penalty:s.penalties[p.id]!})),history:s.history.map(h=>({round:h.round,choices:copy(h.choices),passOrder:[...h.passOrder],penalties:{...h.penalties}})),revealedChoices:s.status==='SUBMIT'?{}:copy(s.choices),ownChoice:s.choices[id]?{...s.choices[id]!}:null,queue:[...s.queue],deferred:[...s.deferred],deferredPhase:s.deferredPhase,pacts,peek:s.peeks[id]?.round===s.round?{...s.peeks[id]!}:null};
 }
 export type HeavyObservation=ReturnType<typeof buildHeavyObservation>;
-export function chooseHeavyChoice(o:HeavyObservation,rng:RandomSource):HeavyChoice {
+export function chooseHeavyChoiceLegacyV40(o:HeavyObservation,rng:RandomSource):HeavyChoice {
  const policy=mentalPolicy(o.actor,{gameId:'heavyThirteen',round:o.round,leading:o.participants.every(p=>p.penalty>=(o.participants.find(p=>p.id===o.actorId)?.penalty??0))});
  let options:HeavyChoice[]=[];
  for(const rock of o.hands)for(const token of [...HEAVY_COLORS,'wild'] as const)if(o.tokens[token]>0)for(const color of token==='wild'?HEAVY_COLORS:[token])options.push({rock,token,color});
@@ -74,7 +75,7 @@ export function chooseHeavyChoice(o:HeavyObservation,rng:RandomSource):HeavyChoi
  });
  ranked.sort((a,b)=>a.cost-b.cost);return ranked[0]!.c;
 }
-export function chooseHeavyPass(o:HeavyObservation,rng:RandomSource):boolean {
+export function chooseHeavyPassLegacyV40(o:HeavyObservation,rng:RandomSource):boolean {
  const own=o.revealedChoices[o.actorId];if(!own||o.deferredPhase)return false;
  const policy=mentalPolicy(o.actor,{gameId:'heavyThirteen',round:o.round});
  if(o.pacts.some(p=>p.type==='heavy_delay'&&(!p.betrays||policy?.noFirstBetrayal)))return true;
@@ -223,3 +224,7 @@ export function validateHeavyRuntime(value:unknown,players?:readonly Player[],ma
   return verifyPublicHistory(s);
  }catch{return false;}
 }
+
+export function chooseHeavyChoice(o:HeavyObservation,rng:RandomSource):HeavyChoice{return selectLegacyUtility("heavyThirteen",o,rng,brainRng=>chooseHeavyChoiceLegacyV40(o,brainRng));}
+
+export function chooseHeavyPass(o:HeavyObservation,rng:RandomSource):boolean{return selectLegacyUtility("heavyThirteen",o,rng,brainRng=>chooseHeavyPassLegacyV40(o,brainRng));}

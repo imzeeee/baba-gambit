@@ -1,3 +1,6 @@
+import {createSeededRng as deterministicFallback} from '../../utils/rng';
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import type {KernelActor,DifficultyInput} from '../../ai/kernel/types';
 import { bluffCatchBonus, evaluateTilt, sampleSoftmax, softmax } from '../../ai/utilityCore';
 import type { EffectivePersonality, UtilityCandidate, WeightedCandidate } from '../../types/ai';
 import type { Player } from '../../types/game';
@@ -24,6 +27,10 @@ export interface CardDecision {
   effective: EffectivePersonality;
   probabilities: WeightedCandidate<{ card: CardValue; strategy: CardStrategy }>[];
 }
+type CfrBlackWhiteChooser=(o:AiObservation,actor:KernelActor,difficulty:DifficultyInput,rng:RandomSource)=>CardValue;
+let cfrBlackWhite:CfrBlackWhiteChooser|undefined;
+/** The lazy game runtime installs its policy; root mirror imports never fetch its table. */
+export function registerBlackWhiteCfr(choose:CfrBlackWhiteChooser):void{cfrBlackWhite=choose;}
 
 /** Maximum-entropy estimate: spent colors remove parity mass, never reveal spent values. */
 export function estimateOpponent(observation: AiObservation): number {
@@ -54,11 +61,11 @@ function opponentDistribution(observation: AiObservation): { card: CardValue; we
 }
 
 /** No private opponent fields are accepted by this decision function. */
-export function chooseCard(
+export function chooseCardLegacyV40(
   observation: AiObservation,
-  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'|'id'|'psyche'>>,
+  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'|'id'|'psyche'|'aiBrain'>>,
   day: number,
-  rng: RandomSource = Math.random,
+  rng: RandomSource = deterministicFallback('src/minigames/blackAndWhite/ai.ts'),
   difficulty: DifficultyLevel = 'pro',
   profile: Partial<PlayerProfile> = {},
 ): CardDecision {
@@ -131,4 +138,20 @@ export function chooseCard(
   const probabilities = softmax(candidates, logic);
   const action = sampleSoftmax(candidates, logic, rng);
   return { ...action, expectedOpponent, effective, probabilities };
+}
+
+export function chooseCard(
+  observation: AiObservation,
+  player: Pick<Player, 'personality' | 'memory' | 'pieces' | 'tempChips'> & Partial<Pick<Player, 'isTilted'|'id'|'psyche'|'aiBrain'>>,
+  day: number,
+  rng: RandomSource = deterministicFallback('src/minigames/blackAndWhite/ai.ts'),
+  difficulty: DifficultyLevel = 'pro',
+  profile: Partial<PlayerProfile> = {},
+): CardDecision{
+ const policy=mentalPolicy(player,{gameId:'blackAndWhite',round:observation.round,leading:observation.scores[observation.ownSeat]>observation.scores[oppositeSeat(observation.ownSeat)]});
+ if(cfrBlackWhite&&player.aiBrain?.enabled&&difficulty!=='rookie'&&!forcedHeavy(policy)&&policy?.collapse!=='FOLLOW'&&!(policy&&policy.bluffBias<=-.5)&&!observation.peekInfo){
+  const card=cfrBlackWhite(observation,player,difficulty,rng),strategy:CardStrategy=card<=1?'BLUFF':card<=2?'SACRIFICE':card>=7?'DOMINATE':'PRECISION';
+  return {card,strategy,expectedOpponent:estimateOpponent(observation),effective:evaluateTilt(mentalPersonality(player),{day,pieceCount:player.pieces.length}),probabilities:[{action:{card,strategy},utility:100,probability:1}]};
+ }
+ return selectLegacyUtility("blackAndWhite",observation,rng,brainRng=>chooseCardLegacyV40(observation,player,day,brainRng,difficulty,profile),player,difficulty);
 }

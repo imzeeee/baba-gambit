@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import { randomIndex, shuffle, type RandomSource } from '../utils/rng';
 
 export const LIGHTS_SIZE = 3;
@@ -40,7 +41,7 @@ export function solveLightsOut(board: readonly boolean[]): number[] | null {
 }
 
 /** Scramble a solved board with 4–7 distinct legal presses: the inverse is always within 8 steps. */
-export function createLightsOut(rng: RandomSource = Math.random): LightsBoard {
+export function createLightsOut(rng: RandomSource = deterministicFallback('src/meta/puzzles.ts')): LightsBoard {
   const count = 4 + randomIndex(4, rng);
   const presses = shuffle(Array.from({ length: 9 }, (_, index) => index), rng).slice(0, count);
   const board = presses.reduce((current, index) => toggleLightsOut(current, index), Array<boolean>(9).fill(false));
@@ -56,7 +57,7 @@ export interface LightsOutGame {
   status: PuzzleStatus;
 }
 
-export function createLightsOutGame(rng: RandomSource = Math.random): LightsOutGame {
+export function createLightsOutGame(rng: RandomSource = deterministicFallback('src/meta/puzzles.ts')): LightsOutGame {
   return { kind: 'LIGHTS_OUT', board: createLightsOut(rng), stepsUsed: 0, maxSteps: LIGHTS_MAX_STEPS, status: 'PLAYING' };
 }
 
@@ -72,7 +73,7 @@ function validateSymbols(symbols: readonly number[], label: string): void {
     || new Set(symbols).size !== 4) throw new Error(`${label}必须为六种符号中四个互不重复的符号。`);
 }
 
-export function createMastermind(rng: RandomSource = Math.random): number[] {
+export function createMastermind(rng: RandomSource = deterministicFallback('src/meta/puzzles.ts')): number[] {
   return shuffle(Array.from({ length: MASTERMIND_SYMBOL_COUNT }, (_, index) => index), rng).slice(0, 4);
 }
 
@@ -98,7 +99,7 @@ export interface MastermindGame {
   status: PuzzleStatus;
 }
 
-export function createMastermindGame(rng: RandomSource = Math.random): MastermindGame {
+export function createMastermindGame(rng: RandomSource = deterministicFallback('src/meta/puzzles.ts')): MastermindGame {
   return { kind: 'MASTERMIND', secret: createMastermind(rng), attempts: [], maxAttempts: MASTERMIND_MAX_ATTEMPTS, status: 'PLAYING' };
 }
 

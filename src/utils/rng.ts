@@ -1,4 +1,4 @@
-/** All rule and AI functions accept this source; production defaults to Math.random. */
+/** All rule and AI functions accept this source; defaults use a repeatable seed. */
 export type RandomSource = () => number;
 
 /** Mulberry32, useful for reproducible simulations without global random state. */
@@ -18,7 +18,7 @@ function hashSeed(seed: string): number {
   return hash >>> 0;
 }
 
-export function randomIndex(length: number, rng: RandomSource = Math.random): number {
+export function randomIndex(length: number, rng: RandomSource = createSeededRng(0)): number {
   if (!Number.isInteger(length) || length <= 0) throw new Error('随机池不能为空。');
   const value = rng();
   if (!Number.isFinite(value) || value < 0 || value >= 1) {
@@ -27,7 +27,7 @@ export function randomIndex(length: number, rng: RandomSource = Math.random): nu
   return Math.floor(value * length);
 }
 
-export function shuffle<T>(values: readonly T[], rng: RandomSource = Math.random): T[] {
+export function shuffle<T>(values: readonly T[], rng: RandomSource = createSeededRng(0)): T[] {
   const result = [...values];
   for (let index = result.length - 1; index > 0; index--) {
     const next = randomIndex(index + 1, rng);

@@ -109,7 +109,12 @@ function bettingLedger(s:IndianPokerState|LimitedRpsState,gameId:string):LedgerF
   for(const p of s.players)events.push({id:`${s.round}:${p.id}:chips`,actorId:p.id,round:s.round,kind:'chips',value:s.chips[p.id],label:'当前公开筹码'});
   return withPublicPieces({gameId,matchId:s.matchId,round:s.round,actors:actors(s.players),events},s.players);
 }
-export const buildPokerLedgerFrame=(s:IndianPokerState)=>bettingLedger(s,'indianPoker');
+export const buildPokerLedgerFrame=(s:IndianPokerState)=>{
+ const frame=bettingLedger(s,'indianPoker'),human=s.players.find(p=>p.isHuman);
+ if(human)for(const h of s.history){if(h.foldedId||!h.actions.some(a=>a.actorId===human.id&&['RAISE','CALL'].includes(a.kind)))continue;
+  frame.events.push({id:`${h.round}:${human.id}:public-showdown`,actorId:human.id,round:h.round,kind:'play',label:'已公开摊牌核验',profileProof:{bluff:h.cards[human.id]!<=3}});
+ }return frame;
+};
 export const buildRpsLedgerFrame=(s:LimitedRpsState)=>bettingLedger(s,'limitedRps');
 export function buildDiceLedgerFrame(s:LiarsDiceState):LedgerFrame{
   const rows=[...s.history.map(h=>({round:h.round,calls:h.calls})),...(!s.history.some(h=>h.round===s.round)?[{round:s.round,calls:s.calls}]:[])];

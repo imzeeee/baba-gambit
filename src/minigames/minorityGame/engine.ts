@@ -181,7 +181,7 @@ export function buildMinorityObservation(state: MinorityState, playerId: string)
   };
 }
 
-export function declareMinorityRound(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = Math.random): MinorityState {
+export function declareMinorityRound(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = createSeededRng(`${state.rngSeed??0}:${state.matchId}:minority-declare:${state.round}`)): MinorityState {
   if (state.phase !== 'DECLARE') throw new Error('当前不是公开表态阶段。');
   const human = state.players.find((player) => player.isHuman && state.activeIds.includes(player.id));
   if (human && !validSide(humanSide)) throw new Error('请先选择公开表态 A 或 B。');
@@ -213,7 +213,7 @@ export function lockMinorityVote(state: MinorityState, playerId: string, side: V
 }
 
 /** All AI votes are computed before any actual human vote is stored. */
-export function lockMinorityVotes(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = Math.random, humanConfidence: MinorityConfidence = 1): MinorityState {
+export function lockMinorityVotes(state: MinorityState, humanSide?: VoteSide, rng: RandomSource = createSeededRng(`${state.rngSeed??0}:${state.matchId}:minority-lock:${state.round}`), humanConfidence: MinorityConfidence = 1): MinorityState {
   if (humanConfidence !== 1 && humanConfidence !== 2) throw new Error('信心倍率只能选择 1x 或 2x。');
   if (state.phase !== 'VOTE' || Object.keys(state.votes).length) throw new Error('本轮投票已锁定或无法提交。');
   const human = state.players.find((player) => player.isHuman && state.activeIds.includes(player.id));

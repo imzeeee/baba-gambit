@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../ai/kernel/legacy';
 import {registerEngineRuntime} from '../v2/engineRuntimeRegistry';
 import {resolveIntelDirective,getIntelTarget} from '../v3/intrigue/intel';
 import {latestLoophole,type WithLoopholes} from '../v3/intrigue/loopholeTypes';
@@ -50,7 +51,7 @@ function promiseChoice(c:SecretContract,id:string,gameId:NewMainId):MainChoice|n
   if(gameId==='commonsPlunder') return c.tactical?.type==='commons_pact'?'BUILD':c.tactical?.type==='commons_trap'?(first?'RAID':'BUILD'):null;
   return null;
 }
-export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice {
+export function chooseNewMainLegacyV40(o:Observation,rng:RandomSource):MainChoice {
   const command=resolveIntelDirective(o.actor,o.gameId,o.matchId??'')?.command;
   if(command?.kind==='BUILD')return 'BUILD';
   if(command?.kind==='LOW_NUMBER')return 0;
@@ -216,3 +217,5 @@ export function validateNewMainRuntime(value:unknown,players?:readonly Player[],
 for (const id of ['commonsPlunder', 'goldenMean']) registerEngineRuntime(id, {
   validate: (state, matchId) => validateNewMainRuntime(state, undefined, matchId) && state.gameId === id,
 });
+
+export function chooseNewMain(o:Observation,rng:RandomSource):MainChoice{return selectLegacyUtility(o.gameId,o,rng,brainRng=>chooseNewMainLegacyV40(o,brainRng));}

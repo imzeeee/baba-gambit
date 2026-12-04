@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -81,7 +82,7 @@ const publicRound=(h:ZooRound)=>({round:h.round,groups:copy(h.groups),totals:{..
 /** Only this seat's private objective/budget; other seats expose the first target animal only. */
 export function buildZooObservation(s:ZooState,id:string){const self=person(s,id),peek=s.peeks[id];return {actor:copy(self),actorId:id,round:s.round,status:s.status,difficulty:s.difficulty??'pro',board:[...s.board],groups:copy(s.groups),sequence:[...s.sequences[id]!] as [ZooAnimal,ZooAnimal,ZooAnimal],condition:{...s.conditions[id]!},budget:s.budgets[id]!,actors:s.players.map(p=>({id:p.id,name:p.name,first:s.sequences[p.id]![0]})),history:s.history.map(publicRound),ownBids:s.history.map(h=>({round:h.round,...h.bids[id]!})),ownBid:s.bids[id]?{...s.bids[id]!}:null,placements:copy(s.placements),winnerGroup:s.winnerGroup,placerId:s.placerId,peek:peek?.round===s.round?{...peek}:null};}
 export type ZooObservation=ReturnType<typeof buildZooObservation>;
-export function chooseZooBid(o:ZooObservation,rng:RandomSource):ZooBid {
+export function chooseZooBidLegacyV40(o:ZooObservation,rng:RandomSource):ZooBid {
  const policy=mentalPolicy(o.actor,{gameId:'zoo',round:o.round});
  if(o.difficulty==='rookie')return {group:rng()<.5?'A':'B',amount:policy?.collapse==='ALL_IN'?o.budget:policy?.collapse==='FOLLOW'?0:Math.min(o.budget,Math.floor(rng()*7))};
  const interest=(g:ZooGroup)=>o.groups[g].filter(a=>o.sequence.includes(a)).length;
@@ -92,7 +93,7 @@ export function chooseZooBid(o:ZooObservation,rng:RandomSource):ZooBid {
  if(policy?.collapse==='ALL_IN')amount=o.budget;else if(policy?.collapse==='FOLLOW')amount=0;
  return {group:scores[0]!.g,amount};
 }
-export function chooseZooColumn(o:ZooObservation,rng:RandomSource):number {
+export function chooseZooColumnLegacyV40(o:ZooObservation,rng:RandomSource):number {
  if(!o.winnerGroup)throw Error('本轮尚未确定摆放组。');const animal=o.groups[o.winnerGroup][o.placements.length]!;
  const options=Array.from({length:5},(_,c)=>c).filter(c=>zooColumnHeight(o.board,c)<5),score=(board:(ZooAnimal|null)[])=>zooScore(board,o.sequence,o.condition);
  const ranked=options.map(c=>{const after=dropZooAnimal(o.board,c,animal).board;let value=score(after)*10;
@@ -115,3 +116,7 @@ function verifyZooReplay(s:ZooState):boolean {let r=createZoo(s,false);if(s.comm
  const fields=['round','status','turn','board','sequences','conditions','budgets','groups','bids','totals','groupCounts','winnerGroup','placerId','placements','peeks','burnRounds','history'] as const;
  const plans=(v:ZooState)=>(v.loopholes?.uses??[]).map(u=>({round:u.round,humanId:u.humanId,accepted:u.accepted,fulfilled:u.fulfilled,benefit:u.benefit}));return fields.every(k=>JSON.stringify(r[k])===JSON.stringify(s[k]))&&JSON.stringify(plans(r))===JSON.stringify(plans(s));}
 export function validateZooRuntime(value:unknown,players?:readonly Player[],matchId?:string):value is ZooState {try{if(!record(value))return false;const s=value as unknown as ZooState;if(s.gameId!=='zoo'||s.rulesVersion!==1||!validM3Players(s.players,[4,6],players)||typeof s.matchId!=='string'||matchId&&s.matchId!==matchId||!int(s.day,1,100)||!int(s.rngSeed,0,0xffffffff)||!int(s.round,1,5)||!Array.isArray(s.commands)||!Array.isArray(s.history)||!Array.isArray(s.contracts)||!record(s.relationships)||!Array.isArray(s.socialSignals)||!['rookie','pro','god'].includes(s.difficulty??'pro'))return false;return verifyZooReplay(s);}catch{return false;}}
+
+export function chooseZooBid(o:ZooObservation,rng:RandomSource):ZooBid{return selectLegacyUtility("zoo",o,rng,brainRng=>chooseZooBidLegacyV40(o,brainRng));}
+
+export function chooseZooColumn(o:ZooObservation,rng:RandomSource):number{return selectLegacyUtility("zoo",o,rng,brainRng=>chooseZooColumnLegacyV40(o,brainRng));}

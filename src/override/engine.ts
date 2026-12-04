@@ -1,3 +1,4 @@
+import {createSeededRng as deterministicFallback} from '../utils/rng';
 import {
   ALL_CARDS, advanceRound, cardColor, createMatch, lockCard, resolveRound,
   type BlackAndWhiteState, type CardValue, type Seat,
@@ -162,7 +163,7 @@ export function advanceOverrideRound(state: OverrideBattleState): OverrideBattle
 }
 
 /** Each overtime draw has its own purchase window. Paid rules expire even after a tied draw. */
-export function resolveOverrideTiebreak(state: OverrideBattleState, rng: RandomSource = Math.random): OverrideBattleState {
+export function resolveOverrideTiebreak(state: OverrideBattleState, rng: RandomSource = deterministicFallback('src/override/engine.ts')): OverrideBattleState {
   if (state.match.status !== 'TIEBREAK') throw new Error('当前不需要抽牌加赛。');
   const human = ALL_CARDS[randomIndex(ALL_CARDS.length, rng)]!;
   const ai = ALL_CARDS[randomIndex(ALL_CARDS.length, rng)]!;

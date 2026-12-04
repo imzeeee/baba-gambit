@@ -1,3 +1,6 @@
+import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
+import {pointRouletteIsmcts} from '../../ai/ismcts/games/pointRoulette';
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -48,11 +51,11 @@ export function firePoint(s:PointState):PointState{
 export function canPeekPoint(s:PointState,id:string,targetId:string){return s.status==='ACTING'&&s.turn===id&&targetId!==id&&s.players.some(p=>p.id===targetId)&&!s.burnSteps[id]?.includes(s.serial)&&!s.modifier?.disablePieceBurn&&!!actor(s,id).pieces.length;}
 export function burnPointPeek(s:PointState,id:string,targetId:string){if(!canPeekPoint(s,id,targetId))throw Error('只在本人行动前可查一席余点，同一步不可重复付费。');const n=clone(s);n.peeks[id]={step:s.serial,targetId,credits:s.credits[targetId]!};n.burnSteps[id]=[...(s.burnSteps[id]??[]),s.serial];n.players=n.players.map(p=>p.id===id?{...p,pieces:p.pieces.slice(1)}:p);n.commands.push({kind:'PEEK',actorId:id,targetId});return n;}
 export function planPointTrap(s:PointState,id:string){if(s.status!=='ACTING'||s.turn!==id||s.charge<4||s.loopholes?.uses.length)throw Error('仅篡改槽4或5点且本人行动前可登记一次。');return {...clone(s),loopholes:{version:1 as const,uses:[{gameId:'pointRoulette',round:s.round,humanId:id,accepted:true}]},commands:[...s.commands,{kind:'TRAP' as const,actorId:id}]};}
-function publicPointEvent(h:PointEvent,id:string){return {step:h.step,kind:h.kind,actorId:['CONTRIBUTE','SWAP'].includes(h.kind)&&h.actorId!==id?null:h.actorId,from:h.from,to:h.to,charge:h.charge,epoch:h.epoch,...(h.kind==='PUBLIC'||h.kind==='PRIVATE'&&h.actorId===id?{pair:h.pair,live:h.live}:{}),...(h.kind==='SHOT'?{hit:h.hit,barrel:h.barrel}:{}),...(h.actorId===id?{ownCost:h.cost}:{}),...(h.ranks?{ranks:[...h.ranks]}:{})};}
+function publicPointEvent(h:PointEvent,id:string){return {step:h.step,kind:h.kind,actorId:['CONTRIBUTE','SWAP'].includes(h.kind)&&h.actorId!==id?null:h.actorId,from:h.from,to:h.to,charge:h.charge,epoch:h.epoch,...(h.kind==='PUBLIC'||h.kind==='PRIVATE'&&h.actorId===id?{pair:h.pair,live:h.live}:{}),...(h.kind==='SHOT'?{hit:h.hit,barrel:h.barrel}:{}),...(h.kind==='SWAP'&&h.actorId===id?{pair:h.pair}:{}),...(h.actorId===id?{ownCost:h.cost}:{}),...(h.ranks?{ranks:[...h.ranks]}:{})};}
 export function buildPointObservation(s:PointState,id:string){const self=actor(s,id);return {actor:clone(self),actorId:id,round:s.round,serial:s.serial,status:s.status,turn:s.turn,difficulty:s.difficulty,seatOrder:[...s.seatOrder],names:Object.fromEntries(s.players.map(p=>[p.id,p.name])),muzzle:s.muzzle,charge:s.charge,epoch:s.epoch,ownCredits:s.credits[id]!,liveTotal:pointLiveCount(s.players.length),exhausted:s.exhaustedCount,publicChecks:s.publicChecks.map(c=>({...c})),ownChecks:(s.privateChecks[id]??[]).map(c=>({...c})),history:s.events.map(h=>publicPointEvent(h,id)),hits:{...s.hits},shotIndex:s.shotIndex,peek:s.peeks[id]?{...s.peeks[id]}:null};}
 export type PointObservation=ReturnType<typeof buildPointObservation>;
 export function pointProbabilities(o:PointObservation):number[]{const size=o.seatOrder.length,clues=[...o.publicChecks,...o.ownChecks].filter(c=>c.epoch===o.epoch),valid:boolean[][]=[];for(let bits=0;bits<2**size;bits++){const row=Array.from({length:size},(_,i)=>!!(bits&(1<<i)));if(row.filter(Boolean).length!==o.liveTotal||clues.some(c=>Number(row[c.pair])+Number(row[(c.pair+1)%size])!==c.live))continue;valid.push(row);}return Array.from({length:size},(_,i)=>valid.length?valid.filter(r=>r[i]).length/valid.length:o.liveTotal/size);}
-export function choosePointAction(o:PointObservation,rng:RandomSource):PointAction|{kind:'SWAP';pair:number}{
+export function choosePointActionLegacyV40(o:PointObservation,rng:RandomSource):PointAction|{kind:'SWAP';pair:number}{
  const probs=pointProbabilities(o),size=o.seatOrder.length,self=o.seatOrder.indexOf(o.actorId),policy=mentalPolicy(o.actor,{gameId:'pointRoulette',round:o.round}),danger=(muzzle:number)=>probs[(self-muzzle+size)%size]!;
  if(o.status==='SWAPPING'){const desired=(self-o.muzzle+size)%size;return {kind:'SWAP',pair:probs[desired]!>probs[(desired+1)%size]!?desired:(desired-1+size)%size};}
  if(o.ownCredits<1)throw Error('已无行动点。');
@@ -81,3 +84,5 @@ export function validatePointRuntime(value:unknown,players?:readonly Player[],ma
 
 
 
+
+export function choosePointAction(o:PointObservation,rng:RandomSource):PointAction|{kind:'SWAP';pair:number}{const collapse=mentalPolicy(o.actor,{gameId:'pointRoulette',round:o.round})?.collapse;if(o.actor.aiBrain?.enabled&&(o.actor.aiBrain.legacyThroughRound??0)<o.round&&collapse!=='ALL_IN'&&collapse!=='FOLLOW')return resolveIsmctsAction({gameId:'pointRoulette',actor:o.actor,difficulty:o.difficulty,round:o.round},o,pointRouletteIsmcts,rng);return selectLegacyUtility("pointRoulette",o,rng,brainRng=>choosePointActionLegacyV40(o,brainRng));}

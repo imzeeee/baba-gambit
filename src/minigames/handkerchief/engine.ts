@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -38,7 +39,7 @@ export interface HandObservation {actor:Player;actorId:string;role:HandRole;roun
 /** Only the acting seat's own psychology and settled public outcomes are available. */
 export function buildHandObservation(s:HandState,id:string):HandObservation {const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('没有该席。');return {actor:copy(actor),actorId:id,role:handRole(s,id),round:s.round,difficulty:s.difficulty,toxins:{...s.toxins},checks:{...s.checks},history:copy(s.history),clockElapsed:s.clockElapsed,leapRevealed:s.leapRevealed,publicDeadline:s.leapRevealed?61:60};}
 /** END follows the public minute endpoint when it actually arrives, not a future leap flag. */
-export function chooseHandPlan(o:HandObservation,rng:RandomSource=()=>.5):HandPlan {
+export function chooseHandPlanLegacyV40(o:HandObservation,rng:RandomSource=()=>.5):HandPlan {
  const policy=mentalPolicy(o.actor,{gameId:'handkerchief',round:o.round}),panic=policy?.collapse,risk=o.actor.personality?.risk??.5,own=o.toxins[o.actorId]??0,opponent=Object.keys(o.toxins).find(id=>id!==o.actorId)!,past=o.history.filter(h=>o.role==='C'?h.dropperId===opponent:h.checkerId===opponent),times=past.map(h=>o.role==='C'?h.dropTime:h.checkTime??60),mean=times.length?times.reduce((a,b)=>a+b,0)/times.length:35;
  if(o.role==='C'){
   if(panic==='ALL_IN')return Math.max(1,Math.min(60,Math.round(mean-8-rng()*12)));
@@ -99,3 +100,5 @@ export function validateHandRuntime(value:unknown,players?:readonly Player[],mat
  for(const c of s.commands){if(!record(c))return false;if(c.kind==='CLOCK')replay=advanceHandClock(replay,c.actorId,c.elapsed,c.timing);else if(c.kind==='SUBMIT')replay=submitHandTime(replay,c.actorId,c.seconds,c.source);else if(c.kind==='NEXT')replay=nextHandHalf(replay,c.actorId);else if(c.kind==='PLAN')replay=planHandTrap(replay,c.actorId);else if(c.kind==='PEEK'){replay.players=replay.players.map(p=>p.id===c.actorId?{...p,pieces:[{id:'audit',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}]}:p);replay=burnHandTiming(replay,c.actorId);}else return false;}
  const keys=['round','status','turn','firstDropperId','priorityId','toxins','checks','winnerId','reason','leapHalf','opponentPlan','clockElapsed','leapRevealed','timingDraft','peeks','burnRounds','history','commands']as const,uses=(n:HandState)=>(n.loopholes?.uses??[]).map(u=>[u.gameId,u.round,u.humanId,u.accepted,u.fulfilled,u.benefit]);return keys.every(k=>JSON.stringify(replay[k])===JSON.stringify(s[k]))&&JSON.stringify(uses(replay))===JSON.stringify(uses(s));
  }catch{return false;}}
+
+export function chooseHandPlan(o:HandObservation,rng:RandomSource=()=>.5):HandPlan{return selectLegacyUtility("handkerchief",o,rng,brainRng=>chooseHandPlanLegacyV40(o,brainRng));}

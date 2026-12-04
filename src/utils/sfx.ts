@@ -1,3 +1,5 @@
+import {createSeededRng as deterministicFallback} from './rng';
+const sfxNoise=deterministicFallback('sfx:noise');
 import {audioDirector} from '../v3/presentation/audioDirector';
 /** Retro sound effects synthesized locally. Audio is unlocked only by a user gesture. */
 export type SfxName = 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
@@ -62,7 +64,7 @@ function noise(duration: number, offset = 0): void {
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
   const samples = buffer.getChannelData(0);
   for (let index = 0; index < samples.length; index += 1) {
-    samples[index] = (Math.random() * 2 - 1) * (1 - index / samples.length);
+    samples[index] = (sfxNoise() * 2 - 1) * (1 - index / samples.length);
   }
   const source = context.createBufferSource();
   const filter = context.createBiquadFilter();

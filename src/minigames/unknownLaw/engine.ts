@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -98,7 +99,7 @@ export function getUnknownPublicView(s:UnknownState,viewerId=s.players.find(p=>p
  rules:Array.from({length:4},(_,slot)=>{const revealed=s.revealedSlots.includes(slot);return {slot,revealed,...(revealed?{name:LAW_DEFINITIONS[s.secretLaws[slot]!]!.name,text:LAW_DEFINITIONS[s.secretLaws[slot]!]!.text}:{}),events:s.triggers.filter(t=>t.slot===slot).map(t=>({action:t.action,actorId:t.actorId,effect:t.effect}))};}),
  legalMoves:s.status==='PLAYING'&&s.turn===viewerId?legalUnknownMoves(s,viewerId):[],dash:s.dashReady[viewerId]??false,history:publicHistory(s),winnerId:s.winnerId,priorityId:s.priorityId,canDecode:canDecodeUnknown(s,viewerId)};
 }
-export function buildUnknownObservation(s:UnknownState,id:string){const p=s.players.find(p=>p.id===id);if(!p)throw Error('观察席位无效。');const view=getUnknownPublicView(s,id);return {...view,actorId:id,difficulty:s.difficulty,knownLaws:view.rules.filter(r=>r.revealed).map(r=>({slot:r.slot,law:s.secretLaws[r.slot]!})),personality:{...p.personality},...(p.psyche?{mentalActor:{id:p.id,personality:{...p.personality},psyche:copy(p.psyche)}}:{})};}
+export function buildUnknownObservation(s:UnknownState,id:string){const p=s.players.find(p=>p.id===id);if(!p)throw Error('观察席位无效。');const view=getUnknownPublicView(s,id);return {...view,actorId:id,difficulty:s.difficulty,knownLaws:view.rules.filter(r=>r.revealed).map(r=>({slot:r.slot,law:s.secretLaws[r.slot]!})),personality:{...p.personality},...(p.aiBrain?{aiBrain:copy(p.aiBrain)}:{}),...(p.psyche?{mentalActor:{id:p.id,personality:{...p.personality},psyche:copy(p.psyche),...(p.aiBrain?{aiBrain:copy(p.aiBrain)}:{})}}:{})};}
 export type UnknownObservation=ReturnType<typeof buildUnknownObservation>;
 /** Learn only effects already witnessed on the public board; an unopened slot is never consulted. */
 export function inferObservedLaws(o:UnknownObservation):LawId[]{
@@ -106,7 +107,7 @@ export function inferObservedLaws(o:UnknownObservation):LawId[]{
  return [...new Set([...o.knownLaws.map(l=>l.law),...(o.difficulty==='rookie'?[]:o.rules.flatMap(r=>r.events.map(e=>clues[e.effect]).filter((law):law is LawId=>!!law)))])];
 }
 /** Scoring uses public geometry and revealed rules, never the hidden judge array. */
-export function chooseUnknownMove(o:UnknownObservation,rng:RandomSource):UnknownMove {
+export function chooseUnknownMoveLegacyV40(o:UnknownObservation,rng:RandomSource):UnknownMove {
  const mine=o.actors.find(p=>p.id===o.actorId)!,foe=o.actors.find(p=>p.id!==o.actorId)!,positions=Object.fromEntries(o.actors.map(p=>[p.id,p.position])),cubes=Object.fromEntries(o.actors.map(p=>[p.id,p.cube])),dashReady={[o.actorId]:o.dash},policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'unknownLaw',round:o.round}):null;
  const learned=new Set(inferObservedLaws(o));
  const ranked=o.legalMoves.map(move=>{const physical=unknownPhysicalMove({players:o.actors,positions,cubes,dashReady},o.actorId,move),cell=physical.positions[o.actorId]!,top=physical.cubes[o.actorId]!.top;
@@ -141,3 +142,5 @@ function validateData(raw:unknown,expected?:readonly Player[],matchId?:string):r
 }
 
 registerEngineRuntime('unknownLaw', {validate: (state, matchId) => validateUnknownRuntime(state, undefined, matchId)});
+
+export function chooseUnknownMove(o:UnknownObservation,rng:RandomSource):UnknownMove{return selectLegacyUtility("unknownLaw",o,rng,brainRng=>chooseUnknownMoveLegacyV40(o,brainRng));}

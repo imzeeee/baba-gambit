@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {RPS_SUITS} from '../../v40/publicHelpers/cardFacts';
 export {RPS_SUITS} from '../../v40/publicHelpers/cardFacts';
@@ -37,10 +38,10 @@ export function buildRpsObservation(s:LimitedRpsState,id:string) {
   const actor=s.players.find(p=>p.id===id);if(!actor)throw new Error('观察者无效。');const foe=other(s,id);
   const remaining=Object.fromEntries(RPS_SUITS.map(suit=>[suit,3-s.history.filter(h=>h.cards[foe]===suit).length])) as Record<RpsSuit,number>;
   return {actorId:id,opponentId:foe,round:s.round,status:s.status,turn:s.turn,ownHand:[...s.hands[id]!],ownCard:s.sealed[id]??null,ownLocked:s.locks[id]??null,opponentLocked:s.locks[foe]??null,
-    opponentRemaining:remaining,history:structuredClone(s.history),actions:structuredClone(s.actions),chips:{...s.chips},pot:s.pot,raises:s.raises,limits:rpsBetLimits(s,id),personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
+    opponentRemaining:remaining,history:structuredClone(s.history),actions:structuredClone(s.actions),chips:{...s.chips},pot:s.pot,raises:s.raises,limits:rpsBetLimits(s,id),aiBrain:actor.aiBrain,personality:{...actor.personality},...(actor.psyche?{psyche:structuredClone(actor.psyche)}:{}),difficulty:s.difficulty,profile:structuredClone(s.profile)};
 }
 export type RpsObservation=ReturnType<typeof buildRpsObservation>;
-export function chooseRpsCard(o:RpsObservation,rng:RandomSource):RpsSuit {
+export function chooseRpsCardLegacyV40(o:RpsObservation,rng:RandomSource):RpsSuit {
   const legal=[...new Set(o.ownHand)].filter(c=>c!==o.ownLocked);if(!legal.length)throw new Error('没有合法花色。');
   const policy=mentalPolicy({id:o.actorId,personality:o.personality,psyche:o.psyche},{gameId:'limitedRps',round:o.round});
   if(policy?.collapse==='FOLLOW')return [...legal].sort((a,b)=>o.ownHand.filter(c=>c===b).length-o.ownHand.filter(c=>c===a).length)[0]!;
@@ -51,7 +52,7 @@ export function chooseRpsCard(o:RpsObservation,rng:RandomSource):RpsSuit {
   const utilities=legal.map(card=>({card,value:RPS_SUITS.reduce((sum,suit)=>sum+rpsOutcome(card,suit)*weights[suit]/total,0)+(rng()-.5)*(o.difficulty==='rookie'?1.3:o.difficulty==='pro'?.38:.10)}));
   return utilities.sort((a,b)=>b.value-a.value)[0]!.card;
 }
-export function chooseRpsBet(o:RpsObservation,rng:RandomSource):RpsAction {
+export function chooseRpsBetLegacyV40(o:RpsObservation,rng:RandomSource):RpsAction {
   if(!o.ownCard)throw new Error('先暗扣一张牌。');
   const actor={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(actor,{gameId:'limitedRps',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!});
   if(forcedHeavy(policy))return o.raises<4&&o.limits.maxRaise>0?{kind:'RAISE',amount:o.limits.maxRaise}:{kind:o.limits.toCall?'CALL':'CHECK'};
@@ -119,3 +120,7 @@ export function validateLimitedRpsRuntime(v:unknown,players?:readonly Player[],m
 }
 
 registerEngineRuntime('limitedRps', {validate: (state, matchId) => validateLimitedRpsRuntime(state, undefined, matchId)});
+
+export function chooseRpsCard(o:RpsObservation,rng:RandomSource):RpsSuit{return selectLegacyUtility("limitedRps",o,rng,brainRng=>chooseRpsCardLegacyV40(o,brainRng));}
+
+export function chooseRpsBet(o:RpsObservation,rng:RandomSource):RpsAction{return selectLegacyUtility("limitedRps",o,rng,brainRng=>chooseRpsBetLegacyV40(o,brainRng));}

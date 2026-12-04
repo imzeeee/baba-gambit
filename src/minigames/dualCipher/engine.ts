@@ -1,3 +1,4 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {cipherFeedbackHidden} from '../../v40/publicHelpers/cardFacts';
 export {CIPHER_SYMBOLS,cipherFeedbackHidden} from '../../v40/publicHelpers/cardFacts';
@@ -45,7 +46,7 @@ export function setCipherSecret(s:DualCipherState,id:string,secret:number[]):Dua
 export function buildCipherObservation(s:DualCipherState,id:string) {
   if(!s.players.some(p=>p.id===id))throw new Error('观察者无效。');
   const actor=s.players.find(p=>p.id===id)!;
-  return {actorId:id,round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!.filter(a=>!cipherFeedbackHidden(s,id,a))),usedGuesses:s.attempts[id]!.map(a=>[...a.guess]),tacticsRemaining:cipherTactics(s).remaining[id]??0,revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null,...(actor.psyche?{mentalActor:{id:actor.id,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
+  return {actorId:id,actor:structuredClone(actor),round:s.round,difficulty:s.difficulty,attempts:structuredClone(s.attempts[id]!.filter(a=>!cipherFeedbackHidden(s,id,a))),usedGuesses:s.attempts[id]!.map(a=>[...a.guess]),tacticsRemaining:cipherTactics(s).remaining[id]??0,revealed:[...s.revealed[id]!],opponentSolved:s.solvedAt[other(s,id)]!==null,...(actor.psyche?{mentalActor:{id:actor.id,aiBrain:actor.aiBrain,personality:{...actor.personality},psyche:structuredClone(actor.psyche)}}:{})};
 }
 export type CipherObservation=ReturnType<typeof buildCipherObservation>;
 export const ALL_CIPHERS:number[][]=[];
@@ -53,7 +54,7 @@ for(let a=0;a<6;a++)for(let b=0;b<6;b++)for(let c=0;c<6;c++)for(let d=0;d<6;d++)
 export function cipherCandidates(o:CipherObservation):number[][] {
   return ALL_CIPHERS.filter(candidate=>o.revealed.every(n=>candidate.includes(n))&&o.attempts.every(a=>{const f=scoreMastermind(candidate,a.guess);return f.bulls===a.bulls&&f.cows===a.cows;}));
 }
-export function chooseCipherGuess(o:CipherObservation,rng:RandomSource):number[] {
+export function chooseCipherGuessLegacyV40(o:CipherObservation,rng:RandomSource):number[] {
   const policy=o.mentalActor?mentalPolicy(o.mentalActor,{gameId:'dualCipher',round:o.round}):null;
   const unused=(pool:number[][])=>pool.filter(c=>!(o.usedGuesses??o.attempts.map(a=>a.guess)).some(a=>a.join('')===c.join('')));
   const candidates=unused(cipherCandidates(o));if(!candidates.length)throw new Error('反馈不一致，候选集为空。');
@@ -125,3 +126,5 @@ export function validateDualCipherRuntime(v:unknown,players?:readonly Player[],m
 }
 
 registerEngineRuntime('dualCipher', {validate: (state, matchId) => validateDualCipherRuntime(state, undefined, matchId), upgrade: upgradeDualCipherRuntime});
+
+export function chooseCipherGuess(o:CipherObservation,rng:RandomSource):number[]{return selectLegacyUtility("dualCipher",o,rng,brainRng=>chooseCipherGuessLegacyV40(o,brainRng));}

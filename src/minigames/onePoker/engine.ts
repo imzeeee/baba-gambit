@@ -1,3 +1,5 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import {chooseCfrOne} from '../../ai/cfr/games/onePoker';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -74,12 +76,12 @@ const historyView=(s:OneState):OneRound[]=>s.history.map(h=>({round:h.round,winn
 /** No access to the opponent's cards or committed index is needed for this observation. */
 export function buildOneObservation(s:OneState,id:string){
  const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('观察席位不存在。');const enemy=foe(s,id),peek=s.peekInfo[id];
- return {actorId:id,opponentId:enemy,status:s.status,round:s.round,turn:s.turn,ownCards:[...s.hands[id]!],ownSelected:s.selected[id]??null,opponentCounts:{...s.counts[enemy]!},ownCounts:{...s.counts[id]!},chips:{...s.chips},pot:s.pot,limits:oneLimits(s,id),raises:s.raises,history:historyView(s),peek:peek?.round===s.round?{band:peek.band}:null,bluffDeclared:s.loopholes?.uses.some(u=>u.round===s.round&&u.humanId===enemy)??false,difficulty:s.difficulty,personality:{...actor.personality},...(actor.psyche?{psyche:clone(actor.psyche)}:{})};
+ return {actorId:id,opponentId:enemy,status:s.status,round:s.round,turn:s.turn,ownCards:[...s.hands[id]!],ownSelected:s.selected[id]??null,opponentCounts:{...s.counts[enemy]!},ownCounts:{...s.counts[id]!},chips:{...s.chips},pot:s.pot,limits:oneLimits(s,id),raises:s.raises,history:historyView(s),peek:peek?.round===s.round?{band:peek.band}:null,bluffDeclared:s.loopholes?.uses.some(u=>u.round===s.round&&u.humanId===enemy)??false,difficulty:s.difficulty,aiBrain:actor.aiBrain,personality:{...actor.personality},...(actor.psyche?{psyche:clone(actor.psyche)}:{})};
 }
 export type OneObservation=ReturnType<typeof buildOneObservation>;
 function inferredRanks(o:OneObservation){const raw=Array.from({length:13},(_,i)=>i+2);return raw.flatMap(n=>Array<number>(n>=8?o.opponentCounts.up:o.opponentCounts.down).fill(n));}
 function chance(rank:number,pool:readonly number[]){return pool.reduce((n,v)=>n+(compareOneCards(rank,v)>0?1:compareOneCards(rank,v)===0?.5:0),0)/Math.max(1,pool.length);}
-export function chooseOneAction(o:OneObservation,rng:RandomSource=()=>.5):OneBet|{kind:'SELECT';index:0|1} {
+export function chooseOneActionLegacyV40(o:OneObservation,rng:RandomSource=()=>.5):OneBet|{kind:'SELECT';index:0|1} {
  let pool=inferredRanks(o);if(o.difficulty!=='rookie')for(const n of o.ownCards){const i=pool.indexOf(n);if(i>=0)pool.splice(i,1);}if(o.difficulty==='god'&&o.peek){const narrowed=pool.filter(n=>oneBand(n)===o.peek!.band);if(narrowed.length)pool=[...pool,...narrowed,...narrowed];}
  if(o.status==='SELECT'){
   const strength=o.ownCards.map(n=>chance(n,pool));if(o.difficulty==='rookie'&&rng()<.25)return {kind:'SELECT',index:rng()<.5?0:1};const candidate=strength[0]!>=strength[1]!?0:1;
@@ -121,4 +123,10 @@ export function validateOneRuntime(raw:unknown,players?:readonly Player[],matchI
   const ownUses=(v:LoopholeRuntime|undefined)=>(v?.uses??[]).map(({gameId,round,humanId,targetId,accepted,fulfilled,benefit})=>({gameId,round,humanId,targetId,accepted,fulfilled,benefit}));
   return JSON.stringify(ownUses(s.loopholes))===JSON.stringify(ownUses(replay.loopholes));
  }catch{return false;}
+}
+
+export function chooseOneAction(o:OneObservation,rng:RandomSource=()=>.5):OneBet|{kind:'SELECT';index:0|1}{
+ const policy=mentalPolicy({id:o.actorId,personality:o.personality,psyche:o.psyche},{gameId:'onePoker',round:o.round,opponentId:o.opponentId});
+ if(o.aiBrain?.enabled&&o.difficulty!=='rookie'&&(!policy||policy.collapse==='NONE')&&!o.peek)return chooseCfrOne(o,rng);
+ return selectLegacyUtility("onePoker",o,rng,brainRng=>chooseOneActionLegacyV40(o,brainRng));
 }

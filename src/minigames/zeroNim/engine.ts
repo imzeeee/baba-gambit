@@ -1,3 +1,5 @@
+import {selectLegacyUtility} from '../../ai/kernel/legacy';
+import {chooseZeroCfr} from '../../ai/cfr/games/zeroNim';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -84,7 +86,7 @@ export function planZeroLock(s:ZeroState,id:string):ZeroState {
 /** Closed projection: enemy cards/deck/peek receipts are never consulted here. */
 export function buildZeroObservation(s:ZeroState,id:string){
  const actor=s.players.find(p=>p.id===id);if(!actor)throw Error('观察席位不存在。');const enemy=foe(s,id),peek=s.peekInfo[id];
- return {actorId:id,opponentId:enemy,status:s.status,round:s.round,turn:s.turn,playActor:s.playActor,ownCards:s.hands[id]!.map(c=>({...c})),opponentRemaining:s.remaining[enemy]!,total:s.total,chips:{...s.chips},pot:s.pot,limits:zeroLimits(s,id),raises:s.raises,plays:s.plays.map(p=>({...p,card:{...p.card}})),history:s.history.map(h=>({round:h.round,winnerId:h.winnerId,foldedId:h.foldedId,burstId:h.burstId,total:h.total,pot:h.pot,delta:{...h.delta},balances:{...h.balances},plays:h.plays.map(p=>({...p,card:{...p.card}})),actions:h.actions.map(a=>({...a})),lockActors:[...h.lockActors]})),peek:peek?.round===s.round?{zeros:peek.zeros}:null,difficulty:s.difficulty,personality:{...actor.personality},...(actor.psyche?{psyche:clone(actor.psyche)}:{})};
+ return {actorId:id,opponentId:enemy,status:s.status,round:s.round,turn:s.turn,playActor:s.playActor,ownCards:s.hands[id]!.map(c=>({...c})),opponentRemaining:s.remaining[enemy]!,total:s.total,chips:{...s.chips},pot:s.pot,limits:zeroLimits(s,id),raises:s.raises,plays:s.plays.map(p=>({...p,card:{...p.card}})),history:s.history.map(h=>({round:h.round,winnerId:h.winnerId,foldedId:h.foldedId,burstId:h.burstId,total:h.total,pot:h.pot,delta:{...h.delta},balances:{...h.balances},plays:h.plays.map(p=>({...p,card:{...p.card}})),actions:h.actions.map(a=>({...a})),lockActors:[...h.lockActors]})),peek:peek?.round===s.round?{zeros:peek.zeros}:null,difficulty:s.difficulty,aiBrain:actor.aiBrain,personality:{...actor.personality},...(actor.psyche?{psyche:clone(actor.psyche)}:{})};
 }
 export type ZeroObservation=ReturnType<typeof buildZeroObservation>;
 function unseenCounts(o:ZeroObservation){const counts=[4,4,4,4];for(const c of o.ownCards)counts[c.value]!--;for(const p of o.plays)counts[p.card.value]!--;return counts.map(n=>Math.max(0,n));}
@@ -113,7 +115,7 @@ function zeroGodValue(o:ZeroObservation,index:number){
  let sum=0,weight=0;for(const c of candidates){sum+=c.weight*solve(total,own,c.counts,false);weight+=c.weight;}return weight?sum/weight:0;
 }
 export type ZeroDecision=ZeroBet|{kind:'PLAY';index:number};
-export function chooseZeroAction(o:ZeroObservation,rng:RandomSource=()=>.5):ZeroDecision {
+export function chooseZeroActionLegacyV40(o:ZeroObservation,rng:RandomSource=()=>.5):ZeroDecision {
  const model={id:o.actorId,personality:o.personality,psyche:o.psyche},policy=mentalPolicy(model,{gameId:'zeroNim',round:o.round,opponentId:o.opponentId,leading:o.chips[o.actorId]!>o.chips[o.opponentId]!}),risk=mentalPersonality(model,{gameId:'zeroNim',round:o.round}).risk;
  const legal=o.ownCards.map((card,index)=>({card,index})).filter(({card})=>o.total+card.value<=9),rank=(i:number)=>{
   const card=o.ownCards[i]!,next=o.total+card.value,remaining=o.ownCards.filter((_,j)=>j!==i),safeFuture=remaining.filter(c=>next+c.value<=9).length;
@@ -156,3 +158,5 @@ export function validateZeroRuntime(raw:unknown,players?:readonly Player[],match
   return JSON.stringify(uses(s.loopholes))===JSON.stringify(uses(replay.loopholes));
  }catch{return false;}
 }
+
+export function chooseZeroAction(o:ZeroObservation,rng:RandomSource=()=>.5):ZeroDecision{if(o.aiBrain?.enabled)return chooseZeroCfr(o,rng);return selectLegacyUtility("zeroNim",o,rng,brainRng=>chooseZeroActionLegacyV40(o,brainRng));}
