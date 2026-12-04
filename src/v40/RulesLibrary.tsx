@@ -1,0 +1,9 @@
+import {useState} from 'react';
+import GameFilters from './GameFilters';
+import {availableGames} from './availableGames';
+import type {GameFilter} from './catalog';
+import RuntimeBoundary from './RuntimeBoundary';
+import {getRulebookDefinition,getLoopholeDefinition} from './reading';
+import {useLoopholeRecordStore} from '../v3/intrigue/records';
+function PrintedRules({gameId,onClose}:{gameId:string;onClose:()=>void}){const book=getRulebookDefinition(gameId),entry=useLoopholeRecordStore(s=>s.entries[gameId]),blind=getLoopholeDefinition(gameId);return <article className="v40-printed-rules"><header><h3>{book?.name} · 正式条款</h3><button className="button" onClick={onClose}>返回目录</button></header><div className="v40-printed-scroll">{book?.clauses.map(c=><section key={c.id}><b>{c.code}</b><p>{c.text}</p></section>)}{blind&&<section className="v40-loophole-entry"><h4>{entry?`◈ ${blind.name}`:'□ 尚未留下破局记录'}</h4><p>{entry?blind.operation:'需在比赛中合法利用条款并取得实际收益，才会留下此页记录。'}</p>{entry&&<small>第{entry.firstDay}天首次核验 · {entry.successes}场</small>}</section>}</div></article>;}
+export default function RulesLibrary(){const [filter,setFilter]=useState<GameFilter>({}),[selected,setSelected]=useState(''),games=availableGames(filter);return <section className="v40-rule-library" aria-label="规则与漏洞目录">{selected?<RuntimeBoundary gameId={selected}><PrintedRules gameId={selected} onClose={()=>setSelected('')}/></RuntimeBoundary>:<><GameFilters value={filter} onChange={setFilter} count={games.length}/><div className="v40-catalogue-scroll"><div className="v40-catalogue-grid">{games.map(g=><button className="v40-game-card" key={g.id} onClick={()=>setSelected(g.id)} data-library-game={g.id}><small>{g.kind==='main'?'主赛':'淘汰赛'} · {g.archetype}</small><b>{g.name}</b><span>{g.description}</span><em>查阅条款 →</em></button>)}</div>{!games.length&&<p>未找到符合条件的在册赌局。</p>}</div></>}</section>;}

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{JanggiBoard} from './View';
+import {JANGGI_META} from './data';
+import {createCardJanggi,buildJanggiObservation,chooseJanggiAction,applyJanggiAi,getJanggiResult,validateJanggiRuntime,getJanggiLedger,getJanggiPublicView,canPeekJanggi,advanceJanggiHand,type JanggiState} from './engine';
+export const plugin:DeathMatchPlugin<JanggiState>={...JANGGI_META,metadata:JANGGI_META,subtitle:'暗排五步与大棋突入',archetype:'board',View,createInitialState:createCardJanggi,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseJanggiAction({...buildJanggiObservation(s,id),difficulty},rng),getResult:getJanggiResult,validateRuntime:(s,c)=>validateJanggiRuntime(s,c.players,c.matchId),getPublicLedger:getJanggiLedger,Replay:({runtime,viewerId})=>createElement(JanggiBoard,{view:getJanggiPublicView(runtime.state as JanggiState,viewerId)}),simulate:(ctx,rng)=>{let s=createCardJanggi(ctx);for(let i=0;i<700&&s.status!=='FINISHED';i++)s=s.status==='ROUND_RESULT'?advanceJanggiHand(s):applyJanggiAi(s,s.turn,chooseJanggiAction(buildJanggiObservation(s,s.turn),rng));return getJanggiResult(s);}};
+export {getJanggiRecap as getRecap,getJanggiPublicView as getPublicView} from './engine';
+export {JANGGI_QUICK as quickLook,JANGGI_BOOK as rulebook,JANGGI_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:JanggiState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${s.board.filter(q=>q?.ownerId===p.id).length} 枚在盘`,score:`${s.wins[p.id]} 盘胜`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as JanggiState;return s.events.map(e=>({round:e.round,wins:e.handWinner?[e.handWinner]:e.capturedId?[e.actorId]:[],losses:e.handWinner?s.players.filter(p=>p.id!==e.handWinner).map(p=>p.id):e.capturedId?s.players.filter(p=>p.id!==e.actorId).map(p=>p.id):[],profit:e.capturedId?Object.fromEntries(s.players.map(p=>[p.id,p.id===e.actorId?1:-1])):{},heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as JanggiState;return s?.gameId==='cardJanggi'&&reason===`JANGGI_NEXT:${s.round}`&&canPeekJanggi(s,id);};

@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -222,3 +223,5 @@ export function validateAuditRuntime(raw:unknown,players?:readonly Player[],matc
  if(!Object.entries(s.checkRounds).every(([id,rs])=>ids.includes(id)&&Array.isArray(rs)&&new Set(rs).size===rs.length&&rs.every(r=>integer(r,1,s.round)))||!Object.entries(s.paidChecks).every(([id,p])=>ids.includes(id)&&record(p)&&p.round===s.round&&ids.includes(p.targetId)&&p.targetId!==human&&p.targetId!==id&&typeof p.isFaker==='boolean'&&p.isFaker===current(s).fakerIds.includes(p.targetId)&&s.checkRounds[id]?.includes(s.round)))return false;
  return s.contracts.every(c=>record(c)&&typeof c.id==='string'&&Array.isArray(c.members)&&c.members.length===2&&new Set(c.members).size===2&&c.members.every(id=>typeof id==='string'&&(ids.includes(id)||c.dayCreated<s.day&&record(s.relationships[id])))&&integer(c.dayCreated,1,s.day)&&typeof c.isBroken==='boolean'&&['NO_ATTACK','COOP_VOTE','SHARE_INFO'].includes(c.scope)&&Array.isArray(c.plannedBetrayerIds)&&c.plannedBetrayerIds.every(id=>c.members.includes(id))&&validateTacticalTerms(c.tactical))&&s.breaches.every(b=>record(b)&&s.contracts.some(c=>c.id===b.contractId&&c.members.includes(b.betrayerId))&&integer(b.round,1,s.round))&&s.keptPacts.every(k=>record(k)&&s.contracts.some(c=>c.id===k.contractId)&&integer(k.round,1,s.round));
 }
+
+registerEngineRuntime('auditLedger', {validate: (state, matchId) => validateAuditRuntime(state, undefined, matchId)});

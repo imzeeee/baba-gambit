@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {MinigameResult} from '../../types/minigame';
 import type {Player} from '../../types/game';
@@ -164,3 +165,5 @@ function validateData(raw:unknown,players?:readonly Player[],matchId?:string):ra
  if(s.status==='FINISHED'){const expected=s.chips[ids[0]!]===s.chips[ids[1]!] ? s.tiePriorityId:s.chips[ids[0]!]!>s.chips[ids[1]!]!?ids[0]!:ids[1]!;if(s.winnerId!==expected)return false;}
  return true;
 }
+
+registerEngineRuntime('sniperPoker', {validate: (state, matchId) => validateSniperRuntime(state, undefined, matchId)});

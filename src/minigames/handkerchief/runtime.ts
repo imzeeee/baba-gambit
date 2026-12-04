@@ -1,0 +1,14 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{HandTable} from './View';
+import {HAND_META} from './data';
+import {createHandkerchief,buildHandObservation,chooseHandPlan,submitHandTime,nextHandHalf,advanceHandClock,getHandResult,validateHandRuntime,getHandLedger,getHandPublicView,canPeekHand,type HandState} from './engine';
+export const plugin:DeathMatchPlugin<HandState>={...HAND_META,metadata:HAND_META,subtitle:'回头早一拍，毒槽就多一格',archetype:'bluff',View,createInitialState:createHandkerchief,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseHandPlan({...buildHandObservation(s,id),difficulty},rng),getResult:getHandResult,validateRuntime:(s,c)=>validateHandRuntime(s,c.players,c.matchId),getPublicLedger:getHandLedger,Replay:({runtime,viewerId})=>createElement(HandTable,{view:getHandPublicView(runtime.state as HandState,viewerId)}),simulate:(ctx,rng)=>{if(ctx.players.some(p=>p.isHuman))throw Error('真人参赛不能代打。');let s=createHandkerchief(ctx);const id=s.turn;for(let i=0;i<8;i++){const plan=chooseHandPlan(buildHandObservation(s,id),rng);if(plan==='END')s=advanceHandClock(s,id,60);s=submitHandTime(s,id,plan==='END'?getHandPublicView(s,id).publicDeadline:plan);if(s.status==='FINISHED')break;s=nextHandHalf(s,id);}return getHandResult(s);}};
+export default plugin;
+export {getHandRecap as getRecap,getHandPublicView as getPublicView} from './engine';
+export {HAND_QUICK as quickLook,HAND_BOOK as rulebook,HAND_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:HandState)=>getHandPublicView(s).actors.map(p=>({id:p.id,name:p.name,resource:`${p.toxin}/300 秒毒槽`,score:`成功 ${p.checks} 次`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as HandState;return s.history.map(h=>({round:h.round,wins:[h.winnerId],losses:s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id),profit:Object.fromEntries(s.players.map(p=>[p.id,h.toxinsBefore[p.id]!-h.toxinsAfter[p.id]!])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as HandState;return s?.gameId==='handkerchief'&&reason===`HAND_TIMING:${s.round}`&&canPeekHand(s,id);};

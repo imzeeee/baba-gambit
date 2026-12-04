@@ -5,7 +5,8 @@ import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {DifficultyLevel} from '../../v2/types';
 import type {AuctionState} from '../../minigames/blindAuction/engine';
 import type {MinorityState} from '../../minigames/minorityGame/engine';
-import {buildHorseObservation,chooseHorseOrder,type DarkHorseState} from '../../minigames/darkHorseRace/engine';
+import type {DarkHorseState,HorseOrder} from '../../minigames/darkHorseRace/engine';
+import {getGameExtension} from '../../v40/extensions';
 import type {SilentContactState} from '../../minigames/silentContact/engine';
 import type {FormulaRushState} from '../../minigames/formulaRush/engine';
 import type {NewMainState} from '../../m3/mainEngine';
@@ -59,7 +60,7 @@ export function executeLoophole(runtime:PluginRuntimeSnapshot,ctx:LoopholeContex
     const h=base as DarkHorseState,source=h.intel[ctx.humanId]?.find(i=>i.id===action.eventId&&i.round>=h.round);if(!source)return null;
     use.eventId=source.id;use.trackIndex=source.trackIndex;use.eventRound=source.round;use.claimedDelta=action.lie?(source.delta>0?-2:4):source.delta;
     s=append(base,use);const horse=s as DarkHorseState,orders={...horse.orders};
-    if(horse.status==='CHOOSING')for(const p of horse.players.filter(p=>!p.isHuman&&!resolveIntelDirective(p,'darkHorseRace',horse.matchId))){const n=loopholeNoise(ctx.seed,`${horse.matchId}:${horse.round}:${p.id}:shout`);orders[p.id]=chooseHorseOrder(buildHorseObservation(horse,p.id),()=>n);}
+    if(horse.status==='CHOOSING')for(const p of horse.players.filter(p=>!p.isHuman&&!resolveIntelDirective(p,'darkHorseRace',horse.matchId))){const n=loopholeNoise(ctx.seed,`${horse.matchId}:${horse.round}:${p.id}:shout`);const decision=getGameExtension('darkHorseRace')?.recalculateDecision?.(horse,p.id,()=>n);if(decision)orders[p.id]=decision as HorseOrder;}
     s={...horse,orders} as DarkHorseState;notice=`你公开喊单：R${source.round}的${source.trackIndex+1}号轨 ${use.claimedDelta>=0?'+':''}${use.claimedDelta}。消息来源已留痕，公开事件会验真。`;
   }else if(action.gameId==='minorityGame'){
     if(action.side!=='A'&&action.side!=='B')return null;const d=resolveIntelDirective(base.players.find(p=>p.id===action.targetId)!,'minorityGame',base.matchId);if(d?.command?.kind===(action.side==='A'?'VOTE_A':'VOTE_B'))return null;use.side=action.side;notice=`交叉对冲：你承诺投${action.side}，盟友承诺投${action.side==='A'?'B':'A'}。实际少数、平票与淘汰仍照章结算。`;
@@ -94,11 +95,13 @@ export function getLoopholeBenefits(runtime:PluginRuntimeSnapshot):string[]{
 
 export function readHedgeMembers(runtime:PluginRuntimeSnapshot):[string,string]|null {const s=stateOf(runtime);if(runtime.pluginId!=='minorityGame'||!s)return null;const u=readLoopholeRuntime(s.loopholes)?.uses.find(u=>u.gameId==='minorityGame'&&u.targetId);return u?[u.humanId,u.targetId!]:null;}
 
-const reactions:Record<string,string>={blindAuction:'你们真把暗标拿出来商量？条款只禁筹码转手……',darkHorseRace:'公开消息也能拿来做局？这笔账我记住了。',minorityGame:'一个投A一个投B，原来是在两边都留退路。',commonsPlunder:'你花钱让垫底者也选掠夺？独吞的计划全毁了。',silentContact:'拒绝不等于有病，但现在谁还敢靠近他？',formulaRush:'先弃一轮，再连拿两个符号？你把顺位也算进去了。',uniqueMinimum:'故意把一号撞掉，让高牌拿分。条款还真没禁。',lifetimeAuction:'零秒只是你说的，不是你交的。这个口子我记住了。',auditLedger:'同一条款两份口供摆在一起，这枚红印我没法再遮了。',smuggling:'箱底的区间也能卖？这份交易没有写在队伍名单上。',sniperPoker:'准星打在大牌上，你却带着另一种牌型收了底池。',siegeBlockade:'人一步没动，最后一道口子倒被你封死了。',unknownLaw:'你没走白格，却把我送回了起点。'};
+const reactions:Record<string,string>={airPoker:'你把会撞上的牌也算进去了，连缺氧这笔罚款都想转给我。',handkerchief:'那一分钟多了一拍，你等的就是我先回头。',dotty:'塔顶那声报数不是珠数线索，你拿它等我猜错。',blackWhite2:'灯落了一档，你交出去的却未必有一整档。',runningMate:'你把刺客留到这墩，等的就是那张独裁者。',secretNumber:'你没看我的号，只把两张回执对在了一起。',zombieHunt:'枪没开，阵营倒换了。你从开始就在留这条路。',rpsChess:'出发是剪刀，落下来却成了布，这条路我漏算了。',predictionRace:'你把倒车卡塞进我的槽，名次却按你的单子结了。',horrorRace:'你没压最高一档，是早算到他们会撞掉。',fruitStand:'价格都封着，你偏等到这一轮才换摊。',auctionBingo:'你宁可拆小币也不动那枚十块，后手还留着。',grassLaying:'你没碰我的地，却把那一圈空格全封了。',threeStoryOmok:'我还盯着那条五连，你已经搭好三座塔。',cardChess:'你送来的卡，刚好走不到城堡门口。',cardJanggi:'这张早就排好了，你偏先吃掉能接上它的那枚子。',balanceMancala:'最高那一栏又涨了，你这是替我加分还是记罚？',pointOmok:'三处一起扣点，你只用一枚就抢走另外两处。',monorail:'两头已经接不回来，你等的是这一声宣言。',wallGo2:'原地不能落墙，圆子连转身的空位也被你封了。',pointRoulette:'你等那第六点，原来是要把枪口这笔账换人。',roulette24:'池里已经十五，你偏在这格扣了扳机。',hitStay:'都超了还敢抽，原来是在等那张负牌。',choicePoker:'你抢的不是底池，是替这手牌定强弱的权。',farmBattle:'两张狐狸都扑了空，你把那张小动物留到这间。',ambidex:'你把手环压在五，等的是谁先开口合作。',eden:'红票只剩一枚，你早一步换了颜色。',gradation:'开过的数已经够算，你拿最浅那罐来收尾。',mysteryStock:'量价封存以后，你还敢拿旧流水下单。',zoo:'你把热门组的总价抬高，却把摆放权让给了另一组。',negativeAuction:'你一直不收，是等我用最后一枚筹码替你补连号。',zeroNim:'总和停在九，你还留着那张零。',liarsDeck:'我问的是主牌，你拿那张缺口牌等着我开口。',doubleSidedPoker:'两面都比不过，你还敢把赏金也押进来。',onePoker:'两张低牌里藏着2，拿A也不能省掉这一步。',eCard:'市民一张张耗掉，你把那张奴隶留到了最后。',heavyThirteen:'你先过牌，让我把旧石清掉。零号也算一张，这笔罚分我记住了。',blindAuction:'你们真把暗标拿出来商量？条款只禁筹码转手……',darkHorseRace:'公开消息也能拿来做局？这笔账我记住了。',minorityGame:'一个投A一个投B，原来是在两边都留退路。',commonsPlunder:'你花钱让垫底者也选掠夺？独吞的计划全毁了。',silentContact:'拒绝不等于有病，但现在谁还敢靠近他？',formulaRush:'先弃一轮，再连拿两个符号？你把顺位也算进去了。',uniqueMinimum:'故意把一号撞掉，让高牌拿分。条款还真没禁。',lifetimeAuction:'零秒只是你说的，不是你交的。这个口子我记住了。',auditLedger:'同一条款两份口供摆在一起，这枚红印我没法再遮了。',smuggling:'箱底的区间也能卖？这份交易没有写在队伍名单上。',sniperPoker:'准星打在大牌上，你却带着另一种牌型收了底池。',siegeBlockade:'人一步没动，最后一道口子倒被你封死了。',unknownLaw:'你没走白格，却把我送回了起点。'};
 /** Public success produces a saved reaction once; private cards/identities are never quoted. */
 export function evolveLoopholeReactions(runtime:PluginRuntimeSnapshot,ctx:LoopholeContext):PluginRuntimeSnapshot{
   const s=stateOf(runtime),meta=readLoopholeRuntime(s?.loopholes);if(!s||!meta)return runtime;
-  const fresh=meta.uses.filter(u=>!u.reacted&&useBenefited(s,u));
+  // A successful sealed fruit sale is known to its owner, not the whole table.
+  // It can unlock the owner's record without giving NPCs a hidden-result signal.
+  const fresh=meta.uses.filter(u=>u.gameId!=='fruitStand'&&!u.reacted&&useBenefited(s,u));
   const exposed=meta.uses.filter(u=>u.gameId==='darkHorseRace'&&u.exposed&&!u.exposureReacted);
   if(!fresh.length&&!exposed.length)return runtime;
   const actors=s.players.map(p=>({...p})),logs=Array.isArray(runtime.ui?.psycheLog)?[...runtime.ui.psycheLog]:[];
@@ -119,3 +122,6 @@ export function evolveLoopholeReactions(runtime:PluginRuntimeSnapshot,ctx:Loopho
   if(patched)for(const p of actors.filter(p=>!p.isHuman&&p.psyche)){const edge=patched[p.id]?.[ctx.humanId];if(edge)patched[p.id]={...patched[p.id],[ctx.humanId]:{...edge,trust:p.psyche!.trust*2-100,grudge:p.psyche!.grudge}};}
   return {...runtime,state:{...s,players:actors,loopholes:{...meta,uses},...(patched?{relationships:patched}:{})},ui:{...runtime.ui,psycheActors:actors.filter(p=>!p.isHuman&&p.psyche).map(p=>({id:p.id,psyche:p.psyche})),psycheLog:logs.slice(-40),loopholeReactionDay:ctx.day}};
 }
+
+
+

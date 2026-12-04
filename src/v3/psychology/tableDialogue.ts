@@ -48,5 +48,10 @@ export function reconcileTableDialogue(runtime:PluginRuntimeSnapshot,players:rea
   const raw=Array.isArray(runtime.ui?.psycheLog)?runtime.ui.psycheLog as TableUtterance[]:[],regular=readTableLog(raw.filter(l=>l?.event||!l?.id?.includes(':loophole-reaction:')&&!l?.id?.includes(':shout-exposed:')));
   const reactions:TableEvent[]=raw.filter(l=>!l.event&&typeof l?.id==='string'&&(l.id.includes(':loophole-reaction:')||l.id.includes(':shout-exposed:'))).map(l=>({id:l.id,actorId:l.actorId,round:l.round,kind:l.id.includes(':shout-exposed:')?'BETRAYED':'LOOPHOLE',priority:85}));
   const result=selectTableDialogue(players,reactions,regular,seed),state=runtime.state as {players?:Player[]}|null;
-  return {...runtime,state:Array.isArray(state?.players)?{...state,players:result.players}:runtime.state,ui:{...runtime.ui,psycheActors:result.players.map(p=>({id:p.id,psyche:p.psyche})),psycheLog:result.logs}};
+  // Dialogue receives display actors, which may still hold the previous render's wallet.
+  // Only cognition belongs to this layer; never write display resources back over an engine checkpoint.
+  const updatedPlayers=Array.isArray(state?.players)?state.players.map(player=>{
+    const actor=result.players.find(p=>p.id===player.id);return actor?{...player,psyche:actor.psyche}:player;
+  }):undefined;
+  return {...runtime,state:updatedPlayers?{...state,players:updatedPlayers}:runtime.state,ui:{...runtime.ui,psycheActors:result.players.map(p=>({id:p.id,psyche:p.psyche})),psycheLog:result.logs}};
 }

@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {flipScores} from '../../v40/publicHelpers/cardFacts';
+export {flipScores} from '../../v40/publicHelpers/cardFacts';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
@@ -34,7 +37,7 @@ export function createNineGridFlip(ctx:DeathMatchInitContext,rng:RandomSource):N
   const players=copy(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman));
   return {matchId:ctx.matchId,players,status:'PLAYING',round:1,turn:players[0]!.id,hands:Object.fromEntries(players.map(p=>[p.id,dealHand(p.id,rng)])),board:Array(9).fill(null),history:[],revealed:{},peekRounds:{},winnerId:null,difficulty:ctx.difficulty??'pro'};
 }
-export function flipScores(board:readonly (FlipCell|null)[],ids:readonly string[]):Record<string,number>{return Object.fromEntries(ids.map(id=>[id,board.filter(cell=>cell?.ownerId===id).length]));}
+
 export function neighbouringFlipCells(cell:number):{cell:number;edge:number;opposite:number}[] {
   if(!Number.isInteger(cell)||cell<0||cell>8)return [];
   const row=Math.floor(cell/3),column=cell%3,result:{cell:number;edge:number;opposite:number}[]=[];
@@ -150,3 +153,5 @@ export function validateNineGridFlipRuntime(value:unknown,players?:readonly Play
   if(s.status==='PLAYING')return s.history.length<9&&s.winnerId===null&&s.turn===ids[s.history.length%2];
   const scores=flipScores(s.board,ids);return s.history.length===9&&s.turn===ids[0]&&s.winnerId===(scores[ids[0]!]!>scores[ids[1]!]!?ids[0]:ids[1]);
 }
+
+registerEngineRuntime('nineGridFlip', {validate: (state, matchId) => validateNineGridFlipRuntime(state, undefined, matchId)});

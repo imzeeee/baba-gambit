@@ -1,4 +1,5 @@
 import {listMainMetadata} from '../minigames/catalog';
+import {reconcileRuntimeWallets} from '../v40/runtimeWallets';
 import { create } from 'zustand';
 import {
   burnMainPiece, burnSeasonPiece, buyImmunity, completeMainMatch, completeSeasonDuel, createSeason, debugMainMatch,
@@ -20,7 +21,7 @@ import { buildMirrorModel, chooseMirrorCard, type MirrorModel } from '../overrid
 import { GLYPH_ORDER, GLYPH_TARGET_ROTATIONS } from '../meta/pieces';
 import type { SeasonConfig } from '../v2/types';
 import { createSeasonConfig } from '../v2/types';
-import { getDeathPlugin } from '../minigames/registry';
+import { getDeathPlugin } from '../v40/registry';
 import type { PluginRuntimeSnapshot } from '../v2/pluginTypes';
 import { createTrackedRng, deriveRngSeed, newRunSeed } from '../v2/random';
 import type { RandomSource } from '../utils/rng';
@@ -55,7 +56,7 @@ import {syncMainline,advanceMainline,createMainlinePreview} from '../v33/mainlin
 import {useCaseLibrary} from '../v33/library';
 import {buildGlobalDebugSeason,debugMetaKey,snapshotDebugMeta,isGlobalDebugAction,isDebugProgressToggle,type GlobalDebugAction} from '../release/debugActions';
 import {useLoopholeRecordStore} from '../v3/intrigue/records';
-import {listLoopholeDefinitions} from '../v3/intrigue/rulebookData';
+import {listLoopholeDefinitions} from '../v40/reading';
 import type {MetaState} from '../types/meta';
 import {
   applySeasonMeta, canEnterNightTerminal, getNightToken, grantBlackBoxCard,
@@ -309,6 +310,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const expected = state.phase === 'MAIN_MATCH' ? state.mainMatchId : state.phase === 'DEATH_MATCH' ? `${state.sessionId}-duel-${state.duelId}` : '';
       const pluginId = state.phase === 'MAIN_MATCH' ? getSeasonMainGameId(state) : state.deathGameId ?? 'blackAndWhite';
       if (!expected || runtime.matchId !== expected || runtime.pluginId !== pluginId) return;
+      runtime=reconcileRuntimeWallets(runtime,state.players);
       const beforeUi = get().runtimeSnapshots[expected]?.ui?.tableSignals as {highlight?: unknown[]} | undefined;
       const afterUi = runtime.ui?.tableSignals as {highlight?: unknown[]} | undefined;
       const breaches = (runtime.state as {breaches?: {contractId: string}[]}).breaches;
@@ -393,7 +395,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         const runtime=get().runtimeSnapshots[matchId];
         if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
       }
-      try { commit(state, recordBackgroundBurn(burnMainPiece(state, playerId, reason, matchId),matchId,playerId)); return true; }
+      try { commit(state, recordBackgroundBurn(burnMainPiece(state, playerId, reason, matchId,get().runtimeSnapshots[matchId]),matchId,playerId)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法使用主赛匹斯特权。' }); return false; }
     },
     completeMain: (result, sessionId, matchId) => {
@@ -428,7 +430,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         const runtime=get().runtimeSnapshots[`${sessionId}-duel-${duelId}`];
         if(runtime&&(runtime.state as {round?:number}).round!==Number(reason.split(':')[1]))return false;
       }
-      try { commit(state, recordBackgroundBurn(burnSeasonPiece(state, playerId, reason),`${sessionId}-duel-${duelId}`,playerId)); return true; }
+      try { commit(state, recordBackgroundBurn(burnSeasonPiece(state, playerId, reason, get().runtimeSnapshots[`${sessionId}-duel-${duelId}`]),`${sessionId}-duel-${duelId}`,playerId)); return true; }
       catch (error) { set({ error: error instanceof Error ? error.message : '无法烧毁匹斯。' }); return false; }
     },
     complete: (result, sessionId, duelId) => {

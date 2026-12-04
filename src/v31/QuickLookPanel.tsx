@@ -1,6 +1,6 @@
 import {useEffect,useState} from 'react';
 import BattleDrawer from './BattleDrawer';
-import {getQuickLookCard} from './quicklookData';
+import {getQuickLookCard} from '../v40/reading';
 import {quickLookPreferences,quickLookScope,type QuickLookStore} from './quicklook';
 
 export interface QuickLookProps {gameId:string;matchId:string;scopeId?:string;open:boolean;onClose:()=>void;preferences?:QuickLookStore}

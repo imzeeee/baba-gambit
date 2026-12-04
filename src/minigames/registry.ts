@@ -1,3 +1,5 @@
+import '../v3/intrigue/rulebookData';
+import '../v31/quicklookData';
 import {createElement} from 'react';
 import {registerRuntimeContract} from '../v34/runtimeRegistry';
 import type { MainGameId, MainMatchPluginProps } from '../types/mainMatch';
@@ -19,6 +21,7 @@ import { GameRegistry, type MainMatchPlugin, type DeathMatchPlugin } from '../v2
 import { getMainMetadata, getDeathMetadata, registerMainMetadata, registerDeathMetadata } from './catalog';
 import { validateAuctionRuntime, validateMinorityRuntime, validateBlackWhiteRuntime } from '../v2/pluginRuntime';
 import { getDifficultyConfig } from '../v2/difficulty';
+import {installLegacyRegistry} from '../v40/legacyBridge';
 
 export const gameRegistry = new GameRegistry({
   main: (plugin) => {registerRuntimeContract(plugin.id,{upgrade:plugin.upgradeRuntime,ledger:plugin.getPublicLedger,replay:plugin.Replay?(runtime,viewerId)=>createElement(plugin.Replay!,{runtime,viewerId}):undefined,validate:(state,matchId)=>{const s=state as MainMatchInitContext;return plugin.validateRuntime(state,{...s,matchId});}});registerMainMetadata({...({id: plugin.id as MainGameId, name: plugin.name, title: plugin.title,
@@ -94,6 +97,7 @@ gameRegistry.registerDeath<DeathPluginState>({
   },
 });
 
+installLegacyRegistry(gameRegistry);
 export const getMainPlugin = (id: string) => gameRegistry.getMain(id);
 export const getDeathPlugin = (id: string) => gameRegistry.getDeath(id);
 export const listMainPlugins = () => gameRegistry.listMain();

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{GrassBoard} from './View';
+import {GRASS_META} from './data';
+import {createGrassLaying,buildGrassObservation,chooseGrassAction,getGrassResult,validateGrassRuntime,getGrassLedger,getGrassPublicView,grassScores,canBurnGrass,type GrassState} from './engine';
+export const plugin:MainMatchPlugin<GrassState>={...GRASS_META,subtitle:'九轮拼接与边界隔离',archetype:'math',supportedProposals:[],proposalTemplates:[],ruleSummary:GRASS_META.ruleSummary!,metadata:GRASS_META,View,createInitialState:createGrassLaying,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseGrassAction({...buildGrassObservation(s,id),difficulty},rng),getResult:getGrassResult,validateRuntime:(s,c)=>validateGrassRuntime(s,c.players,c.matchId),getPublicLedger:getGrassLedger,Replay:({runtime,viewerId})=>createElement(GrassBoard,{view:getGrassPublicView(runtime.state as GrassState,viewerId),viewerId})};
+export {getGrassRecap as getRecap,getGrassPublicView as getPublicView} from './engine';
+export {GRASS_QUICK as quickLook,GRASS_BOOK as rulebook,GRASS_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:GrassState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${grassScores(s)[p.id]!.side}×${grassScores(s)[p.id]!.side}实心方`,score:`综合${grassScores(s)[p.id]!.score}分`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as GrassState;return s.events.map(e=>({round:e.round,wins:s.players.filter(p=>e.delta[p.id]!>0).map(p=>p.id),losses:s.players.filter(p=>e.delta[p.id]!<0).map(p=>p.id),profit:{...e.delta},heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as GrassState;return s?.gameId==='grassLaying'&&reason===`GRASS_POWER:${s.round}`&&canBurnGrass(s,id);};

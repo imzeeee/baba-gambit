@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import type {MatchModifier} from '../../v2/types';
 import {playSfx} from '../../utils/sfx';
-import {getLoopholeDefinition,getRulebookDefinition} from './rulebookData';
+import {getLoopholeDefinition,getRulebookDefinition} from '../../v40/reading';
 import {isLoopholeKnown,markRuleClause,readBookState,type BookState} from './rulebook';
 import {isAuditNeighbour} from './rulebook';
 import type {BackgroundId} from '../../v32/backgrounds';

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{RpsBoard} from './View';
+import {RPSC_META} from './data';
+import {createRpsChess,buildRpsObservation,chooseRpsMove,playRpsMove,getRpsResult,validateRpsRuntime,getRpsLedger,getRpsPublicView,canChangeRps,type RpsState} from './engine';
+export const plugin:DeathMatchPlugin<RpsState>={...RPSC_META,metadata:RPSC_META,subtitle:'起步定距离，落地定生死',archetype:'board',View,createInitialState:createRpsChess,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseRpsMove({...buildRpsObservation(s,id),difficulty},rng),getResult:getRpsResult,validateRuntime:(s,c)=>validateRpsRuntime(s,c.players,c.matchId),getPublicLedger:getRpsLedger,Replay:({runtime})=>createElement(RpsBoard,{view:getRpsPublicView(runtime.state as RpsState)}),simulate:(ctx,rng)=>{let s=createRpsChess(ctx);for(let i=0;i<60&&s.status!=='FINISHED';i++)s=playRpsMove(s,s.turn,chooseRpsMove(buildRpsObservation(s,s.turn),rng));return getRpsResult(s);}};
+export {getRpsRecap as getRecap,getRpsPublicView as getPublicView} from './engine';
+export {RPSC_QUICK as quickLook,RPSC_BOOK as rulebook,RPSC_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:RpsState)=>getRpsPublicView(s).actors.map(p=>({id:p.id,name:p.name,resource:`${p.count} 枚骰子棋`,score:`距敌底${p.distance}格`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as RpsState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:h.capturedId?[h.actorId]:[],losses:h.winnerId?s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id):h.capturedId?s.players.filter(p=>p.id!==h.actorId).map(p=>p.id):[],profit:Object.fromEntries(s.players.map((p,i)=>[p.id,h.countsAfter[i]!-h.countsBefore[i]!])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as RpsState;return s?.gameId==='rpsChess'&&reason===`RPS_FACE:${s.round}`&&canChangeRps(s,id);};

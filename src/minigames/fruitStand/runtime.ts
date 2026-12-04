@@ -1,0 +1,14 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import {createSeededRng} from '../../utils/rng';
+import View,{FruitBoard} from './View';
+import {FRUIT_META,FRUIT_NAMES} from './data';
+import {createFruitStand,buildFruitObservation,chooseFruitAction,getFruitResult,validateFruitRuntime,getFruitLedger,getFruitPublicView,getFruitPsychFacts,canPeekFruit,formatFruitMoney,type FruitState} from './engine';
+export const plugin:MainMatchPlugin<FruitState>={id:'fruitStand',name:'水果摊',title:'水果摊',subtitle:'密价、客流与换摊',kind:'MAIN_MATCH',archetype:'social',minPlayers:4,maxPlayers:8,View,metadata:FRUIT_META,ruleSummary:FRUIT_META.ruleSummary!,proposalTemplates:[],supportedProposals:[],createInitialState:createFruitStand,getAiDecision:(s,id,difficulty,rng=createSeededRng(`${s.rngSeed}:fruit:${s.round}:${id}`))=>chooseFruitAction({...buildFruitObservation(s,id),difficulty},rng),getResult:getFruitResult,validateRuntime:(s,c)=>validateFruitRuntime(s,c.players,c.matchId),getPublicLedger:getFruitLedger,Replay:({runtime,viewerId})=>createElement(FruitBoard,{view:getFruitPublicView(runtime.state as FruitState,viewerId)})};
+export {getFruitRecap as getRecap,getFruitPublicView as getPublicView,getFruitLedger as getPublicLedger} from './engine';
+export {FRUIT_QUICK as quickLook,FRUIT_BOOK as rulebook,FRUIT_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:FruitState,viewerId=s.players.find(p=>p.isHuman)?.id??s.players[0]!.id)=>getFruitPublicView(s,viewerId).actors.map(p=>({id:p.id,name:p.name,resource:p.balance===null?'累计账款封存':`${formatFruitMoney(p.balance)} 元`,score:p.rights.map(f=>FRUIT_NAMES[f]).join(' / ')}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[])=>getFruitPsychFacts(runtime.state as FruitState);
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as FruitState;return s?.gameId==='fruitStand'&&reason===`FRUIT_DUE:${s.round}`&&canPeekFruit(s,id);};
+export default plugin;

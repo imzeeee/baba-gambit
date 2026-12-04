@@ -1,8 +1,8 @@
 import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 export interface MatchAtmosphereFacts {id:string;death:boolean;critical:boolean;pressure:number;shock:boolean}
-const deathIds=new Set(['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw']);
-const chipIds=new Set(['blindAuction','darkHorseRace','formulaRush','indianPoker','limitedRps']);
+const deathIds=new Set(['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','buckshotRoulette','choiceHoldem','doubleSidedPoker','onePoker','eCard','zeroNim','gradation','roulette24','choicePoker','pointOmok','monorail','wallGo2','threeStoryOmok','cardChess','cardJanggi','rpsChess','airPoker','handkerchief','dotty','blackWhite2']);
+const chipIds=new Set(['blindAuction','darkHorseRace','formulaRush','indianPoker','limitedRps','choiceHoldem']);
 /** A presentation DTO reads own resources and public phase only, never concealed cards/identities. */
 export function matchAtmosphereFacts(runtime:PluginRuntimeSnapshot|undefined,players:readonly Player[],id:string,gameId:string,highPressureCue=false):MatchAtmosphereFacts {
   const state=runtime?.state as {round?:number;maxRounds?:number;status?:string;phase?:string;cash?:Record<string,number>;chips?:Record<string,number>;players?:Player[];loopholes?:{uses?:{benefit?:boolean}[]}}|undefined;
@@ -29,3 +29,6 @@ export function requestAmbientMoment(key:string,scene:AmbientScene,duration=1800
 export const getAmbientMoment=()=>moment;
 export const subscribeAmbientMoment=(listener:()=>void)=>{momentListeners.add(listener);return()=>{momentListeners.delete(listener);};};
 export function clearAmbientMoment(key:string){if(moment?.key!==key)return;moment=null;for(const notify of momentListeners)notify();}
+
+
+

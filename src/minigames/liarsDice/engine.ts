@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -119,3 +120,5 @@ export function validateLiarsDiceRuntime(v:unknown,players?:readonly Player[],ma
     &&(s.peekRounds[id]===undefined||Array.isArray(s.peekRounds[id])&&new Set(s.peekRounds[id]).size===s.peekRounds[id]!.length&&s.peekRounds[id]!.every(r=>Number.isInteger(r)&&r>=1&&r<=s.round)))
     &&Object.values(s.counts).reduce((a,b)=>a+b,0)===10-s.history.length&&(s.winnerId===null||ids.includes(s.winnerId)&&s.counts[other(s,s.winnerId)]===0);
 }
+
+registerEngineRuntime('liarsDice', {validate: (state, matchId) => validateLiarsDiceRuntime(state, undefined, matchId)});

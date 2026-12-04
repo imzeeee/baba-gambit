@@ -1,4 +1,4 @@
-import {listLoopholeDefinitions} from './rulebookData';
+import {listLoopholeDefinitions} from '../../v40/reading';
 import {useLoopholeRecordStore} from './records';
 
 export default function LoopholeCollection(){

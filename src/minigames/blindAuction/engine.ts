@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {validateAuctionRuntime} from '../../v2/pluginRuntime';
+import {auctionPublicLots} from '../../v40/publicHelpers/auctionLots';
 import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
@@ -130,7 +133,7 @@ export function buildAuctionPublicView(state: AuctionState, viewerId = state.pla
     round: state.round, status: state.status, valueBounds: [...AUCTION_VALUE_BOUNDS],
     ownClue: {...ownClue}, estimatedValue: estimateAuctionValue(ownClue),
     currentValue: settled?.trueValue ?? null,
-    lots: Array.from({length: 5}, (_, i) => ({round: i + 1, trueValue: state.history.find(h => h.round === i + 1)?.trueValue ?? null})),
+    lots: auctionPublicLots(state),
     history: state.history.map(record => ({...record, bids: {...record.bids}, cancelledBidLevels: [...record.cancelledBidLevels],
       ...(record.profitByPlayer ? {profitByPlayer: {...record.profitByPlayer}} : {})})),
   };
@@ -274,3 +277,9 @@ export function getAuctionResult(state: AuctionState): MainMatchResult {
     summaryLog: state.history.map((record) => `竞拍 R${record.round}：${record.winnerId ? `${state.players.find((player) => player.id === record.winnerId)!.name}获得真值 ${record.gem} 分拍品，出价 ${record.bids[record.winnerId]}，${record.gem >= record.bids[record.winnerId] ? '赚' : '超付'} ${Math.abs(record.gem - record.bids[record.winnerId])}` : '所有报价撞车，拍品流拍'}。`),
   };
 }
+
+registerEngineRuntime('blindAuction', {
+  validate: (state, matchId) => !!state && typeof state === 'object' && Array.isArray((state as AuctionState).players)
+    && validateAuctionRuntime(state, (state as AuctionState).players, matchId ?? (state as AuctionState).matchId),
+  upgrade: state => upgradeAuctionRuntime(state as AuctionState),
+});

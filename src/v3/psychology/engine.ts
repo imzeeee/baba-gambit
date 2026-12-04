@@ -8,7 +8,7 @@ const integer=(v:unknown,fallback=0)=>Math.max(0,Math.floor(finite(v,fallback)))
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,fallback='')=>typeof v==='string'?v.slice(0,500):fallback;
 const kinds:readonly MemoryTagKind[]=['betrayed_by_player','saved_by_player','humiliated_in_dm','broken_alliance','pushed_under_pressure','caught_player_lying','blackmailed_by_player','secret_protected_by_player','blood_pact_with_player','framed_by_rumor','false_testimony_exposed'];
-export const GAME_NAMES:Readonly<Record<string,string>>={blindAuction:'盲注竞拍',minorityGame:'少数决',commonsPlunder:'公地掠夺',goldenMean:'黄金均数',darkHorseRace:'暗股赛马',silentContact:'潜伏接触',formulaRush:'公式竞逐',blackAndWhite:'黑与白',indianPoker:'印第安扑克',dualCipher:'双向密码战',limitedRps:'限定卡片猜拳',liarsDice:'吹牛骰盅',twelveShogi:'十二将棋',nineGridFlip:'九宫翻色棋',uniqueMinimum:'唯一最小数',lifetimeAuction:'寿命拍卖',auditLedger:'真伪账本',smuggling:'走私通关',sniperPoker:'狙击扑克',siegeBlockade:'围城封锁',unknownLaw:'未知法则',social:'赛前密谋'};
+export const GAME_NAMES:Readonly<Record<string,string>>={blindAuction:'盲注竞拍',minorityGame:'少数决',commonsPlunder:'公地掠夺',goldenMean:'黄金均数',darkHorseRace:'暗股赛马',silentContact:'潜伏接触',formulaRush:'公式竞逐',blackAndWhite:'黑与白',indianPoker:'印第安扑克',dualCipher:'双向密码战',limitedRps:'限定卡片猜拳',liarsDice:'吹牛骰盅',twelveShogi:'十二将棋',nineGridFlip:'九宫翻色棋',uniqueMinimum:'唯一最小数',lifetimeAuction:'寿命拍卖',auditLedger:'真伪账本',smuggling:'走私通关',sniperPoker:'狙击扑克',siegeBlockade:'围城封锁',unknownLaw:'未知法则',buckshotRoulette:'恶魔轮盘',heavyThirteen:'沉重 13',choiceHoldem:'选择德州',liarsDeck:'骗子牌',doubleSidedPoker:'双面扑克',onePoker:'单张扑克',eCard:'E 卡',mysteryStock:'神秘股市',zoo:'动物园',negativeAuction:'负数拍卖',zeroNim:'零式尼姆',farmBattle:'决战农场',ambidex:'AB 博弈',eden:'伊甸园游戏',gradation:'渐变',pointRoulette:'点数俄罗斯轮盘',roulette24:'24 发俄罗斯轮盘',hitStay:'要牌/停牌',choicePoker:'选择扑克',balanceMancala:'平衡播棋',pointOmok:'点数五子棋',monorail:'单轨铁路',wallGo2:'墙壁围棋 II',grassLaying:'铺草坪',threeStoryOmok:'三层五子棋',cardChess:'卡牌国际象棋',cardJanggi:'卡牌将棋',predictionRace:'预测竞速',horrorRace:'恐怖竞速',fruitStand:'水果摊',auctionBingo:'拍卖宾果',runningMate:'竞选搭档',secretNumber:'秘密数字',zombieHunt:'僵尸狩猎',rpsChess:'猜拳国际象棋',airPoker:'空气扑克',handkerchief:'丢手绢',dotty:'多蒂游戏',blackWhite2:'黑与白II',social:'赛前密谋'};
 
 export function createPsyche(actor:PsycheActor,relation?:PsycheRelationship):NpcPsyche{
   return {version:1,panic:Math.round(16+(1-actor.personality.risk)*10),greed:Math.round(28+actor.personality.risk*24),
@@ -153,3 +153,7 @@ export function recordTellObservation(input:NpcPsyche,actor:PsycheActor,event:{i
 export function getVisibleHabitNotes(psyche:NpcPsyche,actor:PsycheActor,dossierStage=0):{id:string;title:string;text:string;samples:number}[]{
   return getSignatureHabits(actor.id).flatMap(h=>{const n=psyche.observedTellNotes.find(note=>note.id===h.id);return (n?.samples??0)>=2||dossierStage>=2?[{id:h.id,title:h.title,text:h.hint,samples:n?.samples??0}]:[];});
 }
+
+
+
+

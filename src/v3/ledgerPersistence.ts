@@ -1,10 +1,9 @@
-import {listMainMetadata,listDeathMetadata} from '../minigames/catalog';
+import {isKnownTelemetryGame} from '../minigames/catalog';
 import type {Player} from '../types/game';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import {buildRuntimeLedgerFrame} from './adapters';
 import type {LedgerActor,LedgerEvent,LedgerFrame,LedgerKind} from './ledger';
 
-const games=new Set(['blindAuction','minorityGame','commonsRaid','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip']);
 const kinds=new Set<LedgerKind>(['bid','bet','raise','fold','alone','plunder','cooperate','vote','pact_kept','pact_broken','chips','pieces','play','contact','capture','guess']);
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const text=(v:unknown,max=250):v is string=>typeof v==='string'&&v.length>0&&v.length<=max;
@@ -17,7 +16,7 @@ export function restoreLedgerHistory(value:unknown,allowedMatchIds?:ReadonlySet<
   if(!Array.isArray(value))return [];
   const frames=new Map<string,LedgerFrame>();
   for(const candidate of value){
-    if(!object(candidate)||!text(candidate.gameId)||!(games.has(candidate.gameId)||[...listMainMetadata(),...listDeathMetadata()].some(g=>g.id===candidate.gameId))||!text(candidate.matchId)||allowedMatchIds&&!allowedMatchIds.has(candidate.matchId)||!round(candidate.round)||!Array.isArray(candidate.actors)||candidate.actors.length>8||!Array.isArray(candidate.events))continue;
+    if(!object(candidate)||!text(candidate.gameId)||!isKnownTelemetryGame(candidate.gameId)||!text(candidate.matchId)||allowedMatchIds&&!allowedMatchIds.has(candidate.matchId)||!round(candidate.round)||!Array.isArray(candidate.actors)||candidate.actors.length>8||!Array.isArray(candidate.events))continue;
     const actors:LedgerActor[]=candidate.actors.filter((a):a is Record<string,unknown>=>object(a)&&text(a.id)&&text(a.name)).map(a=>({id:a.id as string,name:a.name as string,...(text(a.codename)?{codename:a.codename}:{})}));
     if(!actors.length||new Set(actors.map(a=>a.id)).size!==actors.length)continue;
     const events:LedgerEvent[]=[],seen=new Set<string>();

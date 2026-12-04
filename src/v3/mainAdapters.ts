@@ -1,7 +1,9 @@
-import {buildAuctionPublicView,type AuctionState} from '../minigames/blindAuction/engine';
+import type {AuctionState} from '../minigames/blindAuction/engine';
+import {auctionPublicLots} from '../v40/publicHelpers/auctionLots';
 import type {MinorityState,VoteSide} from '../minigames/minorityGame/engine';
 import type {NewMainState,CommonsChoice} from '../m3/mainEngine';
-import {formulaHand,type FormulaRushState} from '../minigames/formulaRush/engine';
+import type {FormulaRushState} from '../minigames/formulaRush/engine';
+import {formulaHand} from '../v40/publicHelpers/cardFacts';
 import type {SecretContract} from '../types/social';
 import type {ContractBreach} from '../types/mainMatch';
 import type {LedgerEvent,LedgerFrame} from './ledger';
@@ -17,7 +19,7 @@ const frame=(s:{matchId:string;round:number})=>({matchId:s.matchId,round:s.round
 export function buildAuctionDashboard(s:AuctionState){
   return {...frame(s),gameId:'blindAuction' as const,
     actors:s.players.map(p=>({id:p.id,name:p.name,pieces:p.pieces.length,chips:p.tempChips,score:finite(s.scores[p.id])})),
-    lots:buildAuctionPublicView(s).lots.map(l=>({round:l.round,points:l.trueValue,current:s.round===l.round})),
+    lots:auctionPublicLots(s).map(l=>({round:l.round,points:l.trueValue,current:s.round===l.round})),
     history:s.history.map(r=>({round:r.round,points:r.gem,winnerId:r.winnerId,price:r.winnerId?finite(r.bids[r.winnerId]):null,highest:Math.max(0,...Object.values(r.bids).map(n=>finite(n))),bids:s.players.map(p=>({id:p.id,amount:finite(r.bids[p.id]),band:r.bids[p.id]<=4?'LOW':r.bids[p.id]<=10?'MID':'HIGH'}))})),
     clue:s.peekInfo?.round===s.round?{round:s.peekInfo.round,targetId:s.peekInfo.targetId,band:s.peekInfo.band}:null};
 }

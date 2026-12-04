@@ -35,4 +35,11 @@
 @media(min-width:1000px){
 .battle-frame[data-game="blindAuction"] .main-controls>.main-actions>.button{flex:1 1 0;min-width:0;width:auto;padding:6px;max-width:100%;white-space:normal}
 .battle-frame[data-game="blindAuction"] .main-controls{align-self:start}
+/* The private valuation is a compact first row; reserve the flexible row for charts.
+   This is independent of the order in which global and lazy game styles arrive. */
+.battle-frame[data-game="blindAuction"] .battle-stage>.auction-plugin{grid-template-rows:auto minmax(0,1fr);grid-auto-rows:min-content;gap:6px}
+.battle-frame[data-game="blindAuction"] .battle-stage>.auction-plugin>.auction-valuation{align-self:start}
+.battle-frame[data-game="blindAuction"] .battle-stage>.auction-plugin>.v3-main-panel{min-height:0}
+.battle-frame[data-game="blindAuction"] .battle-stage>.auction-plugin>.button{margin:0}
+.battle-frame[data-game="blindAuction"] .battle-stage .v3-chart-pair svg{height:clamp(105px,16vh,144px)}
 }

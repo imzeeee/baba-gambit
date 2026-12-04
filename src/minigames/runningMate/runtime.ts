@@ -1,0 +1,12 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import View,{MateBoard} from './View';
+import {MATE_META} from './data';
+import {createRunningMate,buildMateObservation,chooseMateAction,getMateResult,validateMateRuntime,getMateLedger,getMatePublicView,canPeekMate,type RunningMateState} from './engine';
+export const plugin:MainMatchPlugin<RunningMateState>={...MATE_META,metadata:MATE_META,subtitle:'叫约、跟花与刺客伏击',archetype:'bluff',supportedProposals:[],proposalTemplates:[],ruleSummary:MATE_META.ruleSummary!,View,createInitialState:createRunningMate,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseMateAction({...buildMateObservation(s,id),difficulty},rng),getResult:getMateResult,validateRuntime:(s,c)=>validateMateRuntime(s,c.players,c.matchId),getPublicLedger:getMateLedger,Replay:({runtime,viewerId})=>createElement(MateBoard,{view:getMatePublicView(runtime.state as RunningMateState,viewerId)})};
+export {getMateRecap as getRecap,getMatePublicView as getPublicView} from './engine';
+export {MATE_QUICK as quickLook,MATE_BOOK as rulebook,MATE_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:RunningMateState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${s.scores[p.id]} 分`,score:s.table.members.includes(p.id)?`${s.table.won[p.id]}墩 · ${s.table.hands[p.id]?.length??0}张`:'本轮补桌'}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[])=>{const s=runtime.state as RunningMateState;return s.history.map(h=>({round:h.round,wins:s.players.filter(p=>h.delta[p.id]!>0).map(p=>p.id),losses:s.players.filter(p=>h.delta[p.id]!<0).map(p=>p.id),profit:{...h.delta},heavy:[],cooperative:[]}));};
+export const validateBurn=(v:unknown,id:string,reason:string)=>{const s=v as RunningMateState;return s?.gameId==='runningMate'&&reason===`MATE_PRESENCE:${s.round}`&&canPeekMate(s,id);};

@@ -1,10 +1,21 @@
 import type { Player } from '../types/game';
 import type { PluginRuntimeSnapshot } from './pluginTypes';
 import type { AuctionState } from '../minigames/blindAuction/engine';
-import { validateV34MinorityRuntime, type MinorityState } from '../minigames/minorityGame/engine';
-import { auctionClueMatches, type AuctionClue } from '../minigames/blindAuction/engine';
+import type { MinorityState } from '../minigames/minorityGame/engine';
+import type { AuctionClue } from '../minigames/blindAuction/engine';
 import type { BlackAndWhiteState } from '../minigames/blackAndWhite/engine';
 import { validateTacticalTerms } from '../m2/persistence';
+import { getEngineRuntime } from './engineRuntimeRegistry';
+
+// A clue is a small data predicate, not a reason to load an auction engine at the title screen.
+function auctionClueMatches(clue: AuctionClue, value: number): boolean {
+  switch (clue.kind) {
+    case 'LOWER': return value >= clue.min;
+    case 'UPPER': return value <= clue.max;
+    case 'PARITY': return value % 2 === (clue.parity === 'ODD' ? 1 : 0);
+    case 'RANGE': return value >= clue.min && value <= clue.max;
+  }
+}
 
 const record = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const integer = (value: unknown, min = 0, max = 1_000_000) => Number.isInteger(value) && Number(value) >= min && Number(value) <= max;
@@ -66,7 +77,7 @@ export function validateAuctionRuntime(value: unknown, players: readonly Player[
 export function validateMinorityRuntime(value: unknown, players: readonly Player[], matchId: string): value is MinorityState {
   if (!mainBase(value, players, matchId, record(value) && value.rulesVersion === 2) || !integer(value.round, 1, 100)
     || !['DECLARE','VOTE','REVEAL','ROUND_RESULT','FINISHED'].includes(String(value.phase))) return false;
-  if (value.rulesVersion === 2) return validateV34MinorityRuntime(value);
+  if (value.rulesVersion === 2) return getEngineRuntime('minorityGame')?.validateRules?.(value) ?? false;
   if (value.rulesVersion !== undefined && value.rulesVersion !== 1) return false;
   const ids = players.map((player) => player.id);
   const idList = (x: unknown) => Array.isArray(x) && new Set(x).size === x.length && x.every((id) => ids.includes(id));

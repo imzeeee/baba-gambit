@@ -7,7 +7,7 @@ import type {SeasonState} from '../types/season';
 import type {ArchiveId} from '../types/meta';
 import CollectionHub from '../v2/CollectionHub';
 import HonorShowcase from '../m6/HonorShowcase';
-import LoopholeCollection from '../v3/intrigue/LoopholeCollection';
+import RulesLibrary from '../v40/RulesLibrary';
 
 export default function CaseArchive({season,onReplay,onPieces}:{season:SeasonState;onReplay:(record:MainlineRecord)=>void;onPieces:()=>void}){
   const [tab,setTab]=useState<'case'|'people'|'loopholes'|'honors'>('case'),[active,setActive]=useState<ArchiveId|null>(null),meta=useMetaStore(),library=useCaseLibrary(s=>s.records);
@@ -20,6 +20,6 @@ export default function CaseArchive({season,onReplay,onPieces}:{season:SeasonSta
       <button className="text-button" onClick={onPieces}>打开匹斯鉴赏盘 · 拓印 {meta.imprints.length}/4</button>
     </section>}
     {tab==='people'&&<CollectionHub embedded onBack={()=>setTab('case')} onArchives={()=>setTab('case')} onPieces={onPieces} onErase={()=>{}}/>}
-    {tab==='loopholes'&&<LoopholeCollection/>}{tab==='honors'&&<HonorShowcase/>}
+    {tab==='loopholes'&&<RulesLibrary/>}{tab==='honors'&&<HonorShowcase/>}
   </div>;
 }

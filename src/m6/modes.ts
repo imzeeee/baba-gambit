@@ -1,3 +1,4 @@
+import {getGameExtension} from '../v40/extensions';
 import {getMinorityControlHedges} from '../minigames/minorityGame/control';
 import {canPayMinorityBribe} from '../minigames/minorityGame/control';
 import type {MinorityState} from '../minigames/minorityGame/engine';
@@ -131,10 +132,12 @@ export function burnModePiece(round:ModeRound,id:string,reason:string):ModeRound
   const main=round.kind==='MAIN_MATCH',metadata=main?getMainMetadata(round.gameId):getDeathMetadata(round.gameId);
   const [kind,text]=reason.split(':'),entry=metadata.privileges&&Object.hasOwn(metadata.privileges,kind!)?metadata.privileges[kind!]:undefined;
   const limit=entry?.limit??(round.gameId==='blackAndWhite'&&reason==='BLACK_AND_WHITE_PEEK'?1:0);
+  const scoped=!!round.runtime&&round.runtime.pluginId===round.gameId&&round.runtime.matchId===round.matchId&&getGameExtension(round.gameId)?.validateBurn?.(round.runtime.state,id,reason)===true;
+  if(getGameExtension(round.gameId)?.validateBurn&&!scoped)throw new Error('当前特权窗口或用途凭据无效。');
   const base=`${id}:${kind}`,key=`${id}:${reason}`;
   if(!limit||(round.burnLedger[base]??0)>=limit)throw new Error('特权次数已用尽。');
   if(main&&entry&&'perRound'in entry&&entry.perRound&&text===undefined||main&&entry&&(!('perRound'in entry)||!entry.perRound)&&text!==undefined||!main&&round.gameId!=='blackAndWhite'&&text===undefined)throw new Error('特权编号缺少或包含非法轮次。');
-  if(text!==undefined){const n=Number(text),max=metadata.maxRounds??8,current=(round.runtime?.state as {round?:number}|undefined)?.round;if(!Number.isInteger(n)||n<1||n>max||reason!==`${kind}:${n}`||round.burnLedger[key]||current!==undefined&&current!==n)throw new Error('特权轮次无效、过期或重复扣费。');}
+  if(text!==undefined){const n=Number(text),max=metadata.maxRounds??8,current=(round.runtime?.state as {round?:number}|undefined)?.round;if(!Number.isInteger(n)||n<1||n>max||(reason!==`${kind}:${n}`&&!scoped)||round.burnLedger[key]||current!==undefined&&current!==n)throw new Error('特权轮次无效、过期或重复扣费。');}
   return {...round,players:round.players.map(p=>p.id===id?{...p,pieces:p.pieces.slice(1)}:p),burnLedger:{...round.burnLedger,[base]:(round.burnLedger[base]??0)+1,...(text!==undefined?{[key]:1}:{})}};
 }
 export function createArena(config:ArenaConfig,id=`arena-${config.seed}`):ArenaRun {

@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -119,3 +120,5 @@ export function validateSiegeRuntime(value:unknown,players?:readonly Player[],ma
  return ['board','walls','status','turn','round','setupIndex','setupPlacements','winnerId','reason'].every(k=>JSON.stringify(replay[k as keyof SiegeState])===JSON.stringify(s[k as keyof SiegeState]));
  }catch{return false;}
 }
+
+registerEngineRuntime('siegeBlockade', {validate: (state, matchId) => validateSiegeRuntime(state, undefined, matchId)});

@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../v2/engineRuntimeRegistry';
 import {resolveIntelDirective,getIntelTarget} from '../v3/intrigue/intel';
 import {latestLoophole,type WithLoopholes} from '../v3/intrigue/loopholeTypes';
 import type { Player } from '../types/game';
@@ -211,3 +212,7 @@ export function validateNewMainRuntime(value:unknown,players?:readonly Player[],
     &&Object.values(s.choices).every(validChoice)&&Object.values(s.burnRounds).every(a=>Array.isArray(a)&&a.length<=2&&new Set(a).size===a.length&&a.every(r=>Number.isInteger(r)&&r>=1&&r<=s.maxRounds))
     &&s.history.every(h=>obj(h)&&Number.isInteger(h.round)&&obj(h.choices)&&Object.values(h.choices).every(validChoice)&&obj(h.gains)&&Object.values(h.gains).every(n=>Number.isInteger(n)&&Number(n)>=0)&&Array.isArray(h.invalidIds)&&typeof h.summary==='string');
 }
+
+for (const id of ['commonsPlunder', 'goldenMean']) registerEngineRuntime(id, {
+  validate: (state, matchId) => validateNewMainRuntime(state, undefined, matchId) && state.gameId === id,
+});

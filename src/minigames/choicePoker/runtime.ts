@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{ChoiceBoard} from './View';
+import {CHOICE_META} from './data';
+import {createChoicePoker,advanceChoiceRound,applyChoiceAiAction,chooseChoiceAction,buildChoiceObservation,getChoiceResult,validateChoiceRuntime,getChoiceLedger,getChoicePublicView,canPeekChoice,type ChoiceState} from './engine';
+export const plugin:DeathMatchPlugin<ChoiceState>={...CHOICE_META,metadata:CHOICE_META,subtitle:'资本夺权，强弱倒置',archetype:'bluff',View,createInitialState:createChoicePoker,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseChoiceAction({...buildChoiceObservation(s,id),difficulty},rng),getResult:getChoiceResult,validateRuntime:(s,c)=>validateChoiceRuntime(s,c.players,c.matchId),getPublicLedger:getChoiceLedger,Replay:({runtime,viewerId})=>createElement(ChoiceBoard,{view:getChoicePublicView(runtime.state as ChoiceState,viewerId)}),simulate:(ctx,rng)=>{let s=createChoicePoker(ctx);for(let i=0;i<500&&s.status!=='FINISHED';i++)s=s.status==='ROUND_RESULT'?advanceChoiceRound(s):applyChoiceAiAction(s,s.turn,chooseChoiceAction(buildChoiceObservation(s,s.turn),rng));return getChoiceResult(s);}};
+export {getChoiceRecap as getRecap,getChoicePublicView as getPublicView} from './engine';
+export {CHOICE_QUICK as quickLook,CHOICE_BOOK as rulebook,CHOICE_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:ChoiceState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${s.chips[p.id]} 筹码`,score:`承诺${s.committed[p.id]}`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as ChoiceState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:[],losses:s.players.filter(p=>h.delta[p.id]!<0).map(p=>p.id),profit:{...h.delta},heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as ChoiceState;return s?.gameId==='choicePoker'&&reason===`CHOICE_PEEK:${s.round}`&&canPeekChoice(s,id);};

@@ -1,0 +1,13 @@
+import {spawn} from 'node:child_process';
+import {createWriteStream,readFileSync,writeFileSync} from 'node:fs';
+const root=new URL('../../artifacts/v4.0-m5-qa/',import.meta.url),game=process.argv.find(a=>a.startsWith('--game='))?.slice(7)??'hitStay';
+const jobs=[...['1280x720','1280x800','1440x900','320x844','390x844'].map(size=>({suffix:`${size}-season`,args:[`--viewport=${size}`,'--entry=season']})),...['practice','arena'].map(entry=>({suffix:entry,args:[`--entry=${entry}`]}))];
+let cursor=0;
+await Promise.all(Array.from({length:3},async()=>{while(cursor<jobs.length){const index=cursor++,job=jobs[index],log=createWriteStream(new URL(`batch-${game}-${job.suffix}.log`,root));
+ const child=spawn(process.execPath,['tools/qa/v40-m5-play.mjs',`--game=${game}`,...job.args],{cwd:new URL('../../',import.meta.url),env:{...process.env,QA_PORT:String(9420+index)},windowsHide:true,stdio:['ignore','pipe','pipe']});child.stdout.pipe(log);child.stderr.pipe(log);
+ await new Promise(resolve=>child.on('exit',code=>{console.log(job.suffix,code===0?'PASS':`EXIT ${code}`);resolve();}));
+}}));
+const reports=jobs.map(job=>JSON.parse(readFileSync(new URL(`play-report-${game}-${job.suffix}.json`,root),'utf8')));
+const merged={version:'3.4.1',milestone:'v4.0-M5',headless:true,isolatedStorage:true,sources:jobs.map(job=>`play-report-${game}-${job.suffix}.json`),checks:reports.flatMap(r=>r.checks),layouts:reports.flatMap(r=>r.layouts),completions:reports.flatMap(r=>r.completions),failures:reports.flatMap(r=>r.failures),consoleErrors:reports.flatMap(r=>r.consoleErrors)};
+merged.ok=reports.every(r=>r.ok)&&merged.completions.length===7;
+writeFileSync(new URL(`play-report-${game}.json`,root),JSON.stringify(merged,null,2));console.log(JSON.stringify({ok:merged.ok,completions:merged.completions.length,failures:merged.failures.length}));if(!merged.ok)process.exitCode=1;

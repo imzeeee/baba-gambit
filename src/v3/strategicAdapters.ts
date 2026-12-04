@@ -1,4 +1,5 @@
-import {HORSE_TRACKS,type DarkHorseState} from '../minigames/darkHorseRace/engine';
+import type {DarkHorseState} from '../minigames/darkHorseRace/engine';
+import {HORSE_TRACKS} from '../v40/publicHelpers/cardFacts';
 import type {SilentContactState} from '../minigames/silentContact/engine';
 import type {LedgerEvent,LedgerFrame} from './ledger';
 

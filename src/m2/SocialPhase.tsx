@@ -1,7 +1,8 @@
+import RuntimeBoundary from '../v40/RuntimeBoundary';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSeasonStore } from '../store/useSeasonStore';
 import { getSeasonMainGameId } from '../season/engine';
-import { getMainPlugin } from '../minigames/registry';
+import { getMainPlugin } from '../v40/registry';
 import { getAvailableProposals, getPublicM2, canWaiveNegotiationDeposit } from './engine';
 import { ROOMS, getBaseRoom, getRoomName } from './rooms';
 import type { TacticalProposalType,FormulaOperator } from './types';
@@ -38,9 +39,9 @@ function ExpandedDrawerContent({children}: {children: ReactNode}) {
   return <div ref={element}>{children}</div>;
 }
 
-const proposalNames: Record<TacticalProposalType, string> = {auction_yield: '互不抬价', auction_pressure: '联手抬价', vote_sync: '约定同投', vote_split: '分流保分', target_focus: '联合误导',commons_pact:'互不掠夺共筑',commons_trap:'诱敌共筑收割',mean_anchor:'高位锚定掩护',mean_split:'防撞数分流',horse_intel:'赛道情报互换',horse_pool:'联手坐庄',contact_guard:'互保接触',contact_isolate:'联合孤立',formula_share:'符号互补避让',formula_block:'封锁关键符号',unique_escort:'低位卡位护航',unique_collision:'约定同出一号',time_yield:'轮次让标保秒',time_pressure:'压制胜点领先者',audit_verify:'交叉核查协议',audit_mislead:'联合证词误导',smuggle_cover:'互保放行',smuggle_tip:'区间互换'};
+const proposalNames: Record<TacticalProposalType, string> = {auction_yield: '互不抬价', auction_pressure: '联手抬价', vote_sync: '约定同投', vote_split: '分流保分', target_focus: '联合误导',commons_pact:'互不掠夺共筑',commons_trap:'诱敌共筑收割',mean_anchor:'高位锚定掩护',mean_split:'防撞数分流',horse_intel:'赛道情报互换',horse_pool:'联手坐庄',contact_guard:'互保接触',contact_isolate:'联合孤立',formula_share:'符号互补避让',formula_block:'封锁关键符号',unique_escort:'低位卡位护航',unique_collision:'约定同出一号',time_yield:'轮次让标保秒',time_pressure:'压制胜点领先者',audit_verify:'交叉核查协议',audit_mislead:'联合证词误导',smuggle_cover:'互保放行',smuggle_tip:'区间互换',heavy_safe:'低载互保',heavy_delay:'逆序过牌配合'};
 
-export default function SocialPhase({selectedId, onSelect, debugUnlocked}: {selectedId: string; onSelect: (id: string) => void; debugUnlocked: boolean}) {
+function SocialPhaseBody({selectedId, onSelect, debugUnlocked}: {selectedId: string; onSelect: (id: string) => void; debugUnlocked: boolean}) {
   const {season, visitRoom, listenRoom, roomAct, proposeTactic, respondNegotiation, poach, enterMain, purchaseImmunity, redeemCard, error, loadEpoch} = useSeasonStore();
   const view = getPublicM2(season);
   const human = season.players.find((player) => player.isHuman)!;
@@ -147,7 +148,7 @@ export default function SocialPhase({selectedId, onSelect, debugUnlocked}: {sele
       </main>
       <aside className="social-focus-sidebar" aria-label="小队契约与情报">
         <header className="social-column-heading"><span className="section-label">PACT / INTEL</span><h2>盟约与筹码</h2></header>
-        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v3.4.1">3.4.1</button></nav>
+        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v4.0.0">4.0.0</button></nav>
         <section className="social-recent-records" aria-label="最近行动回执"><header><h2>最近行动</h2><button className="text-button" onClick={() => setDrawer('records')}>完整记录 →</button></header><ol>{season.log.slice(-3).map((line, index) => <li key={`${index}-${line}`}><button title={line} onClick={() => setDrawer('records')}>{line.length > 22 ? `${line.slice(0, 22)}…` : line}</button></li>)}</ol></section>
     <section className="m2-squads" aria-label="本轮临时小队"><h2>本轮临时小队 <small>仅列已掌握小队与对你的公开关系</small></h2>{view.playerSquad ? <article className="m2-squad player"><span className="section-label">OUR PACT / {proposalNames[view.playerSquad.goal]}{view.playerSquad.operator?` · ${view.playerSquad.operator}`:''}{view.playerSquad.trackIndex!==undefined?` · ${view.playerSquad.trackIndex+1}号赛道`:''}</span><div>{view.playerSquad.members.map((id) => {
       const player = season.players.find((entry) => entry.id === id)!;
@@ -190,3 +191,5 @@ export default function SocialPhase({selectedId, onSelect, debugUnlocked}: {sele
     <BattleDrawer open={drawer === 'settings'} title="音效/设置" kind="settings" onClose={() => setDrawer(null)}><AudioSettings embedded withMaster/>{debugUnlocked && <DeveloperOptions/>}</BattleDrawer>
   </div>;
 }
+
+export default function SocialPhase(props:Parameters<typeof SocialPhaseBody>[0]){const season=useSeasonStore(s=>s.season);return <RuntimeBoundary gameId={getSeasonMainGameId(season)}><SocialPhaseBody {...props}/></RuntimeBoundary>;}

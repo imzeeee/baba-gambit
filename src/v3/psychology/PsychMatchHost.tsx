@@ -1,3 +1,4 @@
+import RuntimeBoundary from '../../v40/RuntimeBoundary';
 import {backgroundId} from '../../v32/backgrounds';
 import {useContext,useEffect,useRef,useState,cloneElement,isValidElement,type ReactNode} from 'react';
 import {DebugPreviewContext} from '../../release/DebugPreviewContext';
@@ -40,10 +41,10 @@ const repairLoopholes=(runtime:PluginRuntimeSnapshot):PluginRuntimeSnapshot=>{
   return state&&state.loopholes!==undefined?{...runtime,state:{...state,loopholes:readLoopholeRuntime(state.loopholes)}}:runtime;
 };
 /** A host-side cognition layer. Restoring the same private checkpoint never deals a new card or rewinds RNG. */
-export default function PsychMatchHost(props:Props){
+function PsychMatchBody(props:Props){
   const debugPreview=useContext(DebugPreviewContext);
   const {matchId,gameId,seed,day,difficulty='pro'}=props;
-  const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw'].includes(gameId)};
+  const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','buckshotRoulette','choiceHoldem','doubleSidedPoker','onePoker','eCard','zeroNim','gradation','roulette24','choicePoker','pointOmok','monorail','wallGo2','threeStoryOmok','cardChess','cardJanggi','rpsChess','airPoker','handkerchief','dotty','blackWhite2'].includes(gameId)};
   const context:PsychMatchContext={...props,players:preparePsychPlayers(props.players,props.relationships)};
   const [initial]=useState(()=>props.runtime?evolveMatchRuntime(repairLoopholes(props.runtime),context,props.runtime):undefined);
   const [initialRecap]=useState(()=>syncRecapState(initial?.ui?.roundRecap,initial?buildRoundRecap(initial,context.players):null,Boolean(props.runtime)));
@@ -95,7 +96,7 @@ export default function PsychMatchHost(props:Props){
   const gameElement=props.children({players,runtime,onRuntimeChange:checkpoint,mountKey:`${matchId}:psyche:${revision}`});
   const gameView=isValidElement<{onComplete?:(result:unknown)=>void}>(gameElement)&&typeof gameElement.props.onComplete==='function'?cloneElement(gameElement,{onComplete:(result:unknown)=>completeAfterRecap(()=>gameElement.props.onComplete?.(result))}):gameElement;
   return <MindReadingProvider actors={actors} clues={insight.clues} difficulty={difficulty} scopeId={props.scopeId??matchId}>
-  <BattleFrame recapSuspended={Array.isArray(tableHighlight)&&tableHighlight.length>0} recapState={recapState} onDismissRecap={acknowledgeRecap} recapTerminal={stage?.status==='FINISHED'||stage?.phase==='FINISHED'} utterances={logs} onLeave={props.onLeave} stage={`${["blackAndWhite","indianPoker","dualCipher","limitedRps","liarsDice","twelveShogi","nineGridFlip","sniperPoker","siegeBlockade","unknownLaw"].includes(gameId)?"淘汰赛":"主赛"} · R${stage?.round??1}`} gameId={gameId} gameName={GAME_NAMES[gameId]??gameId} matchId={matchId} scopeId={props.scopeId} day={day} difficulty={DIFFICULTY_LABELS[difficulty]} pieces={players.find(p=>p.isHuman)?.pieces.length??0} modifier={modifier?.name} actors={actors} seats={publicSeats(runtime,players)} insight={insight.insightRemaining} probe={insight.probeRemaining} rules={rules} mind={mind} settings={<AudioSettings embedded/>} onObserve={id=>{setMindTarget(id);const actor=actors.find(a=>a.id===id);if(!actor||!runtime)return;const result=performMindAction(insight,{kind:'INSIGHT',actorId:id,token:`${matchId}:${round}:${id}:INSIGHT`,round,day,gameId,gameName:GAME_NAMES[gameId],seed,background,betweenRounds:betweenPsychRounds(runtime,gameId)},actor);if(result)change(result);}} onProbe={setMindTarget}>
+  <BattleFrame recapSuspended={Array.isArray(tableHighlight)&&tableHighlight.length>0} recapState={recapState} onDismissRecap={acknowledgeRecap} recapTerminal={stage?.status==='FINISHED'||stage?.phase==='FINISHED'} utterances={logs} onLeave={props.onLeave} stage={`${["blackAndWhite","indianPoker","dualCipher","limitedRps","liarsDice","twelveShogi","nineGridFlip","sniperPoker","siegeBlockade","unknownLaw","buckshotRoulette","choiceHoldem","doubleSidedPoker","onePoker","eCard","zeroNim","gradation","roulette24","choicePoker","pointOmok","monorail","wallGo2","threeStoryOmok","cardChess","cardJanggi","rpsChess","airPoker","handkerchief","dotty","blackWhite2"].includes(gameId)?"淘汰赛":"主赛"} · R${stage?.round??1}`} gameId={gameId} gameName={GAME_NAMES[gameId]??gameId} matchId={matchId} scopeId={props.scopeId} day={day} difficulty={DIFFICULTY_LABELS[difficulty]} pieces={players.find(p=>p.isHuman)?.pieces.length??0} modifier={modifier?.name} actors={actors} seats={publicSeats(runtime,players)} insight={insight.insightRemaining} probe={insight.probeRemaining} rules={rules} mind={mind} settings={<AudioSettings embedded/>} onObserve={id=>{setMindTarget(id);const actor=actors.find(a=>a.id===id);if(!actor||!runtime)return;const result=performMindAction(insight,{kind:'INSIGHT',actorId:id,token:`${matchId}:${round}:${id}:INSIGHT`,round,day,gameId,gameName:GAME_NAMES[gameId],seed,background,betweenRounds:betweenPsychRounds(runtime,gameId)},actor);if(result)change(result);}} onProbe={setMindTarget}>
     <MatchAtmosphere runtime={runtime} players={players} id={matchId} gameId={gameId} highPressureCue={actors.some(actor=>physicalCue(actor).intensity==='critical')}/>
     <MatchRegion target="records"><section className="mind-watch" aria-label="免费微表情观察窗"><header><span>席间观察</span><small>破绽只是一条线索。</small></header><div className="mind-watch-grid">{actors.map(actor=><div key={actor.id}><PixelAvatar seed={actor.avatarSeed} name={actor.name} emotion="calm" accent={getContestantPresentation(actor.id).accent} className="mind-watch-avatar"/><span>{actor.name}</span></div>)}</div></section></MatchRegion>
     <MatchRegion target="tactics">{runtime&&<LoopholePanel runtime={runtime} context={loopholeContext} book={book} notice={loopholeNotice} onExecute={action=>{
@@ -109,3 +110,8 @@ export default function PsychMatchHost(props:Props){
   </BattleFrame>
   </MindReadingProvider>;
 }
+
+export default function PsychMatchHost(props:Props){return <RuntimeBoundary gameId={props.gameId}><PsychMatchBody {...props}/></RuntimeBoundary>;}
+
+
+

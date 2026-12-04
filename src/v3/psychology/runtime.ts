@@ -1,3 +1,5 @@
+import {getGameExtension} from '../../v40/extensions';
+import {listDeathMetadata} from '../../minigames/catalog';
 import {backgroundId} from '../../v32/backgrounds';
 import {evolveBackgroundPsyche} from '../../v32/psychePerks';
 import type {Player} from '../../types/game';
@@ -11,6 +13,15 @@ import type {MindActor} from './mindReading';
 const object=(v:unknown):Record<string,unknown>=>v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:{};
 const rows=(v:unknown):Record<string,unknown>[]=>Array.isArray(v)?v.map(object):[];
 const num=(v:unknown,fallback=0)=>typeof v==='number'&&Number.isFinite(v)?v:fallback;
+// Some public wallets preserve exact fractional payouts as JSON-safe n/d.
+// Coerce only for psychological thresholds; the game retains its exact ledger.
+const resourceNumber=(v:unknown,fallback:number)=>{
+  if(typeof v==='string'&&/^-?\d+\/[1-9]\d*$/.test(v)){
+    const [n,d]=v.split('/').map(Number),value=n!/d!;
+    if(Number.isFinite(value))return value;
+  }
+  return num(v,fallback);
+};
 const ids=(v:unknown):string[]=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
 export interface PsychMatchContext {players:readonly Player[];matchId:string;gameId:string;day:number;seed:number;relationships?:RelationshipMatrix}
 export interface PublicPsychFact {round:number;wins:string[];losses:string[];profit:Record<string,number>;heavy:string[];cooperative:string[];scoringHidden?:boolean}
@@ -22,6 +33,7 @@ export function preparePsychPlayers(players:readonly Player[],relationships?:Rel
 }
 /** Public, settled history only. In particular this never reads cards, hands, dice, votes or infection maps. */
 export function publicPsychFacts(runtime:PluginRuntimeSnapshot,players:readonly Player[]):PublicPsychFact[]{
+  const custom=getGameExtension(runtime.pluginId)?.publicPsychFacts;if(custom)return custom(runtime,players);
   const s=object(runtime.state),all=players.map(p=>p.id),human=players.find(p=>p.isHuman)?.id??'human',opponent=players.find(p=>!p.isHuman)?.id??'';
   if(runtime.pluginId==='darkHorseRace'){
     const holdings=Object.fromEntries(all.map(id=>[id,[0,0,0,0]]));let lastPrices=[5,5,5,5];
@@ -77,7 +89,7 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
   // transactions). Keep that change rather than replacing it with the host's last
   // UI copy. Store the normalized input receipt so a repeated checkpoint or reload
   // cannot erase already-applied public events and apply those events twice.
-  const enginePsyche=context.gameId==='auditLedger'||context.gameId==='smuggling';
+  const enginePsyche=['auditLedger','smuggling','farmBattle','ambidex','eden','fruitStand'].includes(context.gameId);
   const previousSource=Array.isArray(object(previous?.state).players)?object(previous?.state).players as Player[]:[];
   const receipts:Record<string,string>={};
   if(enginePsyche)for(const [id,key]of Object.entries(object(previous?.ui?.m3PsycheInputs??raw.ui?.m3PsycheInputs)))if(source.some(p=>p.id===id)&&typeof key==='string'&&key.length<=200000)receipts[id]=key;
@@ -98,17 +110,25 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
       if(event.kind==='WIN'&&psyche.winStreak===2)events.push({id:`${event.id}:rising`,actorId:id,round:event.round??round,kind:'RISING',priority:50});
       return {...p,psyche};});
   };
+  // New public-table games speak only for directly observed winners/losses.
+  // Hidden-support scores and sealed fruit revenue never enter these facts.
+  if(['predictionRace','horrorRace','fruitStand','auctionBingo','runningMate','secretNumber','zombieHunt','rpsChess','airPoker','handkerchief','dotty','blackWhite2'].includes(context.gameId))for(const fact of facts){
+    const winner=fact.wins.find(id=>players.some(p=>p.id===id&&!p.isHuman)),loser=fact.losses.find(id=>players.some(p=>p.id===id&&!p.isHuman));
+    if(winner)events.push({id:`${raw.matchId}:${fact.round}:public-rise:${winner}`,actorId:winner,round:fact.round,kind:'RISING',priority:55});
+    if(loser)events.push({id:`${raw.matchId}:${fact.round}:public-setback:${loser}`,actorId:loser,round:fact.round,kind:'PRESSURED',priority:60});
+  }
   for(const fact of facts)for(const actor of players.filter(p=>!p.isHuman)){
     const observedId=`${raw.matchId}:${fact.round}:observed:${actor.id}:${fact.scoringHidden?'opaque':'public'}`;
     if(actor.psyche!.eventIds.includes(observedId))continue;
     const policy=getBehaviorPolicy(actor,{round:fact.round,gameId:context.gameId,leading:fact.wins.includes(actor.id)});
     const base={day:context.day,round:fact.round,gameId:context.gameId,gameName};
+    if(getGameExtension(context.gameId)?.publicPsychFacts&&(fact.profit[actor.id]??0)<=-2)events.push({id:`${raw.matchId}:${fact.round}:resource-shock:${actor.id}`,actorId:actor.id,round:fact.round,kind:'PRESSURED',priority:75});
     if(fact.losses.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:loss:${actor.id}`,kind:'LOSS'});
     else if(fact.wins.includes(actor.id))emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:win:${actor.id}`,kind:'WIN'});
     if((fact.profit[actor.id]??0)>=4)emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:profit:${actor.id}`,kind:'PROFIT',amount:fact.profit[actor.id]});
     const pressers=[...new Set(fact.heavy.filter(id=>id!==actor.id))];
     if(actor.id==='gu-an'&&pressers.length>=2){emit(actor.id,{...base,id:`${raw.matchId}:${fact.round}:public-pressure:${actor.id}`,kind:'PRESSURE',pressureActorIds:pressers,severity:55});players=players.map(p=>p.id===actor.id?{...p,psyche:recordTellObservation(p.psyche!,p,{id:'gu-pressure',day:context.day,gameId:context.gameId,eventId:`${raw.matchId}:${fact.round}:public-pressure`})}:p);}
-    if(['blackAndWhite','indianPoker','limitedRps','liarsDice','dualCipher','twelveShogi','nineGridFlip'].includes(context.gameId)&&fact.losses.includes(actor.id)&&actor.psyche!.lossStreak>=1)emit(actor.id,{...base,id:`${raw.matchId}:dm-pressure:${actor.id}`,kind:'DM_PRESSURE',targetId:players.find(p=>p.isHuman)?.id??'human',severity:55});
+    if((['blackAndWhite','indianPoker','limitedRps','liarsDice','dualCipher','twelveShogi','nineGridFlip'].includes(context.gameId)||listDeathMetadata().some(game=>game.id===context.gameId))&&fact.losses.includes(actor.id)&&actor.psyche!.lossStreak>=1)emit(actor.id,{...base,id:`${raw.matchId}:dm-pressure:${actor.id}`,kind:'DM_PRESSURE',targetId:players.find(p=>p.isHuman)?.id??'human',severity:55});
     const noteIds=policy.signatureIds.filter(id=>fact.heavy.includes(actor.id)&&['k-loss-bluff','lin-double','zhou-provoked','lu-honest'].includes(id)||id==='lin-control'&&fact.wins.includes(actor.id)&&!fact.heavy.includes(actor.id)||['gu-level','k-logic-leak'].includes(id)&&['goldenMean','formulaRush','dualCipher'].includes(context.gameId));
     players=players.map(p=>{if(p.id!==actor.id)return p;const psyche=noteIds.reduce((value,id)=>recordTellObservation(value,p,{id,day:context.day,gameId:context.gameId,eventId:`${raw.matchId}:${fact.round}:${id}`}),p.psyche!);return {...p,psyche:{...psyche,eventIds:[...psyche.eventIds,observedId].slice(-1024)}};});
   }
@@ -121,7 +141,7 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
     if(betrayer==='human')emit(victim,{...base,id:`${raw.matchId}:broken:${String(breach.contractId)}:${base.round}:${victim}`,kind:'BROKEN_ALLIANCE',severity:50});
   }
   for(const p of players.filter(p=>!p.isHuman)){
-    const chips=num(object(s.chips)[p.id],num(object(s.cash)[p.id],p.tempChips)),hasChips=Object.keys(object(s.chips)).includes(p.id)||Object.keys(object(s.cash)).includes(p.id)||context.gameId==='blindAuction';
+    const chips=resourceNumber(object(s.chips)[p.id],num(object(s.cash)[p.id],p.tempChips)),hasChips=Object.keys(object(s.chips)).includes(p.id)||Object.keys(object(s.cash)).includes(p.id)||context.gameId==='blindAuction';
     if(p.pieces.length<=1)emit(p.id,{id:`${raw.matchId}:${round}:resource:${p.id}`,kind:'LOW_RESOURCE',day:context.day,round,gameId:context.gameId,gameName,severity:30});
     if(hasChips&&chips<=4)emit(p.id,{id:`${raw.matchId}:${round}:chip-critical:${p.id}`,kind:'LOW_RESOURCE',day:context.day,round,gameId:context.gameId,gameName,severity:70});
   }
@@ -186,7 +206,7 @@ export function evolveMatchRuntime(raw:PluginRuntimeSnapshot,context:PsychMatchC
 export function runtimePsychPlayers(runtime:PluginRuntimeSnapshot|undefined,context:PsychMatchContext):Player[]{
   const saved=rows(runtime?.ui?.psycheActors);
   const source=Array.isArray(object(runtime?.state).players)?object(runtime?.state).players as Player[]:context.players;
-  return source.map(p=>({...p,psyche:readPsyche(saved.find(a=>a.id===p.id)?.psyche??p.psyche,p)}));
+  return source.map(p=>({...p,...(runtime&&getGameExtension(runtime.pluginId)?.publicSeatResources?{pieces:context.players.find(a=>a.id===p.id)?.pieces??p.pieces}:{}),psyche:readPsyche(saved.find(a=>a.id===p.id)?.psyche??p.psyche,p)}));
 }
 export function mindActors(runtime:PluginRuntimeSnapshot|undefined,context:PsychMatchContext):MindActor[]{
   const s=object(runtime?.state),round=num(s.round,1);
@@ -199,6 +219,35 @@ export function mindActors(runtime:PluginRuntimeSnapshot|undefined,context:Psych
 }
 export function betweenPsychRounds(runtime:PluginRuntimeSnapshot|undefined,gameId:string):boolean{
   if(!runtime)return true;const s=object(runtime.state),stage=String(s.status??s.phase);
+  if(['predictionRace','horrorRace','fruitStand','auctionBingo'].includes(gameId))return s.turn==='human'&&['PREDICT','BIDDING','VOTING','LOADING','PREPARE','PRICING','MARK','MARKING','ROUND_RESULT'].includes(stage);
+  if(gameId==='runningMate')return s.turn==='human'&&['SELECT','BID','GIVE','RETURN','NOMINATE','PLAY','ROUND_RESULT'].includes(stage);
+  if(gameId==='secretNumber')return s.turn==='human'&&['PAIRING','ANSWER','ROUND_RESULT'].includes(stage);
+  if(gameId==='zombieHunt')return s.turn==='human'&&['PREPARE','LOCK','ROUND_RESULT'].includes(stage);
+  if(gameId==='airPoker')return s.turn==='human'&&['METAL','BETTING','ASSEMBLE','ROUND_RESULT'].includes(stage);
+  if(gameId==='handkerchief')return s.turn==='human'&&stage==='PLANNING';
+  if(gameId==='dotty')return s.turn==='human'&&['SETUP','PLAYING','ROUND_RESULT'].includes(stage);
+  if(gameId==='blackWhite2')return (s.turn==='human'&&stage==='BIDDING')||stage==='REVEAL'||stage==='ROUND_RESULT';
+  if(gameId==='rpsChess')return s.turn==='human'&&stage==='PLAYING';
+  if(gameId==='cardChess')return stage==='ROUND_RESULT'||(s.players as Player[]|undefined)?.[Number(s.turn)]?.isHuman===true&&stage==='PLAYING';
+  if(['grassLaying','threeStoryOmok','cardJanggi'].includes(gameId))return s.turn==='human'&&['PLAYING','SETUP','PLAN','ROCK','ROUND_RESULT'].includes(stage);
+  if(['balanceMancala','pointOmok','monorail','wallGo2'].includes(gameId))return s.turn==='human'&&['PLAYING','SETUP','BIDDING'].includes(stage);
+  if(gameId==='pointRoulette')return s.turn==='human'&&stage==='ACTING';
+  if(gameId==='roulette24')return s.turn==='human'&&stage==='PLAYING';
+  if(gameId==='hitStay')return s.turn==='human'&&['REVEAL','BETTING_1','DRAWING','BETTING_2'].includes(stage);
+  if(gameId==='choicePoker')return s.turn==='human'&&['DRAW','PRE_BID','BIDDING','CHOICE'].includes(stage);
+  if(gameId==='farmBattle')return stage==='PREPARE';
+  if(gameId==='ambidex')return ['PLAYING','ROUND_RESULT'].includes(stage);
+  if(gameId==='eden')return ['SPEECH','VOTING'].includes(stage);
+  if(gameId==='gradation')return ['FILLING','SELECT'].includes(stage);
+  if(gameId==='mysteryStock')return stage==='TRADING';
+  if(gameId==='negativeAuction')return stage==='PLAYING'&&s.turn==='human';
+  if(gameId==='zoo')return stage==='BIDDING'||stage==='PLACING'&&s.placerId==='human';
+  if(gameId==='zeroNim')return s.turn==='human'&&['BETTING','PLAY'].includes(stage);
+  if(gameId==='liarsDeck')return stage==='PLAYING'&&s.turn==='human';
+  if(['doubleSidedPoker','onePoker','eCard'].includes(gameId))return s.turn==='human'&&['FACE','SELECT','STAKE','BETTING','REVEAL'].includes(stage);
+  if(gameId==='heavyThirteen')return stage==='SUBMIT'||stage==='PLACING'&&Array.isArray(s.queue)&&s.queue[0]==='human';
+  if(gameId==='buckshotRoulette')return stage==='PLAYING'&&s.turn==='human';
+  if(gameId==='choiceHoldem')return ['BETTING','ARRANGE','CHOOSE'].includes(stage)&&s.turn==='human';
   if(gameId==='auditLedger'&&['QUESTION','BETTING'].includes(stage)||gameId==='smuggling'&&['LOAD','INSPECT'].includes(stage))return true;
   if(gameId==='uniqueMinimum'&&stage==='OFFER'||gameId==='lifetimeAuction'&&stage==='BIDDING'&&Object.keys(object(s.bids)).length===0)return true;
   if(['DECLARE','PREPARE','PREPARING','ROUND_RESULT','SELECT','SETUP'].includes(stage))return true;
@@ -216,3 +265,7 @@ export function patchRuntimePsyche(runtime:PluginRuntimeSnapshot,actorId:string,
   if(relationships?.[actorId]?.[human])relationships[actorId]={...relationships[actorId],[human]:{...relationships[actorId]![human]!,...psycheRelationship(psyche)}};
   return {...runtime,state:Array.isArray(s.players)?{...s,players,...(relationships?{relationships}:{})}:runtime.state,ui:{...runtime.ui,psychologyVersion:1,psycheActors:players.map(p=>({id:p.id,psyche:p.psyche}))}};
 }
+
+
+
+

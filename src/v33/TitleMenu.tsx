@@ -25,6 +25,6 @@ export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,
       </nav>
     </div>
     <p className="v33-title-bottom">标的待核销 <span>·</span> 通讯设备已封存</p>
-    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v3.4.1">3.4.1</button>
+    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v4.0.0">4.0.0</button>
   </section>;
 }

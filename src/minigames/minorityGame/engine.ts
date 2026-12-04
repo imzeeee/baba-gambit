@@ -1,3 +1,5 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {validateMinorityRuntime} from '../../v2/pluginRuntime';
 import {createMinorityControl,minorityControl,ownMinorityControl,readMinorityControl,settleMinorityControl,type MinorityControl} from './control';
 import type {MatchModifier} from '../../v2/types';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
@@ -415,3 +417,13 @@ export function upgradeMinorityRuntime(value: unknown): unknown {
     control, log: [...old.log, pristine ? '旧档已升级为五轮积分；现有匹斯、幽灵票用量与已付操盘原样保留。'
       : '旧淘汰式少数决已安全重开为五轮积分。当前实际匹斯、已付操盘、幽灵票用量、难度及赛季进度保留；旧记录已归档，不会重复收费或发奖。']};
 }
+
+registerEngineRuntime('minorityGame', {
+  validate: (state, matchId) => !!state && typeof state === 'object' && Array.isArray((state as MinorityState).players)
+    && validateMinorityRuntime(state, (state as MinorityState).players, matchId ?? (state as MinorityState).matchId),
+  validateRules: validateV34MinorityRuntime,
+  upgrade: state => {
+    const current = upgradeMinorityRuntime(state) as MinorityState;
+    return current.control === undefined ? current : {...current, control: readMinorityControl(current.control, current.round, current.players.map(p => p.id))};
+  },
+});

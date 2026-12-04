@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -154,3 +155,5 @@ export function validateLifetimeRuntime(value:unknown,players?:readonly Player[]
   if(!Object.entries(s.peekRounds).every(([id,rounds])=>ids.includes(id)&&Array.isArray(rounds)&&new Set(rounds).size===rounds.length&&rounds.every(r=>integer(r,1,s.round)))||!Object.entries(s.peekInfo).every(([id,p])=>ids.includes(id)&&record(p)&&ids.includes(p.targetId)&&p.targetId!==id&&integer(p.round,1,s.round)&&integer(p.seconds)&&s.peekRounds[id]?.includes(p.round)))return false;
   return Array.isArray(s.contracts)&&s.contracts.every(c=>record(c)&&typeof c.id==='string'&&Array.isArray(c.members)&&c.members.length===2&&new Set(c.members).size===2&&c.members.every(id=>ids.includes(id)||c.dayCreated<s.day&&record(s.relationships[id]))&&integer(c.dayCreated,1,s.day)&&['NO_ATTACK','COOP_VOTE','SHARE_INFO'].includes(c.scope)&&Array.isArray(c.plannedBetrayerIds)&&c.plannedBetrayerIds.every(id=>c.members.includes(id))&&typeof c.isBroken==='boolean'&&validateTacticalTerms(c.tactical))&&Array.isArray(s.breaches)&&Array.isArray(s.keptPacts);
 }
+
+registerEngineRuntime('lifetimeAuction', {validate: (state, matchId) => validateLifetimeRuntime(state, undefined, matchId)});

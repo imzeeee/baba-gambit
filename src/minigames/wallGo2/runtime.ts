@@ -1,0 +1,14 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import {createSeededRng} from '../../utils/rng';
+import View,{WallGoBoard} from './View';
+import {WALL_GO_META} from './data';
+import {createWallGo2,applyWallGoAi,chooseWallGoAction,buildWallGoObservation,getWallGoResult,validateWallGoRuntime,getWallGoLedger,getWallGoPublicView,canBreakWall,wallTerritory,type WallState} from './engine';
+export const plugin:DeathMatchPlugin<WallState>={...WALL_GO_META,metadata:WALL_GO_META,subtitle:'方直圆转，禁止原地筑墙',archetype:'board',View,createInitialState:createWallGo2,getAiDecision:(s,id,difficulty,rng=createSeededRng(`${s.rngSeed}:wall-go-ii:${s.round}`))=>chooseWallGoAction({...buildWallGoObservation(s,id),difficulty},rng),getResult:getWallGoResult,validateRuntime:(s,c)=>validateWallGoRuntime(s,c.players,c.matchId),getPublicLedger:getWallGoLedger,Replay:({runtime})=>createElement(WallGoBoard,{view:getWallGoPublicView(runtime.state as WallState)}),simulate:(ctx,rng)=>{let s=createWallGo2(ctx);for(let i=0;i<92&&s.status!=='FINISHED';i++)s=applyWallGoAi(s,s.turn,chooseWallGoAction(buildWallGoObservation(s,s.turn),rng));return getWallGoResult(s);}};
+export {getWallGoRecap as getRecap,getWallGoPublicView as getPublicView} from './engine';
+export {WALL_GO_QUICK as quickLook,WALL_GO_BOOK as rulebook,WALL_GO_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:WallState)=>{const t=wallTerritory(s);return s.players.map((p,i)=>({id:p.id,name:p.name,resource:`${t.scores[i]} 格领地`,score:`最大块${t.largest[i]}`}));};
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as WallState;return s.history.map(h=>({round:h.round,wins:s.players.filter((_,i)=>h.after[i]!>h.before[i]!).map(p=>p.id),losses:s.players.filter((_,i)=>h.after[i]!<h.before[i]!).map(p=>p.id),profit:Object.fromEntries(s.players.map((p,i)=>[p.id,h.after[i]!-h.before[i]!])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as WallState;return s?.gameId==='wallGo2'&&reason===`WALL_GO2_BREAK:${s.round}`&&canBreakWall(s,id);};

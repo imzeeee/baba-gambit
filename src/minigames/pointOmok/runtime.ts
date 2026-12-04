@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{OmokBoard} from './View';
+import {OMOK_META} from './data';
+import {createPointOmok,advanceOmokRound,sealOmokBid,chooseOmokBid,buildOmokObservation,getOmokResult,validateOmokRuntime,getOmokLedger,getOmokPublicView,canPeekOmok,omokBoardMetrics,type OmokState} from './engine';
+export const plugin:DeathMatchPlugin<OmokState>={...OMOK_META,metadata:OMOK_META,subtitle:'三路暗标，全支付抢五连',archetype:'board',View,createInitialState:createPointOmok,getAiDecision:(s,id,difficulty,rng)=>chooseOmokBid({...buildOmokObservation(s,id),difficulty},rng),getResult:getOmokResult,validateRuntime:(s,c)=>validateOmokRuntime(s,c.players,c.matchId),getPublicLedger:getOmokLedger,Replay:({runtime,viewerId})=>createElement(OmokBoard,{view:getOmokPublicView(runtime.state as OmokState,viewerId)}),simulate:(ctx,rng)=>{let s=createPointOmok(ctx);for(let i=0;i<180&&s.status!=='FINISHED';i++)s=s.status==='ROUND_RESULT'?advanceOmokRound(s):sealOmokBid(s,s.turn,chooseOmokBid(buildOmokObservation(s,s.turn),rng));return getOmokResult(s);}};
+export {getOmokRecap as getRecap,getOmokPublicView as getPublicView} from './engine';
+export {OMOK_QUICK as quickLook,OMOK_BOOK as rulebook,OMOK_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:OmokState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${s.chips[p.id]} 竞拍点`,score:`${omokBoardMetrics(s.board,p.id).stones}子 · 最长${omokBoardMetrics(s.board,p.id).longest}连`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as OmokState;return s.history.map(h=>({round:h.round,wins:s.players.filter(p=>h.gained[p.id]!>0).map(p=>p.id),losses:s.players.filter(p=>h.gained[p.id]===0&&h.spent[p.id]!>0).map(p=>p.id),profit:Object.fromEntries(s.players.map(p=>[p.id,h.gained[p.id]!])),heavy:s.players.filter(p=>h.spent[p.id]!>=12).map(p=>p.id),cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as OmokState;return s?.gameId==='pointOmok'&&reason===`OMOK_MAX:${s.round}`&&canPeekOmok(s,id);};

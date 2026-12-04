@@ -24,3 +24,15 @@ export function drawDeathCandidates(pool: readonly string[], rng: RandomSource):
   if (!unique.length || unique.some((id) => !id.trim())) throw new Error('没有可用的淘汰赛插件。');
   return shuffle(unique, rng).slice(0, 3);
 }
+
+/** Fit a seeded schedule to known daily seat counts without changing a compatible historical draw. */
+export function fitMainSchedule(schedule:readonly MainGameId[],counts:readonly number[]):MainGameId[]{
+ const pool=listMainMetadata(),out=[...schedule];
+ const fits=(id:string,count:number)=>{const g=pool.find(g=>g.id===id);return !!g&&count>=g.minPlayers&&count<=g.maxPlayers;};
+ for(let i=0;i<out.length;i++)if(!fits(out[i]!,counts[i]!)){
+  const swap=out.findIndex((id,j)=>j>i&&fits(id,counts[i]!)&&fits(out[i]!,counts[j]!));
+  if(swap>=0)[out[i],out[swap]]=[out[swap]!,out[i]!];
+  else{const replacement=pool.find(g=>fits(g.id,counts[i]!)&&!out.includes(g.id))??pool.find(g=>fits(g.id,counts[i]!));if(!replacement)throw Error('当前人数没有可入席主赛。');out[i]=replacement.id;}
+ }
+ return out;
+}

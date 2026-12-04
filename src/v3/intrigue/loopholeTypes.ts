@@ -8,7 +8,7 @@ export interface LoopholeRuntime {version:1;uses:LoopholeUse[];publicSuspicion?:
 export interface WithLoopholes {loopholes?:LoopholeRuntime}
 export const loopholeNoise=(seed:number,key:string):number=>{let h=seed>>>0;for(const c of key)h=Math.imul(h^c.charCodeAt(0),16777619)>>>0;return h/4294967296;};
 export const LOOPHOLE_GAMES=['blindAuction','darkHorseRace','minorityGame','commonsPlunder','silentContact','formulaRush'] as const;
-export const isLoopholeGame=(value:unknown):value is string=>LOOPHOLE_GAMES.includes(value as typeof LOOPHOLE_GAMES[number])||value==='uniqueMinimum'||value==='lifetimeAuction'||value==='auditLedger'||value==='smuggling'||value==='sniperPoker'||value==='siegeBlockade'||value==='unknownLaw';
+export const isLoopholeGame=(value:unknown):value is string=>LOOPHOLE_GAMES.includes(value as typeof LOOPHOLE_GAMES[number])||value==='uniqueMinimum'||value==='lifetimeAuction'||value==='auditLedger'||value==='smuggling'||value==='sniperPoker'||value==='siegeBlockade'||value==='unknownLaw'||value==='heavyThirteen'||value==='liarsDeck'||value==='doubleSidedPoker'||value==='onePoker'||value==='eCard'||value==='mysteryStock'||value==='zoo'||value==='negativeAuction'||value==='zeroNim'||value==='farmBattle'||value==='ambidex'||value==='eden'||value==='gradation'||value==='pointRoulette'||value==='roulette24'||value==='hitStay'||value==='choicePoker'||value==='balanceMancala'||value==='pointOmok'||value==='monorail'||value==='wallGo2'||value==='grassLaying'||value==='threeStoryOmok'||value==='cardChess'||value==='cardJanggi'||value==='predictionRace'||value==='horrorRace'||value==='fruitStand'||value==='auctionBingo'||value==='runningMate'||value==='secretNumber'||value==='zombieHunt'||value==='rpsChess'||value==='airPoker'||value==='handkerchief'||value==='dotty'||value==='blackWhite2';
 const obj=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const id=(v:unknown):v is string=>typeof v==='string'&&v.length>0&&v.length<=300;
 export function readLoopholeRuntime(value:unknown):LoopholeRuntime|undefined {
@@ -34,3 +34,6 @@ export function readLoopholeRuntime(value:unknown):LoopholeRuntime|undefined {
 }
 export function latestLoophole(s:WithLoopholes,id:string,round:number):LoopholeUse|undefined{return Array.isArray(s.loopholes?.uses)?s.loopholes.uses.find(u=>u.gameId===id&&u.round===round):undefined;}
 export function changeLoophole<T extends WithLoopholes>(s:T,id:string,round:number,patch:Partial<LoopholeUse>):T{return !s.loopholes?s:{...s,loopholes:{...s.loopholes,uses:s.loopholes.uses.map(u=>u.gameId===id&&u.round===round?{...u,...patch}:u)}};}
+
+
+

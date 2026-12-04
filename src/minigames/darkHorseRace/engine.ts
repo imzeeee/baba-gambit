@@ -1,3 +1,7 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {registerGameExtension} from '../../v40/extensions';
+import {HORSE_TRACKS} from '../../v40/publicHelpers/cardFacts';
+export {HORSE_TRACKS} from '../../v40/publicHelpers/cardFacts';
 import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
@@ -12,7 +16,7 @@ import {validM3Players,record} from '../../m3/validation';
 import {modifierInitialResource} from '../../m6/modifiers';
 import {publicLeaderThreat} from '../../v2/difficulty';
 
-export const HORSE_TRACKS=['赭红轨','青铜轨','灰蓝轨','苍白轨'] as const;
+
 export const HORSE_PAYOUTS=[14,9,5,2] as const;
 export interface HorseEvent {id:string;round:number;trackIndex:number;delta:number}
 export interface HorseIntel extends HorseEvent {sourceId:string}
@@ -183,3 +187,7 @@ export function validateDarkHorseRuntime(v:unknown,players?:readonly Player[],ma
     &&Object.entries(s.orders).every(([id,o])=>s.players.some(p=>p.id===id)&&record(o)&&track(o.trackIndex)&&track(o.pushTrack)&&money(o.push)&&o.push<=3&&money(o.quantity)&&o.quantity<=3&&['BUY','SELL','HOLD'].includes(o.trade))
     &&s.history.every(h=>record(h)&&money(h.round)&&Array.isArray(h.events)&&h.events.every(event)&&record(h.orders)&&vector(h.prices)&&vector(h.positions)&&typeof h.summary==='string');
 }
+
+registerGameExtension('darkHorseRace',{recalculateDecision:(value,id,rng)=>chooseHorseOrder(buildHorseObservation(value as DarkHorseState,id),rng)});
+
+registerEngineRuntime('darkHorseRace', {validate: (state, matchId) => validateDarkHorseRuntime(state, undefined, matchId)});

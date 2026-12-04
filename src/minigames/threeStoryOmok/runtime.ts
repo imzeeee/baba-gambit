@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{ThreeBoard} from './View';
+import {THREE_META} from './data';
+import {createThreeStoryOmok,chooseThreeAction,buildThreeObservation,applyThreeAction,getThreeResult,validateThreeRuntime,getThreeLedger,getThreePublicView,canRadarThree,type ThreeState} from './engine';
+export const plugin:DeathMatchPlugin<ThreeState>={...THREE_META,metadata:THREE_META,subtitle:'同层五连与三角塔',archetype:'board',View,createInitialState:createThreeStoryOmok,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseThreeAction({...buildThreeObservation(s,id),difficulty},rng),getResult:getThreeResult,validateRuntime:(s,c)=>validateThreeRuntime(s,c.players,c.matchId),getPublicLedger:getThreeLedger,Replay:({runtime,viewerId})=>createElement(ThreeBoard,{view:getThreePublicView(runtime.state as ThreeState,viewerId)}),simulate:(ctx,rng)=>{let s=createThreeStoryOmok(ctx);for(let i=0;i<81&&s.status!=='FINISHED';i++)s=applyThreeAction(s,s.turn,chooseThreeAction(buildThreeObservation(s,s.turn),rng));return getThreeResult(s);}};
+export {getThreeRecap as getRecap,getThreePublicView as getPublicView} from './engine';
+export {THREE_QUICK as quickLook,THREE_BOOK as rulebook,THREE_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:ThreeState)=>getThreePublicView(s).actors.map((p,i)=>({id:p.id,name:p.name,resource:`余子${s.reserve[i]}`,score:`三层${p.towers} · 同层连${p.longest}`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as ThreeState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:[],losses:h.winnerId?s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id):[],profit:Object.fromEntries(s.players.map(p=>[p.id,h.afterMetrics[p.id]!.towers-h.beforeMetrics[p.id]!.towers])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as ThreeState;return s?.gameId==='threeStoryOmok'&&reason===`THREE_RADAR:${s.round}`&&canRadarThree(s,id);};

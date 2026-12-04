@@ -4,8 +4,8 @@ import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import {readPsyche} from './engine';
 import {readInsightRuntime,type InsightRuntime} from './mindReading';
 import type {NpcPsyche} from './types';
+import {isKnownTelemetryGame} from '../../minigames/catalog';
 
-const games=new Set(['blindAuction','minorityGame','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','uniqueMinimum','lifetimeAuction','auditLedger','smuggling']);
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const text=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=250;
 
@@ -15,7 +15,7 @@ function mergeReceipt(a:InsightRuntime,b:InsightRuntime):InsightRuntime {
     actionIds:[...new Set([...a.actionIds,...b.actionIds])].slice(-64),clues:[...clues.values()].slice(-32)};
 }
 function receipt(candidate:unknown,difficulty:DifficultyLevel):PluginRuntimeSnapshot|null {
-  if(!record(candidate)||!text(candidate.pluginId)||!games.has(candidate.pluginId)||!text(candidate.matchId)||!record(candidate.ui)||!record(candidate.ui.mindReading))return null;
+  if(!record(candidate)||!text(candidate.pluginId)||!isKnownTelemetryGame(candidate.pluginId)||!text(candidate.matchId)||!record(candidate.ui)||!record(candidate.ui.mindReading))return null;
   const value=candidate.ui.mindReading;if(value.version!==1||value.matchId!==candidate.matchId)return null;
   const reading=readInsightRuntime(value,candidate.matchId,difficulty);
   const mindReading={...reading,clues:reading.clues.filter(c=>c.gameId===candidate.pluginId)};

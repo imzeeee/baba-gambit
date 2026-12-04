@@ -1,0 +1,14 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import {createSeededRng} from '../../utils/rng';
+import View,{HitBoard} from './View';
+import {HIT_META} from './data';
+import {createHitStay,buildHitObservation,chooseHitAction,getHitResult,validateHitRuntime,getHitLedger,getHitPublicView,canPeekHit,formatHitMoney,numberHit,type HitState} from './engine';
+export const plugin:MainMatchPlugin<HitState>={id:'hitStay',name:'要牌/停牌',title:'要牌/停牌',subtitle:'负牌反杀与二段下注',kind:'MAIN_MATCH',archetype:'bluff',minPlayers:4,maxPlayers:8,View,metadata:HIT_META,ruleSummary:HIT_META.ruleSummary!,proposalTemplates:[],supportedProposals:[],createInitialState:createHitStay,getAiDecision:(s,id,difficulty,rng=createSeededRng(`${s.rngSeed}:${s.round}:${s.commands.length}:${id}`))=>chooseHitAction({...buildHitObservation(s,id),difficulty},rng),getResult:getHitResult,validateRuntime:(s,c)=>validateHitRuntime(s,c.players,c.matchId),getPublicLedger:getHitLedger,Replay:({runtime,viewerId})=>createElement(HitBoard,{view:getHitPublicView(runtime.state as HitState,viewerId)})};
+export {getHitRecap as getRecap,getHitPublicView as getPublicView} from './engine';
+export {HIT_QUICK as quickLook,HIT_BOOK as rulebook,HIT_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:HitState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${formatHitMoney(s.chips[p.id]!)} 筹码`,score:s.folded.includes(p.id)?'本轮弃牌':s.stayed.includes(p.id)?'已停牌':'在席'}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as HitState;return s.history.map(h=>({round:h.round,wins:[...h.winners],losses:s.players.filter(p=>numberHit(h.delta[p.id]!)<0).map(p=>p.id),profit:Object.fromEntries(s.players.map(p=>[p.id,numberHit(h.delta[p.id]!)])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as HitState;return s?.gameId==='hitStay'&&reason===`HIT_TOP:${s.round}`&&canPeekHit(s,id);};

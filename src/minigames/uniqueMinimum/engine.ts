@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -180,3 +181,5 @@ export function validateUniqueRuntime(value:unknown,players?:readonly Player[],m
 /** Version one is already serializable; the host validates before and after this hook. */
 export const upgradeUniqueRuntime=(value:unknown):unknown=>value;
 export const createUniqueRng=(seed:number=1)=>createSeededRng(seed);
+
+registerEngineRuntime('uniqueMinimum', {validate: (state, matchId) => validateUniqueRuntime(state, undefined, matchId)});

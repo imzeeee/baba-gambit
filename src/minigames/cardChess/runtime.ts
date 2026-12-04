@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{ChessBoard} from './View';
+import {CHESS_META} from './data';
+import {createCardChess,chooseChessAction,buildChessObservation,playChessAction,advanceChessBoard,getChessResult,validateChessRuntime,getChessLedger,getChessPublicView,canSwapChess,type CardChessState} from './engine';
+export const plugin:DeathMatchPlugin<CardChessState>={...CHESS_META,metadata:CHESS_META,subtitle:'五卡流转与敌堡据守',archetype:'board',View,createInitialState:createCardChess,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseChessAction({...buildChessObservation(s,id),difficulty},rng),getResult:getChessResult,validateRuntime:(s,c)=>validateChessRuntime(s,c.players,c.matchId),getPublicLedger:getChessLedger,Replay:({runtime})=>createElement(ChessBoard,{view:getChessPublicView(runtime.state as CardChessState)}),simulate:(ctx,rng)=>{let s=createCardChess(ctx);for(let i=0;i<300&&s.status!=='FINISHED';i++)s=s.status==='ROUND_RESULT'?advanceChessBoard(s):playChessAction(s,s.players[s.turn]!.id,chooseChessAction(buildChessObservation(s,s.players[s.turn]!.id),rng));return getChessResult(s);}};
+export {getChessRecap as getRecap,getChessPublicView as getPublicView} from './engine';
+export {CHESS_QUICK as quickLook,CHESS_BOOK as rulebook,CHESS_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:CardChessState)=>getChessPublicView(s).actors.map(p=>({id:p.id,name:p.name,resource:`${p.count} 子 · ${p.queens} 后`,score:`${p.wins} 盘胜`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as CardChessState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:h.capturedId?[h.actorId]:[],losses:h.winnerId?s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id):h.capturedId?s.players.filter(p=>p.id!==h.actorId).map(p=>p.id):[],profit:Object.fromEntries(s.players.map((p,i)=>[p.id,h.countsAfter[i]!-h.countsBefore[i]!])),heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as CardChessState;return s?.gameId==='cardChess'&&reason===`CHESS_SWAP:${s.round}`&&canSwapChess(s,id);};

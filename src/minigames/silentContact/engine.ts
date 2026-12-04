@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {latestLoophole,changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
 import type {Player} from '../../types/game';
@@ -222,3 +223,5 @@ export function validateSilentContactRuntime(value:unknown,players?:readonly Pla
     &&(s.status!=='FINISHED'||s.history.length===5)&&(s.status!=='RESPONDING'||s.players.some(p=>p.isHuman));
 }
 function idListRound(value:unknown,max:number):boolean{return Array.isArray(value)&&value.length<=5&&new Set(value).size===value.length&&value.every(n=>Number.isInteger(n)&&n>=1&&n<=max);}
+
+registerEngineRuntime('silentContact', {validate: (state, matchId) => validateSilentContactRuntime(state, undefined, matchId)});

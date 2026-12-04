@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{BingoBoard} from './View';
+import {BINGO_META} from './data';
+import {createAuctionBingo,chooseBingoBid,chooseBingoCell,buildBingoObservation,getBingoResult,validateBingoRuntime,getBingoLedger,getBingoPublicView,canScoutBingo,bingoMetrics,type BingoState} from './engine';
+export const plugin:MainMatchPlugin<BingoState>={...BINGO_META,metadata:BINGO_META,subtitle:'整币封标，自由点亮八向连线',archetype:'math',View,proposalTemplates:[],supportedProposals:[],ruleSummary:BINGO_META.ruleSummary!,createInitialState:createAuctionBingo,getAiDecision:(s,id,difficulty,rng)=>s.status==='MARKING'?chooseBingoCell({...buildBingoObservation(s,id),difficulty},rng):chooseBingoBid({...buildBingoObservation(s,id),difficulty},rng),getResult:getBingoResult,validateRuntime:(s,c)=>validateBingoRuntime(s,c.players,c.matchId),getPublicLedger:getBingoLedger,Replay:({runtime,viewerId})=>createElement(BingoBoard,{view:getBingoPublicView(runtime.state as BingoState,viewerId)})};
+export {getBingoRecap as getRecap,getBingoPublicView as getPublicView} from './engine';
+export {BINGO_QUICK as quickLook,BINGO_BOOK as rulebook,BINGO_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:BingoState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`${bingoMetrics(s.lit[p.id]!).lit} 亮格`,score:`${bingoMetrics(s.lit[p.id]!).lines} 条线`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as BingoState;return s.history.map(h=>({round:h.round,wins:h.winners.map(w=>w.id),losses:s.players.filter(p=>!h.winners.some(w=>w.id===p.id)).map(p=>p.id),profit:{...h.lineGains},heavy:h.winners.filter(w=>w.amount>=10).map(w=>w.id),cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as BingoState;return s?.gameId==='auctionBingo'&&reason===`BINGO_SCOUT:${s.round}`&&canScoutBingo(s,id);};

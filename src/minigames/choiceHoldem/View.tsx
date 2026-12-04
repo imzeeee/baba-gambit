@@ -1,0 +1,40 @@
+import {useEffect,useRef,useState} from 'react';
+import type {MinigamePluginProps} from '../../types/minigame';
+import type {PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import {acceptedRuntime} from '../../v2/pluginRuntime';
+import {createTrackedRng} from '../../v2/random';
+import {MatchRegion} from '../../v31/BattleDock';
+import {useRevealGate} from '../../v3/presentation/revealGate';
+import BehaviorLedger from '../../v3/BehaviorLedger';
+import {playSfx} from '../../utils/sfx';
+import {createChoiceHoldem,choiceLimits,applyChoiceBet,arrangeChoiceCards,chooseChoiceCard,advanceChoiceRound,burnChoicePeek,canPeekChoice,buildChoiceObservation,chooseChoiceAction,getPublicView,getPublicLedger,getChoiceResult,validateChoiceRuntime,type ChoiceState,type ChoiceBet} from './engine';
+if(typeof document!=='undefined')void import('./choice.css');
+
+export function ChoiceBoard({view}:{view:ReturnType<typeof getPublicView>}){
+ const face=(n:number|null,key:string)=><svg key={key} viewBox="0 0 50 68" className={`choice-card ${n===null?'back':''}`} role="img" aria-label={n===null?'暗牌封存':`${n}号牌`}><rect x="1" y="1" width="48" height="66" rx="2"/><text x="25" y="43" textAnchor="middle">{n===null?'?':n}</text></svg>;
+ return <section className="choice-board" aria-label="选择德州分牌台"><div className="choice-bankrolls">{view.actors.map(a=><div key={a.id}><b>{a.name}</b><strong>{a.chips} 筹码</strong><span>◇{a.pieces}</span><i style={{width:`${a.chips/40*100}%`}}/></div>)}</div>
+ <div className="choice-opponent"><span>对方私牌</span><div>{view.opponentCards.map((n,i)=>face(n,`enemy-${i}`))}{view.opponentCards.length===1&&face(null,'enemy-wait')}</div></div>
+ <div className="choice-public"><header><b>公共牌 · 底池 {view.pot}</b><small>{view.carryIn?`含上手滚池 ${view.carryIn}`:'两段下注，无边池'}</small></header><div>{view.publicCards.map((n,i)=>face(n,`public-${i}`))}</div></div>
+ <div className="choice-split"><b>一明一暗分牌台</b><div>{face(view.offer?.open??null,'split-open')}{face(view.offer?.hidden??null,'split-hidden')}</div><span>{view.offer?'左张明置 · 右张暗置':'第一段结束后摆牌'}</span></div>
+ <div className="choice-own"><span>你的私牌</span><div>{view.ownCards.map((n,i)=>face(n,`self-${i}`))}{view.ownCards.length===1&&face(null,'self-wait')}</div></div></section>;
+}
+export default function ChoiceHoldemView(props:MinigamePluginProps){
+ const id=props.matchId??'choice-practice',gate=useRevealGate(),[saved]=useState(()=>acceptedRuntime(props.runtime,'choiceHoldem',id,v=>validateChoiceRuntime(v,props.players,id))),[rng]=useState(()=>createTrackedRng(props.rngSeed??1,saved?.rngStep??0));
+ const [s,set]=useState<ChoiceState>(()=>saved?structuredClone(saved.state) as ChoiceState:createChoiceHoldem({...props,matchId:id})),live=useRef(s),done=useRef(false),[raise,setRaise]=useState(2),[notice,setNotice]=useState('');
+ const human=s.players.find(p=>p.isHuman)!,npc=s.players.find(p=>!p.isHuman)!,publicView=getPublicView(s,human.id),view={...publicView,actors:publicView.actors.map(p=>({...p,pieces:props.players.find(current=>current.id===p.id)?.pieces.length??0}))},limits=choiceLimits(s,human.id),turn=s.status==='BETTING'&&s.turn===human.id;
+ const wallet=props.players.find(p=>p.id===human.id)?.pieces.length??0;
+ function checkpoint(next:ChoiceState){props.onRuntimeChange?.({pluginId:'choiceHoldem',matchId:id,state:next,rngStep:rng.getStep(),profileDelta:{}});}
+ function update(next:ChoiceState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${id}:choice:${next.round}`,'分牌与底池即将核对',publish);else publish();}
+ function act(f:(old:ChoiceState)=>ChoiceState){if(gate.pending())return;try{update(f(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
+ useEffect(()=>{checkpoint(live.current);},[]);
+ useEffect(()=>{if(!['BETTING','ARRANGE','CHOOSE'].includes(s.status)||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;const a=chooseChoiceAction(buildChoiceObservation(s,npc.id),rng.next);if(a.kind==='ARRANGE')act(old=>arrangeChoiceCards(old,npc.id,a.openIndex));else if(a.kind==='PICK')act(old=>chooseChoiceCard(old,npc.id,a.selection));else act(old=>applyChoiceBet(old,npc.id,a));},400);return()=>window.clearTimeout(timer);},[s]);
+ function peek(){if(wallet<1){setNotice('匹斯不足，暗牌仍封存。');return;}try{const next=burnChoicePeek(live.current,human.id);if(!props.onBurnPiece(human.id,`CHOICE_PEEK:${s.round}`)){setNotice('付款未完成，暗牌仍封存。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
+ const bet=(a:ChoiceBet)=>act(old=>applyChoiceBet(old,human.id,a));
+ return <section className="main-plugin choice-game" data-testid="choice-game"><header className="choice-heading"><div><small>CHOICE / 分牌清算</small><h1>选择德州 <span>第{s.round}/8手 · 第{s.street}段</span></h1></div><span>同筹优先：{s.players.find(p=>p.id===s.tiePriorityId)?.name}</span></header><ChoiceBoard view={view}/>
+ <section className="choice-controls" aria-label="分牌与下注操作">{s.status==='BETTING'?<><p>{turn?'轮到你下注':'对手正在核对公开牌面'} · 须跟注 {limits.toCall}</p><div className="choice-bets"><button data-testid="choice-check" disabled={!turn||limits.toCall>0} onClick={()=>bet({kind:'CHECK'})}>过牌</button><button data-testid="choice-call" disabled={!turn||limits.toCall<=0} onClick={()=>bet({kind:'CALL'})}>跟注 {limits.toCall}</button><button data-testid="choice-fold" disabled={!turn} onClick={()=>bet({kind:'FOLD'})}>弃牌</button><label>加注<input data-testid="choice-raise-input" aria-label="选择德州加注" type="number" min={1} max={5} value={raise} onChange={e=>setRaise(Number(e.target.value))}/></label><button data-testid="choice-raise" disabled={!turn||s.raises>=4||!Number.isInteger(raise)||raise<1||raise>limits.maxRaise} onClick={()=>bet({kind:'RAISE',amount:raise})}>加注施压</button></div></>:s.status==='ARRANGE'?<><p>{s.turn===human.id?'你是先手：检视两张候选，选一张明置，另一张暗置。':'对方正在摆出一明一暗。'}</p>{s.turn===human.id&&<div className="choice-arrange">{view.splitCandidates!.map((n,i)=><button data-testid={`choice-arrange-${i}`} key={i} onClick={()=>act(old=>arrangeChoiceCards(old,human.id,i as 0|1))}><b>{n}</b><span>明置此牌</span></button>)}</div>}</>:s.status==='CHOOSE'?<><p>{s.turn===human.id?'你是后手：任选一张作为第二私牌，余下归先手。':'对方正在挑选第二私牌。'}</p>{s.turn===human.id&&<div className="choice-picks"><button data-testid="choice-pick-open" onClick={()=>act(old=>chooseChoiceCard(old,human.id,'OPEN'))}>选明牌 {view.offer!.open}</button><button data-testid="choice-pick-hidden" onClick={()=>act(old=>chooseChoiceCard(old,human.id,'HIDDEN'))}>选暗牌 {view.offer!.hidden??'?'}</button></div>}</>:s.status==='ROUND_RESULT'?<><p>{s.history.at(-1)?.winnerId?'底池已转入赢家账面。':'本手完全同型，底池保留到下一手。'}</p><button className="choice-primary" data-testid="choice-next" data-round-continue="true" onClick={()=>act(advanceChoiceRound)}>进入下一手</button></>:<><p>八手／归零清算完成，{s.players.find(p=>p.id===s.winnerId)?.name}胜。</p><button className="choice-primary" data-testid="choice-finish" onClick={()=>{if(!done.current){done.current=true;props.onComplete(getChoiceResult(live.current));}}}>确认淘汰结果</button></>}</section>
+ {['BETTING','ARRANGE','CHOOSE'].includes(s.status)&&<div className="choice-tools"><button data-testid="choice-peek" disabled={wallet<1||!canPeekChoice(s,human.id)} onClick={peek}>烧1匹斯 · 透视{human.id===s.firstId?'对方初始暗牌':'台面暗牌'}</button>{view.peek&&<p>已授权：{view.peek.kind==='INITIAL'?'对方初始暗牌':'台面暗牌'} [{view.peek.value}]</p>}</div>}
+ <p className="choice-notice" role="status">{notice||'四条＞葫芦＞顺子12345＞三条＞两对＞一对＞高牌；相同则滚池。'}</p>
+ <MatchRegion target="records"><BehaviorLedger frame={getPublicLedger(s,human.id)} humanId={human.id}/><p>先手每手交替；每三手底注加1。终手同型滚池依开局公开优先席清池，再按筹码终裁，40筹码全程守恒。</p>{view.history.map(h=><p key={h.round}>第{h.round}手 · {h.foldedId?'弃牌收池，未摊暗牌封存':h.winnerId?'摊牌收池':'同型滚池'} · 底池{h.pot}。</p>)}</MatchRegion>
+ </section>;
+}
+export function ChoiceReplay({runtime,viewerId}:{runtime:PluginRuntimeSnapshot;viewerId:string}){return <ChoiceBoard view={getPublicView(runtime.state as ChoiceState,viewerId)}/>;}

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{NumberBoard} from './View';
+import {NUMBER_META} from './data';
+import {createSecretNumber,chooseNumberPair,chooseNumberAnswer,buildNumberObservation,getNumberResult,validateNumberRuntime,getNumberLedger,getNumberPublicView,canBurnNumberTrait,type SecretNumberState} from './engine';
+export const plugin:MainMatchPlugin<SecretNumberState>={...NUMBER_META,metadata:NUMBER_META,subtitle:'同处密室，各自对账',archetype:'math',View,proposalTemplates:[],supportedProposals:[],ruleSummary:NUMBER_META.ruleSummary!,createInitialState:createSecretNumber,getAiDecision:(s,id,difficulty,rng)=>s.status==='ANSWER'?chooseNumberAnswer({...buildNumberObservation(s,id),difficulty},rng):chooseNumberPair({...buildNumberObservation(s,id),difficulty},rng),getResult:getNumberResult,validateRuntime:(s,c)=>validateNumberRuntime(s,c.players,c.matchId),getPublicLedger:getNumberLedger,Replay:({runtime,viewerId})=>createElement(NumberBoard,{view:getNumberPublicView(runtime.state as SecretNumberState,viewerId)})};
+export {getNumberRecap as getRecap,getNumberPublicView as getPublicView} from './engine';
+export {NUMBER_QUICK as quickLook,NUMBER_BOOK as rulebook,NUMBER_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:SecretNumberState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`余${Object.values(s.cards[p.id]!).reduce((n,v)=>n+v,0)}张运算卡`,score:s.status==='FINISHED'?`${s.scores[p.id]}分`:'结果封存'}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as SecretNumberState;return s.status==='FINISHED'?[{round:7,wins:s.players.filter(p=>s.scores[p.id]!>0).map(p=>p.id),losses:s.players.filter(p=>s.scores[p.id]!<0).map(p=>p.id),profit:{...s.scores},heavy:[],cooperative:[]}]:s.history.map(h=>({round:h.round,wins:[],losses:[],profit:{},heavy:[],cooperative:[],scoringHidden:true}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as SecretNumberState;return s?.gameId==='secretNumber'&&reason===`NUMBER_TRAIT:${s.round}`&&canBurnNumberTrait(s,id);};

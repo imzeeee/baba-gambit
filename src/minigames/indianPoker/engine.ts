@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -112,3 +113,5 @@ export function validateIndianPokerRuntime(v:unknown,players?:readonly Player[],
     &&s.history.every(h=>!!h&&obj(h.cards)&&s.players.every(p=>Number.isInteger(h.cards[p.id])&&h.cards[p.id]!>=1&&h.cards[p.id]!<=10)&&Array.isArray(h.actions)&&Number.isInteger(h.penalty)&&h.penalty>=0&&h.penalty<=3)
     &&(s.winnerId===null||s.players.some(p=>p.id===s.winnerId));
 }
+
+registerEngineRuntime('indianPoker', {validate: (state, matchId) => validateIndianPokerRuntime(state, undefined, matchId)});

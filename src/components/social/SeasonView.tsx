@@ -1,9 +1,10 @@
+import RuntimeBoundary from '../../v40/RuntimeBoundary';
 import { useEffect, useRef, useState } from 'react';
 import { getVisibleContracts } from '../../ai/relationships';
 import {publicPactStatus,publicRelationshipReadout} from '../../v34m2/publicPacts';
 import { getEligibleOpponents, getSeasonMainGameId, getSeasonMainGameTitle, getSeasonDays, getSeasonActionPoints } from '../../season/engine';
 import { getContestantPresentation } from '../../data/npcs';
-import { getMainPlugin, getDeathPlugin } from '../../minigames/registry';
+import { getMainPlugin, getDeathPlugin } from '../../v40/registry';
 import NightTerminal, { readNightRuntime } from '../../meta/NightTerminal';
 import { deriveRngSeed } from '../../v2/random';
 import OverrideFlow from '../../override/OverrideFlow';
@@ -42,7 +43,7 @@ function ContestantCard({ player, selected, onSelect }: { player: Player; select
   </button>;
 }
 
-function NpcDuel() {
+function NpcDuelBody() {
   const { season, simulateDuel } = useSeasonStore();
   const [pending, setPending] = useState(false);
   useEffect(() => {
@@ -63,6 +64,8 @@ function NpcDuel() {
     <button className="button primary" disabled={pending} onClick={() => setPending(true)}>{pending ? '封存数字，等待裁决…' : '演算这场对决'}</button>
   </section>;
 }
+
+function NpcDuel(){const id=useSeasonStore(s=>s.season.deathGameId??'blackAndWhite');return <RuntimeBoundary gameId={id}><NpcDuelBody/></RuntimeBoundary>;}
 
 export default function SeasonView({ debugUnlocked = false }: { onRestart?: () => void; debugUnlocked?: boolean }) {
   const { season, error, act, purchaseImmunity, enterMain, simulateMain, nominate, burn, complete, advance, setDeveloperSkipMain, completeMain, burnMain,

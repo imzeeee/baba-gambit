@@ -1,4 +1,5 @@
 import {getRuntimeContract} from '../v34/runtimeRegistry';
+import {getEngineRuntime} from './engineRuntimeRegistry';
 import type { SeasonState } from '../types/season';
 import type { NightAttempt } from '../types/night';
 import type { OverrideBattleState } from '../override/engine';
@@ -8,20 +9,10 @@ import type { Player } from '../types/game';
 import { validateAuctionRuntime, validateBlackWhiteRuntime, validateMinorityRuntime } from './pluginRuntime';
 import { readNightRuntime } from './nightRuntime';
 import { validateM2State, validateTacticalTerms } from '../m2/persistence';
-import {validateNewMainRuntime} from '../m3/mainEngine';
-import {validateIndianPokerRuntime} from '../minigames/indianPoker/engine';
-import {validateDualCipherRuntime} from '../minigames/dualCipher/engine';
-import {validateDarkHorseRuntime} from '../minigames/darkHorseRace/engine';
-import {validateSilentContactRuntime} from '../minigames/silentContact/engine';
-import {validateLimitedRpsRuntime} from '../minigames/limitedRps/engine';
-import {validateLiarsDiceRuntime} from '../minigames/liarsDice/engine';
-import {validateFormulaRushRuntime} from '../minigames/formulaRush/engine';
-import {validateTwelveShogiRuntime} from '../minigames/twelveShogi/engine';
-import {validateNineGridFlipRuntime} from '../minigames/nineGridFlip/engine';
 import {validateCrossGameCounter} from '../m6/crossGameProfile';
 import {getModifier,isCompatibleModifier} from '../m6/modifiers';
 import { listDeathMetadata, listMainMetadata } from '../minigames/catalog';
-import {upgradeTableRuntime,validateLegacyFormulaRuntime} from '../v31/runtimeUpgrade';
+import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -195,17 +186,10 @@ function runtimeShapeValid(value: unknown): boolean {
     && Object.values(value.profileDelta).every((entry) => typeof entry === 'number' && Number.isFinite(entry) && entry >= 0)
     && (value.ui === undefined || isRecord(value.ui)))) return false;
   if (value.pluginId === 'blackAndWhite') return validateBlackWhiteRuntime(value.state);
-  if (value.pluginId === 'indianPoker') return validateIndianPokerRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'dualCipher') return validateDualCipherRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'darkHorseRace') return validateDarkHorseRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'silentContact') return validateSilentContactRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'limitedRps') return validateLimitedRpsRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'liarsDice') return validateLiarsDiceRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'formulaRush') return validateFormulaRushRuntime(value.state,undefined,value.matchId)||validateLegacyFormulaRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'twelveShogi') return validateTwelveShogiRuntime(value.state,undefined,value.matchId);
-  if (value.pluginId === 'nineGridFlip') return validateNineGridFlipRuntime(value.state,undefined,value.matchId);
-  if (['commonsPlunder','goldenMean'].includes(String(value.pluginId))) return validateNewMainRuntime(value.state,undefined,value.matchId)&&value.state.gameId===value.pluginId;
-  if (!['blindAuction','minorityGame'].includes(value.pluginId)) return getRuntimeContract(value.pluginId)?.validate(value.state,value.matchId)??false;
+  if (!['blindAuction','minorityGame'].includes(value.pluginId)) {
+    const engine = getEngineRuntime(value.pluginId);
+    return engine ? engine.validate(value.state, value.matchId) : getRuntimeContract(value.pluginId)?.validate(value.state,value.matchId)??false;
+  }
   if (!Array.isArray(value.state.players) || !value.state.players.every(playerValid)) return false;
   const players = value.state.players as Player[];
   if (value.pluginId === 'blindAuction') return validateAuctionRuntime(value.state, players, value.matchId);

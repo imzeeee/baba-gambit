@@ -1,13 +1,15 @@
+import {getGameExtension} from '../v40/extensions';
+import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import { createSeasonPlayers, createV2SeasonPlayers } from '../data/npcs';
 import { createRelationshipMatrix, breakContract, adjustRelationship, syncPlayerMemories } from '../ai/relationships';
 import { executeSocialAction } from '../ai/socialEngine';
 import { sampleSoftmax } from '../ai/utilityCore';
 import { chooseCard } from '../minigames/blackAndWhite/ai';
 import { getMainGameId } from '../minigames/schedule';
-import { getMainMetadata, getDeathMetadata, listDeathMetadata } from '../minigames/catalog';
+import { getMainMetadata, getDeathMetadata, listDeathMetadata, listMainMetadata } from '../minigames/catalog';
 import { createSeasonConfig, type SeasonConfig } from '../v2/types';
 import { getDifficultyConfig, difficultyPersonality, leaderPressure } from '../v2/difficulty';
-import { drawMainSchedule, drawDeathCandidates, getSeasonActionPoints, getSeasonDays } from '../v2/season';
+import { drawMainSchedule, drawDeathCandidates, getSeasonActionPoints, getSeasonDays, fitMainSchedule } from '../v2/season';
 import { createTrackedRng } from '../v2/random';
 import {
   advanceRound, buildAiObservation, createMatch, lockCard, resolveRound, resolveTiebreak,
@@ -25,7 +27,8 @@ export { getSeasonDays, getSeasonActionPoints } from '../v2/season';
 
 export function getSeasonMainGameId(state: SeasonState) {
   const id = state.mainSchedule?.[state.day - 1] ?? getMainGameId(state.day);
-  getMainMetadata(id);
+  const metadata=getMainMetadata(id),count=state.players.filter(p=>p.isAlive).length;
+  if(count>metadata.maxPlayers){const pool=listMainMetadata().filter(g=>count>=g.minPlayers&&count<=g.maxPlayers),unused=pool.filter(g=>!state.mainSchedule?.slice(0,state.day-1).includes(g.id)),options=unused.length?unused:pool;if(!options.length)throw Error('当前人数没有可入席主赛。');return options[Math.floor(createSeededRng(`${state.rngSeed??0}:seat-fit:${state.day}`)()*options.length)]!.id;}
   return id;
 }
 export function getSeasonMainGameTitle(state: SeasonState): string { return getMainMetadata(getSeasonMainGameId(state)).title; }
@@ -70,7 +73,7 @@ export function createConfiguredSeason(sessionId: string, input: SeasonConfig): 
   const config = createSeasonConfig(input);
   const stream = createTrackedRng(config.rngSeed);
   const players = createV2SeasonPlayers(config.initialPlayerCount as 6 | 8, stream.next);
-  const mainSchedule = drawMainSchedule(config.days, stream.next);
+  const mainSchedule = fitMainSchedule(drawMainSchedule(config.days, stream.next),Array.from({length:config.days},(_,i)=>config.initialPlayerCount-i));
   return mountCampaignModifier({...createSeason(sessionId), config, rngSeed: config.rngSeed, rngStep: stream.getStep(), players, mainSchedule,
     relationships: createRelationshipMatrix(players), actionPoints: config.mode === 'grand_5d' ? 4 : 3,
     log: [`第 1 天。${players.length} 名债务参赛者已签署黑箱豁免协议，全员 0 匹斯。`],
@@ -149,13 +152,15 @@ function prize(state: SeasonState, playerId: string, index: number): PieceItem {
 }
 
 /** Currency is authorized here; the plugin applies its corresponding local temporary benefit. */
-export function burnMainPiece(state: SeasonState, playerId: string, reason: string, matchId: string): SeasonState {
+export function burnMainPiece(state: SeasonState, playerId: string, reason: string, matchId: string, runtime?:PluginRuntimeSnapshot): SeasonState {
   assertPhase(state, 'MAIN_MATCH');
   if (!matchId || matchId !== state.mainMatchId || state.settledMainMatchIds.includes(matchId)) {
     throw new Error('这场主赛已失效，不能继续烧匹斯。');
   }
   if (state.developerSkipMain) throw new Error('开发者跳过模式不开放主赛特权。');
   if (state.activeModifier?.disablePieceBurn) throw new Error('本轮规则词条禁止烧匹斯。');
+  const authorizer=getGameExtension(getSeasonMainGameId(state))?.validateBurn;
+  if(authorizer&&(!runtime||runtime.pluginId!==getSeasonMainGameId(state)||runtime.matchId!==matchId||!authorizer(runtime.state,playerId,reason)))throw new Error('当前特权窗口或用途凭据无效。');
   const privileges = getMainMetadata(getSeasonMainGameId(state)).privileges;
   const [kind,roundText]=reason.split(':');
   const privilege = Object.hasOwn(privileges, kind!) ? privileges[kind!] : undefined;
@@ -426,15 +431,17 @@ export function chooseDeathGame(state: SeasonState, gameId: string): SeasonState
     log: [...state.log, `${alivePlayer(state, state.deathChooserId).name}钦点《${game.title}》作为本轮淘汰赛。`]});
 }
 
-export function burnSeasonPiece(state: SeasonState, playerId: string, reason: string): SeasonState {
+export function burnSeasonPiece(state: SeasonState, playerId: string, reason: string, runtime?:PluginRuntimeSnapshot): SeasonState {
   assertPhase(state, 'DEATH_MATCH');
   if (state.activeModifier?.disablePieceBurn) throw new Error('本轮规则词条禁止烧匹斯。');
   const player = alivePlayer(state, playerId);
   if(state.deathGameId&&getDeathMetadata(state.deathGameId).privileges) {
     const [kind,roundText]=reason.split(':'),round=Number(roundText),privileges=getDeathMetadata(state.deathGameId).privileges!;
     const privilege=Object.hasOwn(privileges,kind!)?privileges[kind!]:undefined;
+    const scoped=!!runtime&&runtime.pluginId===state.deathGameId&&runtime.matchId===`${state.sessionId}-duel-${state.duelId}`&&getGameExtension(runtime.pluginId)?.validateBurn?.(runtime.state,playerId,reason)===true;
+    if(getGameExtension(state.deathGameId)?.validateBurn&&!scoped)throw new Error('当前特权窗口或膛位凭据无效。');
     const key=`${state.duelId}:${playerId}`,counts=state.deathBurnCounts?.[key]??{};
-    if(!state.eliminationPair?.includes(playerId)||!privilege||!Number.isInteger(round)||reason!==`${kind}:${round}`||round<1||round>(getDeathMetadata(state.deathGameId).maxRounds??8)||!player.pieces.length||counts[reason]
+    if(!state.eliminationPair?.includes(playerId)||!privilege||!Number.isInteger(round)||(reason!==`${kind}:${round}`&&!scoped)||round<1||round>(getDeathMetadata(state.deathGameId).maxRounds??8)||!player.pieces.length||counts[reason]
       ||Object.entries(counts).filter(([id])=>id.startsWith(`${kind}:`)).reduce((sum,[,n])=>sum+n,0)>=privilege.limit)throw new Error('本轮已支付、次数用尽或匹斯不足。');
     return {...state,deathBurnCounts:{...state.deathBurnCounts,[key]:{...counts,[reason]:1}},players:state.players.map(p=>p.id===playerId?{...p,pieces:p.pieces.slice(1)}:p),log:[...state.log,`${player.name}烧毁1枚匹斯，使用${privilege.description}（第${round}轮）。`]};
   }

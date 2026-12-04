@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {MainMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{RaceBoard} from './View';
+import {RACE_META} from './data';
+import {createPredictionRace,buildRaceObservation,chooseRaceAction,getPredictionResult,validatePredictionRuntime,getPredictionLedger,getPredictionPublicView,canPeekRace,type PredictionState} from './engine';
+export const plugin:MainMatchPlugin<PredictionState>={...RACE_META,subtitle:'先封名次，再夺卡控速',archetype:'bluff',supportedProposals:[],proposalTemplates:[],ruleSummary:RACE_META.ruleSummary!,metadata:RACE_META,View,createInitialState:createPredictionRace,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseRaceAction({...buildRaceObservation(s,id),difficulty},rng),getResult:getPredictionResult,validateRuntime:(s,c)=>validatePredictionRuntime(s,c.players,c.matchId),getPublicLedger:getPredictionLedger,Replay:({runtime,viewerId})=>createElement(RaceBoard,{view:getPredictionPublicView(runtime.state as PredictionState,viewerId)})};
+export {getPredictionRecap as getRecap,getPredictionPublicView as getPublicView} from './engine';
+export {RACE_QUICK as quickLook,RACE_BOOK as rulebook,RACE_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:PredictionState)=>getPredictionPublicView(s).actors.map(p=>({id:p.id,name:p.name,resource:`物理第${p.physicalRank}`,score:`${s.cars.find(c=>c.id===p.id)!.position}/16格`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as PredictionState;return s.history.map(h=>({round:h.round,wins:[h.afterRank[0]!],losses:h.motions.filter(m=>m.crashed||m.reversed).map(m=>m.id),profit:Object.fromEntries(h.afterRank.map(id=>[id,h.beforeRank.indexOf(id)-h.afterRank.indexOf(id)])),heavy:h.auction.winners.filter((id):id is string=>!!id),cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as PredictionState;return s?.gameId==='predictionRace'&&reason===`RACE_PREDICT:${s.round}`&&s.players.some(p=>p.id!==id&&canPeekRace(s,id,p.id));};

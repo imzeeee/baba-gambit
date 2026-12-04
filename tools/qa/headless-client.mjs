@@ -21,7 +21,7 @@ export function withNavigation(rawSend){
 export async function headlessClient(root,port=9233){
   mkdirSync(new URL('screenshots/',root),{recursive:true});
   const profile=decodeURIComponent(new URL(`profile-${port}/`,root).pathname).replace(/^\//,'').replaceAll('/','\\');
-  const chrome=spawn(process.env.BROWSER_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--mute-audio','--disable-gpu','--disable-background-networking','--no-first-run','--no-default-browser-check',`--remote-debugging-port=${port}`,`--user-data-dir=${profile}`,'about:blank'],{windowsHide:true,stdio:'ignore'});
+  const chrome=spawn(process.env.BROWSER_PATH??'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--mute-audio','--disable-gpu','--disable-background-networking','--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--no-first-run','--no-default-browser-check',`--remote-debugging-port=${port}`,`--user-data-dir=${profile}`,'about:blank'],{windowsHide:true,stdio:'ignore'});
   const errors=[];let ws;
   try{
     let pages;for(let i=0;i<100;i++){try{pages=await(await fetch(`http://127.0.0.1:${port}/json/list`)).json();if(pages.length)break;}catch{}await pause(100);}

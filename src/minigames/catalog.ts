@@ -50,6 +50,12 @@ export function registerDeathMetadata(metadata: DeathGameMetadata): void {
 }
 export const listMainMetadata = () => [...MAIN_GAME_METADATA];
 export const listDeathMetadata = () => [...DEATH_GAME_METADATA];
+// Old public archives remain readable even before the corresponding legacy plugin is requested.
+// New games join through lightweight metadata; no runtime or private state is needed here.
+const historicalTelemetryGames = new Set(['blindAuction','minorityGame','commonsRaid','commonsPlunder','goldenMean','darkHorseRace','silentContact','formulaRush','blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','uniqueMinimum','lifetimeAuction','auditLedger','smuggling']);
+export function isKnownTelemetryGame(id:string):boolean {
+  return historicalTelemetryGames.has(id) || MAIN_GAME_METADATA.some(game=>game.id===id) || DEATH_GAME_METADATA.some(game=>game.id===id);
+}
 export function getMainMetadata(id: string): MainGameMetadata {
   const game = MAIN_GAME_METADATA.find((entry) => entry.id === id);
   if (!game) throw new Error('未注册的主赛插件。');

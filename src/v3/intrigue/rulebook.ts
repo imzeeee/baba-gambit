@@ -1,15 +1,10 @@
 import {deriveRngSeed} from '../../v2/random';
-import {getRulebookDefinition,getLoopholeDefinition,listLoopholeDefinitions,RULEBOOKS} from './rulebookData';
+import {getRulebookDefinition,getLoopholeDefinition,listLoopholeDefinitions,isKnownRuleClause,isKnownLoopholeGame} from '../../v40/reading';
 
 export interface BookState {version:1;marks:string[];clues:string[]}
 const object=(value:unknown):Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value)?value as Record<string,unknown>:{};
-const knownClauses=new Set(RULEBOOKS.flatMap(book=>book.clauses.map(clause=>clause.id)));
-function knownClause(id:string):boolean {
-  if(knownClauses.has(id))return true;
-  const separator=id.lastIndexOf(':clause-');
-  return separator>0&&!!getRulebookDefinition(id.slice(0,separator))?.clauses.some(clause=>clause.id===id);
-}
-const knownGame=(id:string)=>!!getLoopholeDefinition(id);
+const knownClause=isKnownRuleClause;
+const knownGame=isKnownLoopholeGame;
 export const emptyBookState=():BookState=>({version:1,marks:[],clues:[]});
 /** Only authored or currently registered clause IDs survive; no arbitrary prose is copied. */
 export function readBookState(value:unknown):BookState {

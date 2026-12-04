@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,shogiSquareAttacked,isSafeShogiTry} from '../../v40/publicHelpers/shogiGeometry';
+export {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,shogiSquareAttacked,isSafeShogiTry} from '../../v40/publicHelpers/shogiGeometry';
 import type {Player} from '../../types/game';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import {mentalPolicy} from '../../v3/psychology/decision';
@@ -20,8 +23,8 @@ export interface TwelveShogiState extends ShogiPosition {
   history:ShogiTurn[];positions:string[];undoUsedIds:string[];telemetry:Record<string,ShogiTelemetry>;
   winnerId:string|null;reason:null|'CAPTURE'|'TRY'|'IMMOBILE'|'REPETITION'|'MOVE_LIMIT';tiePriority:ShogiSeat;
 }
-export const SHOGI_LABELS:Record<ShogiKind,string>={KING:'将',ROOK:'车',BISHOP:'相',PAWN:'兵',HEN:'侯'};
-export const CAPTIVE_KINDS:readonly CaptiveKind[]=['ROOK','BISHOP','PAWN'];
+
+
 export const SHOGI_MAX_PLIES=80;
 const kinds:ShogiKind[]=['KING','ROOK','BISHOP','PAWN','HEN'];
 const other=(side:ShogiSeat):ShogiSeat=>side===0?1:0;
@@ -37,23 +40,6 @@ export function createTwelveShogi(ctx:DeathMatchInitContext):TwelveShogiState {
   const board:(ShogiPiece|null)[]=[{owner:1,kind:'ROOK'},{owner:1,kind:'KING'},{owner:1,kind:'BISHOP'},null,{owner:1,kind:'PAWN'},null,null,{owner:0,kind:'PAWN'},null,{owner:0,kind:'BISHOP'},{owner:0,kind:'KING'},{owner:0,kind:'ROOK'}];
   const position:ShogiPosition={board,hands:[emptyHand(),emptyHand()],turn:0};
   return {...position,matchId:ctx.matchId,players,round:1,status:'PLAYING',difficulty:ctx.difficulty??'pro',history:[],positions:[shogiPositionKey(position)],undoUsedIds:[],telemetry:Object.fromEntries(players.map(p=>[p.id,emptyStats()])),winnerId:null,reason:null,tiePriority:((ctx.rngSeed??1)&1) as ShogiSeat};
-}
-export function shogiDestinations(board:readonly (ShogiPiece|null)[],from:number):number[] {
-  const piece=board[from];if(!square(from)||!piece)return [];
-  const f=piece.owner===0?-1:1;
-  const vectors=piece.kind==='KING'?[[0,-1],[0,1],[-1,0],[1,0],[-1,-1],[1,-1],[-1,1],[1,1]]
-    :piece.kind==='ROOK'?[[0,-1],[0,1],[-1,0],[1,0]]:piece.kind==='BISHOP'?[[-1,-1],[1,-1],[-1,1],[1,1]]
-      :piece.kind==='PAWN'?[[0,f]]:[[0,-1],[0,1],[-1,0],[1,0],[-1,f],[1,f]];
-  const {x,y}=coord(from);
-  return vectors.map(([dx,dy])=>({x:x+dx!,y:y+dy!})).filter(p=>p.x>=0&&p.x<3&&p.y>=0&&p.y<4)
-    .map(p=>p.y*3+p.x).filter(to=>board[to]?.owner!==piece.owner);
-}
-export function shogiSquareAttacked(board:readonly (ShogiPiece|null)[],target:number,attacker:ShogiSeat):boolean {
-  return board.some((piece,from)=>piece?.owner===attacker&&shogiDestinations(board,from).includes(target));
-}
-export function isSafeShogiTry(board:readonly (ShogiPiece|null)[],side:ShogiSeat):boolean {
-  const king=board.findIndex(piece=>piece?.owner===side&&piece.kind==='KING');
-  return king>=0&&coord(king).y===(side===0?0:3)&&!shogiSquareAttacked(board,king,other(side));
 }
 function rawActions(p:ShogiPosition):ShogiAction[] {
   const moves:ShogiAction[]=[];
@@ -190,3 +176,5 @@ export function validateTwelveShogiRuntime(v:unknown,players?:readonly Player[],
   if(s.reason==='IMMOBILE')return !legalShogiActions(s).length;
   return s.reason==='MOVE_LIMIT'?s.history.length===80:s.positions.filter(k=>k===s.positions.at(-1)).length>=3;
 }
+
+registerEngineRuntime('twelveShogi', {validate: (state, matchId) => validateTwelveShogiRuntime(state, undefined, matchId)});

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View,{RailBoard} from './View';
+import {RAIL_META} from './data';
+import {createMonorail,chooseRailAction,buildRailObservation,applyRailAction,getRailResult,validateRailRuntime,getRailLedger,getRailPublicView,canDiagnoseRail,type RailState} from './engine';
+export const plugin:DeathMatchPlugin<RailState>={...RAIL_META,metadata:RAIL_META,subtitle:'双站闭环与Impossible',archetype:'board',View,createInitialState:createMonorail,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseRailAction({...buildRailObservation(s,id),difficulty},rng),getResult:getRailResult,validateRuntime:(s,c)=>validateRailRuntime(s,c.players,c.matchId),getPublicLedger:getRailLedger,Replay:({runtime,viewerId})=>createElement(RailBoard,{view:getRailPublicView(runtime.state as RailState,viewerId)}),simulate:(ctx,rng)=>{let s=createMonorail(ctx);for(let i=0;i<20&&s.status!=='FINISHED';i++)s=applyRailAction(s,s.turn,chooseRailAction(buildRailObservation(s,s.turn),rng));return getRailResult(s);}};
+export {getRailRecap as getRecap,getRailPublicView as getPublicView} from './engine';
+export {RAIL_QUICK as quickLook,RAIL_BOOK as rulebook,RAIL_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:RailState)=>s.players.map(p=>({id:p.id,name:p.name,resource:`已铺 ${s.totals[p.id]} 块`,score:`公共余轨 ${s.remaining}`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as RailState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:[],losses:h.winnerId?s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id):[],profit:{},heavy:[],cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as RailState;return s?.gameId==='monorail'&&reason===`RAIL_DIAG:${s.round}`&&canDiagnoseRail(s,id);};

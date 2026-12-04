@@ -7,6 +7,7 @@ import {
 } from '../meta/pieces';
 import type { PieceItem } from '../types/game';
 import type { ArchiveId, MetaState, PlayerProfile, PuzzleGlyphId } from '../types/meta';
+import {V40_PROFILE_FIELDS} from '../v40/profileFields';
 
 export const META_STORAGE_KEY = 'black-box-protocol-meta-v1';
 const VERSION = 2;
@@ -14,7 +15,7 @@ const EXTRA_PROFILE_FIELDS=['sniperHands','sniperRaises','sniperShots','sniperHi
   'horseTrades','horseDumps','horsePacts','horseBetrayals','horseIntelPeeks','contactRounds','contactAccepted','contactTests','contactPacts','contactInfectedBetrayals',
   'rpsRounds','rpsRaises','rpsFolds','rpsLocks','rpsRock','rpsScissors','rpsPaper','diceCalls','diceChallenges','diceChallengeWins','diceBluffs','dicePeeks','diceRounds',
   'formulaRounds','formulaExactHits','formulaBids','formulaBidSpent','formulaPacts','formulaBetrayals','formulaBurns',
-  'shogiMoves','shogiCaptures','shogiDrops','shogiUndos','shogiTryWins','flipMoves','flipCaptured','flipCornerMoves','flipPeeks'] as const;
+  'shogiMoves','shogiCaptures','shogiDrops','shogiUndos','shogiTryWins','flipMoves','flipCaptured','flipCornerMoves','flipPeeks',...V40_PROFILE_FIELDS] as const;
 const SOURCES: readonly PieceItem['source'][] = ['MAIN_MATCH', 'DEATH_MATCH', 'ZERO_BETRAYAL', 'COMEBACK', 'TRADE'];
 
 export const EMPTY_PLAYER_PROFILE: Readonly<PlayerProfile> = {

@@ -1,4 +1,4 @@
-import {getMainPlugin,getDeathPlugin} from '../minigames/registry';
+import {getMainPlugin,getDeathPlugin} from '../v40/registry';
 import {createRelationshipMatrix} from '../ai/relationships';
 import {useMetaStore} from '../store/useMetaStore';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';

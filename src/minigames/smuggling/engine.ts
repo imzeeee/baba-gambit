@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
 import type {Player} from '../../types/game';
@@ -225,3 +226,5 @@ function validateSmugglingRuntimeData(raw:unknown,players?:readonly Player[],mat
   if(!Array.isArray(s.contracts)||!s.contracts.every(c=>record(c)&&typeof c.id==='string'&&Array.isArray(c.members)&&c.members.length===2&&new Set(c.members).size===2&&c.members.every(id=>ids.includes(id)||c.dayCreated<s.day&&record(s.relationships[id]))&&int(c.dayCreated,1,s.day)&&['NO_ATTACK','COOP_VOTE','SHARE_INFO'].includes(c.scope)&&Array.isArray(c.plannedBetrayerIds)&&c.plannedBetrayerIds.every(id=>c.members.includes(id))&&typeof c.isBroken==='boolean'&&validateTacticalTerms(c.tactical)))return false;
   return s.breaches.every(b=>record(b)&&int(b.round,1,s.round)&&s.contracts.some(c=>c.id===b.contractId&&c.members.includes(b.betrayerId)))&&s.keptPacts.every(k=>record(k)&&int(k.round,1,s.round)&&s.contracts.some(c=>c.id===k.contractId));
 }
+
+registerEngineRuntime('smuggling', {validate: (state, matchId) => validateSmugglingRuntime(state, undefined, matchId)});

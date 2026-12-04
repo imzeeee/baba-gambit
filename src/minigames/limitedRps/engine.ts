@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {RPS_SUITS} from '../../v40/publicHelpers/cardFacts';
+export {RPS_SUITS} from '../../v40/publicHelpers/cardFacts';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
@@ -7,7 +10,7 @@ import {validM3Players,record} from '../../m3/validation';
 import {modifierInitialResource} from '../../m6/modifiers';
 import {mentalPolicy,mentalPersonality,forcedHeavy} from '../../v3/psychology/decision';
 
-export const RPS_SUITS=['ROCK','SCISSORS','PAPER'] as const;
+
 export type RpsSuit=typeof RPS_SUITS[number];
 export const RPS_LABELS:Record<RpsSuit,string>={ROCK:'石头',SCISSORS:'剪刀',PAPER:'布'};
 export type RpsAction={kind:'CHECK'|'CALL'|'FOLD'}|{kind:'RAISE';amount:number};
@@ -114,3 +117,5 @@ export function validateLimitedRpsRuntime(v:unknown,players?:readonly Player[],m
     &&(s.lockRounds[id]===undefined||Array.isArray(s.lockRounds[id])&&new Set(s.lockRounds[id]).size===s.lockRounds[id]!.length&&s.lockRounds[id]!.every(r=>Number.isInteger(r)&&r>=1&&r<=s.round)))
     &&Object.values(s.chips).reduce((a,b)=>a+b,0)+s.pot===total&&(s.winnerId===null||ids.includes(s.winnerId));
 }
+
+registerEngineRuntime('limitedRps', {validate: (state, matchId) => validateLimitedRpsRuntime(state, undefined, matchId)});

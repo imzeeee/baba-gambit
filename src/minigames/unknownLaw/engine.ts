@@ -1,3 +1,4 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {Player} from '../../types/game';
 import type {MinigameResult} from '../../types/minigame';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
@@ -138,3 +139,5 @@ function validateData(raw:unknown,expected?:readonly Player[],matchId?:string):r
  for(const id of ids)for(const [i,r]of(s.decodeRounds[id]??[]).entries())if(r===s.round){const slot=s.decodeSlots[id]![i]!;if(s.status!=='PLAYING'||s.turn!==id||replay.revealedSlots.includes(slot))return false;replay={...replay,revealedSlots:[...replay.revealedSlots,slot]};}
  const publicSlots=new Set(replay.revealedSlots);return s.revealedSlots.length===publicSlots.size&&s.revealedSlots.every(slot=>publicSlots.has(slot));
 }
+
+registerEngineRuntime('unknownLaw', {validate: (state, matchId) => validateUnknownRuntime(state, undefined, matchId)});

@@ -1,0 +1,13 @@
+import {createElement} from 'react';
+import type {DeathMatchPlugin,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
+import type {Player} from '../../types/game';
+import type {PublicPsychFact} from '../../v3/psychology/runtime';
+import View from './View';
+import {AIR_META} from './data';
+import {createAirPoker,chooseAirDecision,applyAirDecision,buildAirObservation,advanceAir,getAirResult,getAirPublicView,getAirLedger,validateAirRuntime,canPeekAir,type AirState} from './engine';
+export const plugin:DeathMatchPlugin<AirState>={...AIR_META,metadata:AIR_META,subtitle:'五枚金属，五轮呼吸',archetype:'bluff',View,createInitialState:createAirPoker,getAiDecision:(s,id,difficulty,rng=()=>.5)=>chooseAirDecision({...buildAirObservation(s,id),difficulty},rng),getResult:getAirResult,validateRuntime:(s,c)=>validateAirRuntime(s,c.players,c.matchId),getPublicLedger:getAirLedger,Replay:({runtime})=>createElement('pre',null,JSON.stringify(getAirPublicView(runtime.state as AirState).last,null,2)),simulate:(ctx,rng)=>{let s=createAirPoker(ctx);for(let i=0;i<180&&s.status!=='FINISHED';i++)s=s.status==='ROUND_RESULT'?advanceAir(s):applyAirDecision(s,s.turn,chooseAirDecision(buildAirObservation(s,s.turn),rng));return getAirResult(s);}};
+export {getAirRecap as getRecap,getAirPublicView as getPublicView} from './engine';
+export {AIR_QUICK as quickLook,AIR_BOOK as rulebook,AIR_LOOPHOLE as loophole} from './data';
+export const publicSeatResources=(s:AirState)=>getAirPublicView(s).actors.map(p=>({id:p.id,name:p.name,resource:`${p.bios}氧量`,score:`${p.wins}胜轮`}));
+export const publicPsychFacts=(runtime:PluginRuntimeSnapshot,_players:readonly Player[]):PublicPsychFact[]=>{const s=runtime.state as AirState;return s.history.map(h=>({round:h.round,wins:h.winnerId?[h.winnerId]:[],losses:h.winnerId?s.players.filter(p=>p.id!==h.winnerId).map(p=>p.id):[],profit:Object.fromEntries(s.players.map(p=>[p.id,h.after[p.id]!-h.before[p.id]!])),heavy:s.players.filter(p=>h.contributions[p.id]!>=5).map(p=>p.id),cooperative:[]}));};
+export const validateBurn=(value:unknown,id:string,reason:string)=>{const s=value as AirState;return s?.gameId==='airPoker'&&reason===`AIR_CATEGORY:${s.round}`&&canPeekAir(s,id);};

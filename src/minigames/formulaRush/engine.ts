@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {formulaHand} from '../../v40/publicHelpers/cardFacts';
+export {formulaHand} from '../../v40/publicHelpers/cardFacts';
 import {backgroundInitialResource} from '../../v32/backgrounds';
 import {resolveIntelDirective,getIntelTarget} from '../../v3/intrigue/intel';
 import {changeLoophole,type WithLoopholes} from '../../v3/intrigue/loopholeTypes';
@@ -34,7 +37,7 @@ const clone=<T,>(value:T):T=>structuredClone(value);
 const op=(v:unknown):v is FormulaOperator=>FORMULA_OPERATORS.includes(v as FormulaOperator);
 export const complementOperator=(value:FormulaOperator):FormulaOperator=>({'+':'-','-':'+','×':'÷','÷':'×'} as const)[value];
 const active=(s:FormulaRushState)=>s.contracts.filter(c=>s.m2Enabled&&!c.isBroken&&c.dayCreated===s.day&&c.tactical&&s.round<=c.tactical.roundsCovered&&c.members.every(id=>s.players.some(p=>p.id===id)));
-export const formulaHand=(s:FormulaRushState,id:string):FormulaCard[]=>[...(s.hands[id]??[]),...(s.ultimates[id]?[s.ultimates[id]!]:[])];
+
 export const availableFormulaPool=(s:FormulaRushState):FormulaCard[]=>s.pool.filter(c=>!s.pickHistory.some(p=>p.cardId===c.id));
 export const formulaCurrentPicker=(s:FormulaRushState):string|undefined=>s.status==='CHOOSING'?s.draftOrder[s.draftCursor]:undefined;
 function deal(s:FormulaRushState,rng:RandomSource):FormulaRushState {
@@ -254,3 +257,10 @@ export function validateFormulaRushRuntime(value:unknown,players?:readonly Playe
     &&s.keptPacts.every(k=>record(k)&&s.contracts.some(c=>c.id===k.contractId)&&integer(k.round)&&k.round>=1&&k.round<=s.round)
     &&s.history.every(h=>record(h)&&integer(h.round)&&h.round>=1&&h.round<=5&&integer(h.target)&&record(h.bids)&&record(h.awards)&&record(h.expressions)&&ids.every(id=>{const e=h.expressions[id];return record(e)&&typeof e.text==='string'&&typeof e.value==='number'&&Number.isFinite(e.value)&&typeof e.distance==='number'&&Number.isFinite(e.distance)&&e.distance>=0&&integer(e.gain)&&e.gain<=15;}));
 }
+
+registerEngineRuntime('formulaRush', {
+  validate: (state, matchId) => validateFormulaRushRuntime(state, undefined, matchId) || validateLegacyFormulaRuntime(state, undefined, matchId),
+  validateCurrent: (state, matchId) => validateFormulaRushRuntime(state, undefined, matchId),
+  validateLegacy: (state, matchId, players) => validateLegacyFormulaRuntime(state, players, matchId),
+  upgrade: upgradeFormulaRuntime,
+});

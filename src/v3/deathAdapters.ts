@@ -1,14 +1,15 @@
-import {cipherFeedbackHidden} from '../minigames/dualCipher/engine';
+import {cipherFeedbackHidden,RPS_SUITS,CIPHER_SYMBOLS,flipScores} from '../v40/publicHelpers/cardFacts';
+import {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,isSafeShogiTry} from '../v40/publicHelpers/shogiGeometry';
 /** Public-view boundary for the seven death matches. No raw state escapes here. */
 import type {Player} from '../types/game';
 import type {LedgerActor,LedgerEvent,LedgerFrame} from './ledger';
 import type {IndianPokerState} from '../minigames/indianPoker/engine';
-import {RPS_SUITS,type LimitedRpsState} from '../minigames/limitedRps/engine';
+import type {LimitedRpsState} from '../minigames/limitedRps/engine';
 import type {LiarsDiceState} from '../minigames/liarsDice/engine';
 import {getPublicView,type BlackAndWhiteState} from '../minigames/blackAndWhite/engine';
-import {CIPHER_SYMBOLS,type DualCipherState} from '../minigames/dualCipher/engine';
-import {SHOGI_LABELS,CAPTIVE_KINDS,shogiDestinations,isSafeShogiTry,type TwelveShogiState,type ShogiSeat} from '../minigames/twelveShogi/engine';
-import {flipScores,type NineGridFlipState} from '../minigames/nineGridFlip/engine';
+import type {DualCipherState} from '../minigames/dualCipher/engine';
+import type {TwelveShogiState,ShogiSeat} from '../minigames/twelveShogi/engine';
+import type {NineGridFlipState} from '../minigames/nineGridFlip/engine';
 import {modifierInitialResource} from '../m6/modifiers';
 
 const actors=(players:readonly Player[]):LedgerActor[]=>players.map(p=>({id:p.id,name:p.name,codename:p.codename}));

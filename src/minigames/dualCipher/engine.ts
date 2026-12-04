@@ -1,3 +1,6 @@
+import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
+import {cipherFeedbackHidden} from '../../v40/publicHelpers/cardFacts';
+export {CIPHER_SYMBOLS,cipherFeedbackHidden} from '../../v40/publicHelpers/cardFacts';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import {mentalPolicy} from '../../v3/psychology/decision';
 import {readPsyche} from '../../v3/psychology/engine';
@@ -6,7 +9,7 @@ import type {MinigameResult} from '../../types/minigame';
 import {scoreMastermind} from '../../meta/puzzles';
 import {shuffle,type RandomSource} from '../../utils/rng';
 import {validM3Players} from '../../m3/validation';
-export const CIPHER_SYMBOLS=['◆','●','■','▲','✚','◇'] as const;
+
 export interface CipherGuess {round:number;guess:number[];bulls:number;cows:number;obscuredUntilRound?:number}
 export type CipherTactic='JAM'|'BLUFF';
 export interface CipherTactics {version:1;remaining:Record<string,number>;used:Record<string,string[]>;jammed:Record<string,boolean>;reactions:{actorId:string;targetId:string;round:number;kind:CipherTactic;recognized:boolean;text:string}[]}
@@ -15,7 +18,7 @@ export interface DualCipherState {matchId:string;players:Player[];status:'SETUP'
 export function cipherTactics(s:DualCipherState):CipherTactics{return s.tactics??{version:1,remaining:Object.fromEntries(s.players.map(p=>[p.id,2])),used:{},jammed:{},reactions:[]};}
 export function upgradeDualCipherRuntime(value:unknown):unknown{if(!value||typeof value!=='object')return value;const s=value as DualCipherState;return Array.isArray(s.players)&&!s.tactics?{...s,tactics:cipherTactics(s)}:value;}
 /** One full reasoning turn is withheld; the next submission or terminal ruling releases it. */
-export function cipherFeedbackHidden(s:DualCipherState,id:string,a:CipherGuess):boolean{return s.status==='PLAYING'&&a.obscuredUntilRound!==undefined&&s.round<=a.obscuredUntilRound&&!s.attempts[id]?.some(next=>next.round>a.round);}
+
 export function canCipherTactic(s:DualCipherState,id:string,kind:CipherTactic):boolean{const t=cipherTactics(s);return s.status==='PLAYING'&&s.turn===id&&(t.remaining[id]??0)>0&&!(t.used[id]??[]).includes(`${s.round}:${kind}`);}
 export function applyCipherTactic(s:DualCipherState,id:string,kind:CipherTactic,rng:RandomSource):DualCipherState{
   if(!['JAM','BLUFF'].includes(kind)||!canCipherTactic(s,id,kind))throw Error('战术点不足、回合错误或本轮已用该动作。');
@@ -120,3 +123,5 @@ export function validateDualCipherRuntime(v:unknown,players?:readonly Player[],m
       &&(s.solvedAt[p.id]===null||Number.isInteger(s.solvedAt[p.id])&&attempts.some(a=>a.bulls===4&&a.round===s.solvedAt[p.id]));})
     &&(s.winnerId===null||s.players.some(p=>p.id===s.winnerId));
 }
+
+registerEngineRuntime('dualCipher', {validate: (state, matchId) => validateDualCipherRuntime(state, undefined, matchId), upgrade: upgradeDualCipherRuntime});
