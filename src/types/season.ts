@@ -21,6 +21,9 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  /** Opt-in presentation theme; game rules and historic IDs stay unchanged. */
+  coldroom?: true;
+  storyState?: import('../story/potatoStory').PotatoStoryState;
   mainline?: import('../v33/mainline').MainlineProgress;
   background?: import('../v32/backgrounds').BackgroundState;
   backgroundPending?: boolean;

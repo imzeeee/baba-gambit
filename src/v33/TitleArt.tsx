@@ -1,51 +1,45 @@
 import {useEffect,useId,useState} from 'react';
+import {FoodGlyph} from '../story/FoodPortrait';
 import {TITLE_ART_OVERRIDES} from './menuData';
 
-/** Cold-store perspective uses only drawn geometry; no downloaded image is required. */
+/** Native vector cover: no texture, image, font or network request is needed. */
 export default function TitleArt(){
-  const [failed,setFailed]=useState(false),source=TITLE_ART_OVERRIDES.cover,unique=useId().replaceAll(':','');
-  useEffect(()=>setFailed(false),[source]);
-  return <div className="v33-title-art" aria-hidden="true" data-title-art={source&&!failed?'cover':'drawn'}>
-    {source&&!failed?<img src={source} alt="" onError={()=>setFailed(true)}/>:<svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" shapeRendering="crispEdges">
-      <defs>
-        <pattern id={`${unique}-grain`} width="7" height="7" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="1" height="1" fill="#9aab9b" opacity=".18"/></pattern>
-        <linearGradient id={`${unique}-room`} x2="0" y2="1"><stop stopColor="#0c1212"/><stop offset=".65" stopColor="#1c2827"/><stop offset="1" stopColor="#080e10"/></linearGradient>
-        <linearGradient id={`${unique}-light`} x1=".5" x2=".5" y2="1"><stop stopColor="#e5e6b2" stopOpacity=".22"/><stop offset="1" stopColor="#afb99c" stopOpacity="0"/></linearGradient>
-        <linearGradient id={`${unique}-metal`} x2="0" y2="1"><stop stopColor="#6b7871"/><stop offset=".07" stopColor="#a9b0a0"/><stop offset=".1" stopColor="#263934"/><stop offset="1" stopColor="#101c1d"/></linearGradient>
-      </defs>
-      <rect width="1440" height="900" fill={`url(#${unique}-room)`}/>
-      <path d="M0 0 530 170h460L1440 0M0 900l530-340h460l450 340M530 170v390m460-390v390" fill="none" stroke="#56645b" strokeWidth="3"/>
-      <path d="M0 230 530 300m-530 77 530 15m460-92 450-70m-450 162 450-15M90 0l440 170M1230 0 990 170" fill="none" stroke="#34453e" strokeWidth="2"/>
-      <rect x="631" y="212" width="262" height="326" fill="#0c1516" stroke="#758379" strokeWidth="9"/>
-      <rect x="648" y="229" width="228" height="309" fill="#162320" stroke="#34463b" strokeWidth="3"/>
-      <path d="M761 229v309M648 418h228" fill="none" stroke="#51635a" strokeWidth="4"/>
-      <rect x="816" y="396" width="21" height="34" fill="#b3b29c"/>
-      <rect x="666" y="186" width="193" height="13" fill="#16221f"/>
-      <path d="m678 189 18-26h146l18 26" fill="#88948b"/>
-      <path d="M707 0v111m118-111v111" stroke="#07100f" strokeWidth="5"/>
-      <path d="M615 110h304v17H615z" fill="#717b6a"/>
-      <rect x="632" y="127" width="269" height="7" fill="#e1e4bc"/>
-      <g className="v33-title-light"><path d="m637 136-202 512h670L896 136Z" fill={`url(#${unique}-light)`}/><path d="m646 137-101 472h464L886 137Z" fill="#d4d5ae" opacity=".025"/></g>
-      <path d="M0 685h1440M0 791h1440M336 900l194-340m583 340L990 560m-394 340 66-340m218 340-14-340" fill="none" stroke="#34433c" strokeWidth="2"/>
-      <path d="m595 430 345-4 363 267H348Z" fill={`url(#${unique}-metal)`}/>
-      <path d="m595 430 345-4 363 267H348Z" fill={`url(#${unique}-grain)`}/>
-      <path d="m348 693 1 20h957v-20M370 714l-20 147h31l30-147m813 0 37 147h32l-26-147" fill="#0b1718" stroke="#53665c" strokeWidth="4"/>
-      <path d="M602 438 383 681h872L934 438" fill="none" stroke="#91a08f" strokeWidth="2" opacity=".6"/>
-      <path d="M620 464h100m68 0h104m-318 41h130m112 0h133m-422 62h149m168 0h162" stroke="#0e1e1b" strokeWidth="2"/>
-      {[{x:498,y:480,s:.58},{x:431,y:563,s:.8},{x:335,y:685,s:1.12},{x:1016,y:477,s:.58},{x:1116,y:562,s:.8},{x:1262,y:685,s:1.12},{x:766,y:421,s:.49}].map((chair,i)=><g key={i} transform={`translate(${chair.x} ${chair.y}) scale(${chair.s})`}>
-        <path d="M-43-93h86v77h-86zM-47-16h94v21h-94zM-37 5v88m74-88v88" fill="#0d1919" stroke="#617268" strokeWidth="5"/>
-        <path d="M-33-82h66v56h-66" fill="#182624"/>
-        <path d="M-25-81v54m17-54v54m17-54v54m17-54v54" stroke="#263a31" strokeWidth="3"/>
-      </g>)}
-      <path d="M1097 124h205v128h-205z" fill="#070f10" stroke="#53655a" strokeWidth="7"/>
-      <path d="M1109 137h181v99h-181z" fill="#1b3027"/>
-      <path d="m1133 192 37-20 27 23 33-36 39 30" fill="none" stroke="#758d6b" strokeWidth="3"/>
-      <rect x="1280" y="245" width="7" height="7" fill="#a35d49"/>
-      <path d="M1049 0v93h193v26M1352 0v310l-50 34v170" fill="none" stroke="#101b18" strokeWidth="9"/>
-      <g transform="rotate(-5 817 637)"><rect x="734" y="601" width="166" height="54" fill="#c3c2a8" stroke="#17271f" strokeWidth="3"/><text x="817" y="637" textAnchor="middle" fill="#283a2b" fontFamily="monospace" fontSize="28">NO.07</text></g>
-      <path d="m752 591 23-3m92-2 18 4" stroke="#bbbea5" strokeWidth="2"/>
-      <rect width="1440" height="900" fill={`url(#${unique}-grain)`}/>
-    </svg>}
-    <div className="v33-title-shadow"/>
-  </div>;
+ const unique=useId().replaceAll(':',''),source=TITLE_ART_OVERRIDES.cover,[failed,setFailed]=useState(false);
+ useEffect(()=>setFailed(false),[source]);
+ if(source&&!failed)return <div className="v33-title-art" aria-hidden="true" data-title-art="cover"><img src={source} alt="" onError={()=>setFailed(true)}/><div className="v33-title-shadow"/></div>;
+ return <div className="v33-title-art" aria-hidden="true" data-title-art="drawn"><svg viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+  <defs>
+   <linearGradient id={`${unique}-room`} x2="0" y2="1"><stop stopColor="#081820"/><stop offset=".6" stopColor="#2d4449"/><stop offset="1" stopColor="#0b1e28"/></linearGradient>
+   <linearGradient id={`${unique}-metal`} x2=".3" y2="1"><stop stopColor="#c5d5c2"/><stop offset=".06" stopColor="#5f8183"/><stop offset=".65" stopColor="#344f58"/><stop offset="1" stopColor="#1f3b46"/></linearGradient>
+   <linearGradient id={`${unique}-lamp`} x2="0" y2="1"><stop stopColor="#dcfff1" stopOpacity=".17"/><stop offset="1" stopColor="#dcfff1" stopOpacity="0"/></linearGradient>
+   <linearGradient id={`${unique}-left`}><stop stopColor="#051119" stopOpacity=".95"/><stop offset=".4" stopColor="#091922" stopOpacity=".78"/><stop offset="1" stopColor="#091922" stopOpacity="0"/></linearGradient>
+   <pattern id={`${unique}-grain`} width="13" height="11" patternUnits="userSpaceOnUse"><rect x="2" y="3" width="2" height="1" fill="#b3d5cb" opacity=".13"/><rect x="8" y="7" width="1" height="2" fill="#06121c" opacity=".25"/></pattern>
+  </defs>
+  <rect width="1440" height="900" fill={`url(#${unique}-room)`}/>
+  <path d="M0 0 640 165h410L1440 0M0 900l640-370h410l390 370M640 165v365m410-365v365" fill="none" stroke="#678482" strokeWidth="4"/>
+  <path d="M0 208 640 293m-640 94 640 12m410-106 390-85m-390 191 390-12M382 0l258 165m610-165-200 165" fill="none" stroke="#3f6266" strokeWidth="3"/>
+  <path d="M0 218 640 302m410 0 390-84M636 168v358m418-358v358" fill="none" stroke="#101f2b" strokeWidth="8"/>
+  <path d="M688 216h310v315H688Z" fill="#142b36" stroke="#77988f" strokeWidth="9"/>
+  <path d="M705 233h276v298H705Z" fill="#263f44" stroke="#3c6062" strokeWidth="4"/>
+  <path d="M844 233v298M705 418h276" fill="none" stroke="#7a9890" strokeWidth="4"/>
+  <path d="M908 381h24v42h-24Z" fill="#b3c4a7"/><path d="M716 247h50m-50 9h50m-50 9h50m-50 9h50m156-27h50m-50 9h50m-50 9h50m-50 9h50" stroke="#152f3c" strokeWidth="5"/>
+  <path d="M735 172h217v27H735Z" fill="#d2dbc1" stroke="#0f2936" strokeWidth="3"/><text x="843" y="191" textAnchor="middle" fill="#293b37" fontSize="15" letterSpacing="5" fontFamily="monospace">FOOD SELECT / 09</text>
+  <path d="M820 0v112m174-112v112" stroke="#06131b" strokeWidth="7"/>
+  <path d="M715 110h374v25H715Z" fill="#152e39" stroke="#6e8d87" strokeWidth="3"/><path d="M733 135h338v10H733Z" fill="#e4f5de"/>
+  <g className="coldroom-title-sweep"><path d="m733 147-365 646h1072L1071 147Z" fill={`url(#${unique}-lamp)`}/><path d="m744 147-115 551h503L1061 147Z" fill="#e7f7df" opacity=".022"/></g>
+  <path d="M0 691h1440M0 805h1440M363 900l277-370m660 370-250-370M680 900l87-370m253 370-17-370" fill="none" stroke="#3a5a62" strokeWidth="3"/>
+  <path d="M659 435h382l366 292H265Z" fill={`url(#${unique}-metal)`} stroke="#112c37" strokeWidth="5"/>
+  <path d="m659 443 377 1 344 269H291Z" fill="none" stroke="#b3c6b4" strokeWidth="2" opacity=".65"/>
+  <path d="M267 727v24h1142v-24m-1098 25-29 148h31l43-148m1104 0 25 148h34l-27-148" fill="#102a35" stroke="#54767b" strokeWidth="5"/>
+  <path d="m636 491 104-1m159 4 140-1m-500 65 139-1m194-3 164 3m-530 70 112 1m224-1 172 1" stroke="#163441" strokeWidth="2"/>
+  {[{x:571,y:484,s:.53},{x:470,y:574,s:.74},{x:345,y:716,s:1.05},{x:1110,y:482,s:.53},{x:1215,y:576,s:.74},{x:1393,y:716,s:1.05}].map((chair,i)=><g key={i} transform={`translate(${chair.x} ${chair.y}) scale(${chair.s})`}><path d="M-43-87h86v76h-86zM-48-11h96v18h-96Zm12 18v82m72-82v82" fill="#0c202d" stroke="#6f908c" strokeWidth="5"/><path d="M-34-76h68v52h-68Z" fill="#203e49"/><path d="M-26-75v50m17-50v50m17-50v50m17-50v50" stroke="#335361" strokeWidth="3"/></g>)}
+  <g transform="translate(1053 405) scale(.58)"><FoodGlyph number={1} emotion="smirk"/></g><g transform="translate(1151 475) scale(.72)"><FoodGlyph number={3} emotion="smirk"/></g><g transform="translate(536 412) scale(.58)"><FoodGlyph number={2}/></g>
+  <g transform="translate(710 500) scale(1.3)"><FoodGlyph number={9} stage={0}/></g>
+  <path d="M1126 86h224v156h-224Z" fill="#071924" stroke="#77968c" strokeWidth="7"/><path d="M1138 98h200v123h-200Z" fill="#244944"/>
+  <g transform="translate(1235 156) scale(.6)"><path d="M-55 40v-32q-25-30-6-47 17-14 32-4 2-25 29-25 28 0 31 25 27-13 39 9 10 19-18 44v30Z" fill="#b8cfac"/><path d="M-55 20H52v17H-55Z" fill="#dce3c1"/><path d="M-19 44h38v42l41 18H-61l42-18Z" fill="#0e262a"/></g>
+  <circle cx="1333" cy="233" r="4" fill="#dc4d43"/><path d="M1141 111h43m-43 7h28m82 89h65" stroke="#8faf91" strokeWidth="2"/>
+  <path d="M1104 0v54h136v26m151-80v293l-36 36v170" fill="none" stroke="#071923" strokeWidth="13"/><path d="M1391 0v293l-36 36v170" fill="none" stroke="#45686b" strokeWidth="4"/>
+  <g className="coldroom-title-frost" fill="none" stroke="#c0d8ca" strokeWidth="2"><path d="m647 201 20 2-9 10 13 7m305 278-17-4 4-12-15-8M406 397l29 3-10 13 30 1m900-30-26 11 3 13-22 6"/><path d="m1218 339 9 14-14 9 21 6M598 270l17 3-9 9"/></g>
+  <rect width="1440" height="900" fill={`url(#${unique}-grain)`}/><rect width="1440" height="900" fill={`url(#${unique}-left)`}/>
+ </svg><div className="v33-title-shadow"/></div>;
 }

@@ -1,3 +1,6 @@
+import {startColdroom,syncColdroom,migrateColdroom,coldroomFarewells} from '../story/campaign';
+import {advancePotatoStory} from '../story/potatoStory';
+import {useColdroomLibrary} from '../story/library';
 import {createSeededRng as deterministicFallback} from '../utils/rng';
 import {brainProfile} from '../ai/kernel/bridge';
 import {listMainMetadata} from '../minigames/catalog';
@@ -66,6 +69,8 @@ import {
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  beginStoryPreview:()=>void;
+  advancePotato:(id:string,skip:boolean,epoch:number)=>void;
   mainlinePreview:boolean;
   previewMainlineDay:(day:1|2|3|4|5)=>void;
   finishMainline:(id:string,skip:boolean,epoch:number)=>void;
@@ -146,7 +151,7 @@ function prepareCampaign(season: SeasonState,isolated=false): SeasonState {
   if (!season.config) return season;
   const next = ensureM2(ensureCampaignPsychology(mountCampaignModifier(season)));
   if(!isolated)useDossierStore.getState().observe(null, next);
-  return startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)));
+  return syncColdroom(startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next))));
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
   let debugBackup:{run:RunSnapshot;hasRun:boolean;error:string|null;meta:MetaState;metaName:string}|null=null;
@@ -187,6 +192,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
+    next=syncColdroom(coldroomFarewells(previous,next));
+    if(!get().debugSession)useColdroomLibrary.getState().observe(next);
     set({ season: next, error: null });
     if(!get().debugSession)useProgressStore.getState().recordSeasonHonor(next);
     if (Object.values(delta).some((value) => value > 0)) {
@@ -210,6 +217,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    beginStoryPreview:()=>beginDebug(),
+    advancePotato:(id,skip,epoch)=>{const s=get().season;if(epoch!==get().loadEpoch||!s.storyState)return;const storyState=advancePotatoStory(s.storyState,id,skip);if(storyState!==s.storyState)set({season:{...s,storyState}});},
     mainlinePreview:false,
     previewMainlineDay:day=>{
       if(![1,2,3,4,5].includes(day))return;
@@ -270,12 +279,12 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const config = get().season.config;
       const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed()}) : createSeason(`${sessionPrefix}-${++sequence}`);
       if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season,get().debugSession), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...startColdroom(modernProtagonist(season)),backgroundPending:true}:season,get().debugSession), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
     },
     startSeason: (config,chooseBackground=false) => {
       const season = createConfiguredSeason(`${sessionPrefix}-${++sequence}`, config);
       season.profileSnapshot = {...useMetaStore.getState().playerProfile};
-      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...modernProtagonist(season),backgroundPending:true}:season,get().debugSession), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
+      set({...resetTransient(), season: prepareCampaign(chooseBackground?{...startColdroom(modernProtagonist(season)),backgroundPending:true}:season,get().debugSession), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
     },
     discardRun: () => {get().exitGlobalDebug();set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0});},
     saveRun: (slot = 'autosave') => {
@@ -302,8 +311,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       if(season.presentation)season={...season,presentation:readCampaignPresentation(season.presentation)};
       if(modernize)season=revealAuditorClue(modernProtagonist(migrateBackground(season)));
       season=syncMainline(null,season,loaded.runtimeSnapshots[season.mainMatchId]);
+      if(modernize)season=migrateColdroom(season);
+      if(season.coldroom)useColdroomLibrary.getState().observe(season);
       useCaseLibrary.getState().observe(season.mainline?.records??[]);
-      const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:'陈砚',roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
+      const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:season.coldroom?'黄皮土豆':'陈砚',codename:p.codename,roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
       set({...loaded, runtimeSnapshots:restoredRuntimes,season, error: null, hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: revision}); return true;
     },
     checkpointRuntime: (runtime, epoch) => {
@@ -334,7 +345,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     useIntel: action=>transition(state=>applyCampaignIntel(state,action)),
     finishPresentation: (id,epoch)=>{if(epoch!==get().loadEpoch)return;const before=get().season,next=finishCampaignPresentation(before,id);if(next!==before)set({season:next});},
     checkpointComic: (story,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const before=get().season,next=checkpointCampaignComic(before,story);if(next!==before)set({season:next});},
-    beginBackground:(id,epoch)=>{const season=get().season;if(epoch!==get().loadEpoch||!season.backgroundPending||!isBackgroundId(id))return;let next=activateBackground(season,id);if(next.config?.skipStory||next.config?.playMode==='pure')next={...next,prologue:{version:1,stage:'complete',panel:7}};set({season:next});},
+    beginBackground:(id,epoch)=>{const season=get().season;if(epoch!==get().loadEpoch||!season.backgroundPending||!isBackgroundId(id))return;let next=activateBackground(season,id);if(next.config?.skipStory||next.config?.playMode==='pure')next={...next,prologue:{version:1,stage:'complete',panel:7}};next=syncColdroom(next);if(!get().debugSession)useColdroomLibrary.getState().observe(next);set({season:next});},
     checkpointPrologue:(progress,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const season=get().season,next=mergePrologueProgress(readPrologueProgress(season.prologue,season.presentation?.comic),progress);if(JSON.stringify(season.prologue)!==JSON.stringify(next))set({season:{...season,prologue:next}});},
     markRulebook: (book,epoch)=>{
       if(epoch!==get().loadEpoch||!get().hasRun)return;

@@ -40,5 +40,5 @@ test('modern dossier, all eight revealed panels and both epilogues never render 
   for(let panel=0;panel<8;panel++)markup.push(renderToStaticMarkup(createElement(PrologueBook,{eventId:'copy',progress:{version:1,stage:'comic',panel},onComplete:()=>{}})));
   for(const kind of ['NORMAL','TRUE'] as const)for(let page=0;page<3;page++)markup.push(renderToStaticMarkup(createElement(EndingBook,{kind,story:{version:1,introStep:7,motivation:'surgery',signed:true,endings:{[kind]:page}}})));
   for(const html of markup){for(const phrase of rejected)assert.equal(phrase.test(html),false,phrase.source);assert.ok(!html.includes('manual-fingerprint'));assert.ok(!html.includes('manual-debt-choices'));}
-  assert.ok(markup[0]!.includes('陈砚'));assert.ok(markup[0]!.includes('NO.07'));assert.ok(markup.slice(2).join('').includes('老周'));
+  assert.ok(markup[0]!.includes('黄皮土豆'));assert.ok(markup[0]!.includes('NO.09'));assert.ok(markup.slice(2).join('').includes('老周'));
 });

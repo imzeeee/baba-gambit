@@ -1,3 +1,9 @@
+import PotatoStoryOverlay from './components/StoryOverlay';
+import {PotatoAppearanceContext} from './story/appearance';
+import FoodPortrait from './story/FoodPortrait';
+import {useColdroomLibrary} from './story/library';
+import {activePotatoScene,advancePotatoStory,createPotatoPreview,getColdLightLevel,getPotatoStage,type PotatoStoryState,type PotatoNodeId,type PotatoStage} from './story/potatoStory';
+import './story/coldroom.css';
 import {useRoundRecapPreferences} from './v341/recapPreferences';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SeasonView from './components/social/SeasonView';
@@ -120,13 +126,16 @@ export default function App() {
   const honors=useProgressStore(s=>s.honors);
   const pureUnlocked=useProgressStore(s=>s.pureUnlocked);
   const debugLoopholeCount=useLoopholeRecordStore(state=>Object.keys(state.entries).length);
+  const foodPreviewOwnsDebug=useRef(false);
+  const [potatoPreview,setPotatoPreview]=useState<PotatoStoryState|null>(null);
+  const [stagePreview,setStagePreview]=useState<PotatoStage|null>(null);
   const [screen, setScreen] = useState<Screen>('menu');
   const [pendingConfig,setPendingConfig]=useState<SeasonConfig|null>(null);
   const [titleModal,setTitleModal]=useState<'saves'|'modes'|'archives'|'settings'|null>(null);
   const [replay,setReplay]=useState<MainlineRecord|null>(null);
   const skipStory=useCaseLibrary(s=>s.skipStory);
   const storyReturn=useRef<{screen:Screen;pending:SeasonConfig|null;modal:typeof titleModal}>();
-  const cinematic=screen==='season'?season.presentation?.queue[0]:undefined;
+  const cinematic=screen==='season'&&!potatoPreview&&!season.storyState?.queue.length?season.presentation?.queue[0]:undefined;
   const [debugState, setDebugState] = useState(() => createGlobalDebugState(window.location.href));
   const [debugNotice,setDebugNotice]=useState<string|null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
@@ -136,6 +145,15 @@ export default function App() {
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveFeedback, setSaveFeedback] = useState('');
   const human = season.players.find((player) => player.isHuman)!;
+  const aliveCount=season.players.filter(p=>p.isAlive).length;
+  const potatoStage=stagePreview??(screen==='season'?season.storyState?.potatoStage??getPotatoStage(aliveCount,season.players.length):0);
+  const lightLevel=stagePreview===null?(screen==='season'?getColdLightLevel(aliveCount,season.players.length):0):[0,.5,.85][stagePreview];
+  const potatoScene=activePotatoScene(potatoPreview??season.storyState??createPotatoPreview('prologue'));
+  const showPotato=Boolean(potatoPreview||screen==='season'&&season.coldroom&&!season.backgroundPending&&season.storyState?.queue.length);
+  const beginFoodPreview=()=>{if(foodPreviewOwnsDebug.current)return;const state=useSeasonStore.getState();foodPreviewOwnsDebug.current=!state.debugSession;if(foodPreviewOwnsDebug.current)state.beginStoryPreview();};
+  const finishFoodPreview=()=>{if(foodPreviewOwnsDebug.current)useSeasonStore.getState().exitGlobalDebug();foodPreviewOwnsDebug.current=false;};
+  const previewPotato=(node:PotatoNodeId)=>{beginFoodPreview();setStagePreview(null);setPotatoPreview(createPotatoPreview(node,'preview'));closeDebug();};
+  const advancePotato=(skip=false)=>{if(!potatoScene)return;if(potatoPreview){const next=advancePotatoStory(potatoPreview,potatoScene.id,skip);setPotatoPreview(next.queue.length?next:null);if(!next.queue.length)finishFoodPreview();}else useSeasonStore.getState().advancePotato(potatoScene.id,skip,loadEpoch);};
   const debugUnlocked = debugState.unlocked;
   useEffect(() => {setSoundEnabled(sound);}, [sound]);
   useEffect(()=>cancelAllReveals,[screen,season.sessionId,loadEpoch]);
@@ -171,7 +189,7 @@ export default function App() {
     return () => {document.body.style.overflow = overflow; document.removeEventListener('keydown', trap); previous?.focus();};
   }, [rulesOpen, piecesOpen, archivesOpen, saveOpen]);
 
-  const goMenu = () => {cancelAllReveals();if(useSeasonStore.getState().debugSession)useSeasonStore.getState().exitGlobalDebug();else if(screen === 'season') saveRun(); setPendingConfig(null);setScreen('menu'); setTitleModal(null);setReplay(null);setSaveOpen(false);};
+  const goMenu = () => {setPotatoPreview(null);setStagePreview(null);foodPreviewOwnsDebug.current=false;cancelAllReveals();if(useSeasonStore.getState().debugSession)useSeasonStore.getState().exitGlobalDebug();else if(screen === 'season') saveRun(); setPendingConfig(null);setScreen('menu'); setTitleModal(null);setReplay(null);setSaveOpen(false);};
   const closeDebug=()=>setDebugState(state=>reduceGlobalDebug(state,{type:'CLOSE'}));
   const debugMenu=()=>{goMenu();setRulesOpen(false);setPiecesOpen(false);setArchivesOpen(false);setEraseOpen(false);closeDebug();setDebugNotice(null);};
   const hideDebug=()=>{debugMenu();setDebugState(state=>reduceGlobalDebug(state,{type:'HIDE'}));};
@@ -199,7 +217,7 @@ export default function App() {
   };
   const toggleSound = async () => {const enabled = !sound; usePreferencesStore.getState().setSoundEnabled(enabled); setSoundEnabled(enabled); if(enabled) {await unlockAudio(); playSfx('click');}};
   const erase = () => {
-    discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); useCaseLibrary.getState().reset(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); quickLookPreferences.reset(); useRoundRecapPreferences.getState().reset(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
+    useColdroomLibrary.getState().reset(); discardRun(); useSaveStore.getState().clearAll(); useMetaStore.getState().resetAllProgress(); useDossierStore.getState().resetAllProgress(); useProgressStore.getState().resetAllProgress(); useCaseLibrary.getState().reset(); clearModeSaves(); useObservationStore.getState().resetAll(); useLoopholeRecordStore.getState().resetAllProgress(); quickLookPreferences.reset(); useRoundRecapPreferences.getState().reset(); usePreferencesStore.getState().resetPreferences(); useGameStore.getState().startDuel('standard');
     setScreen('menu'); setEraseOpen(false); setArchivesOpen(false); setPiecesOpen(false); setSaveOpen(false); setSoundEnabled(true);
     setDebugState(createGlobalDebugState(window.location.href));setDebugNotice(null);
   };
@@ -207,11 +225,12 @@ export default function App() {
   const phase = season.phase === 'MAIN_MATCH' ? `${getSeasonMainGameTitle(season)} / MAIN MATCH` : phaseLabels[season.phase] ?? season.phase;
   const auto = slots.autosave?.meta;
   const savedHuman=slots.autosave?.snapshot.season.players.find(p=>p.isHuman);
-  const activeMainline=screen==='season'&&!season.config?.skipStory&&season.config?.playMode!=='pure'?season.mainline?.queue[0]:undefined;
-  return <DebugPreviewContext.Provider value={debugSession}><div className="app-shell" data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
+  const activeMainline=screen==='season'&&!season.coldroom&&!season.config?.skipStory&&season.config?.playMode!=='pure'?season.mainline?.queue[0]:undefined;
+  return <DebugPreviewContext.Provider value={debugSession}><PotatoAppearanceContext.Provider value={{stage:potatoStage}}><div className="app-shell coldroom-shell" style={{'--cold-light-level':lightLevel} as React.CSSProperties} data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
     if(sound) void unlockAudio();
   }} onKeyDown={(event) => {if(sound) void unlockAudio(); if(event.key === 'Escape') {setRulesOpen(false);setPiecesOpen(false);setArchivesOpen(false);setEraseOpen(false);setSaveOpen(false);}}}>
-    {screen!=='menu'&&<><header className="masthead"><button className="brand v2-brand-button" aria-label="返回主菜单" onClick={goMenu}><span className="brand-icon" aria-hidden="true"><i /><i /></span><span>BLACKBOX<span className="brand-sub">豁免协议 / 债务生存博弈</span></span></button><nav className="header-actions" aria-label="游戏设置">
+    <div className="coldroom-light-field" aria-hidden="true"/>
+    {screen!=='menu'&&<><header className="masthead"><button className="brand v2-brand-button" aria-label="返回主菜单" onClick={goMenu}><span className="brand-icon" aria-hidden="true"><i /><i /></span><span>BLACKBOX<span className="brand-sub">特级食材筛选室 / NO.09</span></span></button><nav className="header-actions" aria-label="游戏设置">
       {<button className="text-button" onClick={goMenu}>主菜单</button>}
       <button className="text-button archive-entry" onClick={() => {setArchivesOpen(true);playSfx('click');}}>黑箱档案 {unlockedArchives.length}/4</button>
       {trueEndingUnlocked && <span className="permanent-badge" aria-label="永久徽章：打破黑箱">◇ 打破黑箱</span>}
@@ -226,24 +245,26 @@ export default function App() {
       {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}
       {(screen==='endless'||screen==='custom')&&<ModesHub mode={screen} onBack={goMenu}/>}
       {screen !== 'season' && error && <p className="season-error" role="status">{error}</p>}
-      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v4.1.0" data-version-trigger>v4.1.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
+      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v4.2.0" data-version-trigger>v4.2.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
     </main></SkipStoryContext.Provider></>}
     {screen!=='menu'&&<div className="below-console"><span>每一条规则，都有它的代价。</span></div>}
     {screen==='menu'&&<TitleMenu canContinue={Boolean(auto)} continueMeta={auto?{day:auto.day,pieces:auto.playerPieces,background:BACKGROUNDS.find(b=>b.id===savedHuman?.background?.id)?.title}:undefined} reducedMotion={presentationSettings.reducedMotion} audio={<AudioSettings withMaster/>} onContinue={()=>load('autosave')} onNew={()=>start('grand_5d','pro')} onSaves={()=>{setSaveFeedback('');setTitleModal('saves');}} onModes={()=>setTitleModal('modes')} onArchives={()=>setTitleModal('archives')} onSettings={()=>setTitleModal('settings')}/>}
     {((screen==='dossier'&&pendingConfig)||(screen==='season'&&season.backgroundPending))&&<DossierFolder config={pendingConfig??undefined} onConfigChange={setPendingConfig} allowSkipStory onStart={beginDossier} onBack={()=>{setPendingConfig(null);goMenu();}}/>}
     <PresentationDirector screen={screen} phase={screen==='season'?season.phase:undefined} event={cinematic} archive={archivesOpen||screen==='collection'} settings={presentationSettings} skipStory={screen==='endless'||screen==='custom'||Boolean(season.config?.skipStory&&screen==='season')}/>
     <RevealCurtain/>
-    <GlobalDebugOverlay unlocked={debugUnlocked} open={debugState.open} debugSession={debugSession} reducedMotion={presentationSettings.reducedMotion} notice={debugNotice} pureUnlocked={pureUnlocked} loopholeCount={debugLoopholeCount} onOpen={()=>setDebugState(state=>reduceGlobalDebug(state,{type:'OPEN'}))} onClose={closeDebug} onHide={hideDebug} onMenu={debugMenu} onAction={runDebug} onStoryDay={previewDay}/>
+    <GlobalDebugOverlay unlocked={debugUnlocked} open={debugState.open} debugSession={debugSession} reducedMotion={presentationSettings.reducedMotion} notice={debugNotice} pureUnlocked={pureUnlocked} loopholeCount={debugLoopholeCount} onOpen={()=>setDebugState(state=>reduceGlobalDebug(state,{type:'OPEN'}))} onClose={closeDebug} onHide={hideDebug} onMenu={debugMenu} onAction={runDebug} onStoryDay={previewDay} onPotatoStory={previewPotato} onPotatoStage={stage=>{beginFoodPreview();setPotatoPreview(null);setStagePreview(stage);closeDebug();}}/>
     {cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen&&<CinematicOverlay key={cinematic.id} event={cinematic} progress={readPrologueProgress(season.prologue,season.presentation?.comic)} onProgressChange={progress=>useSeasonStore.getState().checkpointPrologue(progress,loadEpoch)} story={season.presentation?.comic} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,loadEpoch)} reducedMotion={presentationSettings.reducedMotion} onComplete={id=>useSeasonStore.getState().finishPresentation(id,loadEpoch)} onCue={cue=>playSfx(cue==='paper'?'card':cue==='collar'?'collar':cue==='impact'?'impact':'alarm')}/>}
     {rulesOpen && <RuleDialog close={() => setRulesOpen(false)} hidden={debugUnlocked || trueEndingUnlocked || season.phase === 'OVERRIDE'} />}
     {piecesOpen && <PieceTrayModal pieces={human.pieces} onClose={() => setPiecesOpen(false)} onPieceChange={(piece) => inspectPiece(piece.id)} />}
-    {(archivesOpen||titleModal==='archives')&&<LaunchModal kind="archives" title="黑箱档案" onClose={()=>{setArchivesOpen(false);setTitleModal(null);}}><CaseArchive season={season} onReplay={record=>{setReplay({...record,line:0});setTitleModal(null);setArchivesOpen(false);}} onPieces={()=>{setArchivesOpen(false);setTitleModal(null);setPiecesOpen(true);}}/></LaunchModal>}
+    {(archivesOpen||titleModal==='archives')&&<LaunchModal kind="archives" title="黑箱档案" onClose={()=>{setArchivesOpen(false);setTitleModal(null);}}><CaseArchive season={season} onPotatoReplay={previewPotato} onReplay={record=>{setReplay({...record,line:0});setTitleModal(null);setArchivesOpen(false);}} onPieces={()=>{setArchivesOpen(false);setTitleModal(null);setPiecesOpen(true);}}/></LaunchModal>}
     {eraseOpen && <EraseSaveDialog onCancel={() => setEraseOpen(false)} onConfirm={erase} />}
-    {screen === 'season' && !season.backgroundPending && !cinematic && !activeMainline && !replay && !season.config?.skipStory && season.phase !== 'OVERRIDE' && season.m2?.storyQueue?.[0] && !saveOpen && !rulesOpen && !archivesOpen && !piecesOpen && !eraseOpen && <StoryOverlay key={season.m2.storyQueue[0].id} event={season.m2.storyQueue[0]} onComplete={(id) => finishStory(id, loadEpoch)} />}
+    {screen === 'season' && !season.coldroom && !season.backgroundPending && !cinematic && !activeMainline && !replay && !season.config?.skipStory && season.phase !== 'OVERRIDE' && season.m2?.storyQueue?.[0] && !saveOpen && !rulesOpen && !archivesOpen && !piecesOpen && !eraseOpen && <StoryOverlay key={season.m2.storyQueue[0].id} event={season.m2.storyQueue[0]} onComplete={(id) => finishStory(id, loadEpoch)} />}
     {saveOpen && <div className="modal-backdrop" onClick={() => setSaveOpen(false)}><section className="v2-save-dialog panel" role="dialog" aria-modal="true" aria-labelledby="save-title" onClick={(event) => event.stopPropagation()}><header className="meta-header"><h2 id="save-title">存档管理</h2><button className="text-button" onClick={() => setSaveOpen(false)}>关闭存档管理</button></header>{season.config?.difficulty === 'god' && <p className="v2-ironman-note">铁人模式仅使用自动槽，手动保存已锁定。终局会保留为归档。</p>}<SaveSlots onLoad={load} onSave={season.config?.difficulty === 'god' ? undefined : (slot) => {if(saveRun(slot)) setSaveFeedback(`已保存到手动槽 ${slot.slice(-1)}。`);}} />{saveFeedback && <p className="v2-save-feedback" role="status">{saveFeedback}</p>}{error && <p className="season-error" role="status">{error}</p>}</section></div>}
     {titleModal==='saves'&&<LaunchModal kind="saves" title="读取存档" onClose={()=>setTitleModal(null)}><SaveManager onLoad={load} canSave={hasRun&&season.config?.difficulty!=='god'&&!debugSession} notice={saveFeedback||error} onSave={slot=>{if(saveRun(slot))setSaveFeedback('当前清算记录已留存。');}}/></LaunchModal>}
     {titleModal==='modes'&&<LaunchModal kind="modes" title="纯玩模式" onClose={()=>setTitleModal(null)}><PureMenu onPractice={()=>{setTitleModal(null);setScreen('practice');}} onEndless={()=>{setTitleModal(null);setScreen('endless');}} onCustom={()=>{setTitleModal(null);setScreen('custom');}} onTournament={(mode,difficulty,modifiers)=>start(mode,difficulty,modifiers,{pure:true})}/></LaunchModal>}
     {titleModal==='settings'&&<LaunchModal kind="settings" title="设置" onClose={()=>setTitleModal(null)}><div className="v33-settings"><label><input type="checkbox" aria-label="跳过剧情演出" checked={skipStory} onChange={e=>useCaseLibrary.getState().setSkipStory(e.target.checked)}/>跳过剧情演出</label><p>用于下一次清算登记。当前赛季仍按入场时确认的约定执行。</p><label><input type="checkbox" checked={sound} onChange={()=>void toggleSound()}/>总音效</label><AudioSettings embedded/><button className="button" onClick={()=>{setTitleModal(null);setEraseOpen(true);}}>彻底重置全部存档</button></div></LaunchModal>}
     {(replay||activeMainline&&!archivesOpen&&!titleModal)&&!cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!piecesOpen&&!eraseOpen&&<MainlineScene key={(replay??activeMainline)!.id} record={(replay??activeMainline)!} onNext={()=>advanceStory()} onSkip={()=>advanceStory(true)} reducedMotion={presentationSettings.reducedMotion}/>}
-  </div></DebugPreviewContext.Provider>;
+    {showPotato&&potatoScene&&!debugState.open&&<PotatoStoryOverlay key={potatoScene.sceneId} scene={potatoScene} stage={potatoPreview?.potatoStage??potatoStage} opponentId={season.players.find(p=>p.isAlive&&!p.isHuman)?.id} opponentName={season.players.find(p=>p.isAlive&&!p.isHuman)?.name} reducedMotion={presentationSettings.reducedMotion} onNext={()=>advancePotato()} onSkip={()=>advancePotato(true)}/>}
+    {stagePreview!==null&&!debugState.open&&<section className="coldroom-preview" role="dialog" aria-label="土豆阶段预览" style={{'--cold-light-level':lightLevel} as React.CSSProperties}><FoodPortrait actorId="human" stage={stagePreview}/><h2>NO.09 · 阶段 {stagePreview}</h2><p>顶灯强度 {lightLevel}</p><button className="button" onClick={()=>{setStagePreview(null);finishFoodPreview();}}>关闭预览</button></section>}
+  </div></PotatoAppearanceContext.Provider></DebugPreviewContext.Provider>;
 }

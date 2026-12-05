@@ -27,7 +27,7 @@ export default function EndlessView({onBack}:{onBack:()=>void}){
   function commit(next:ModeSaves){live.current=next;setSaved(next);if(!writeModeSaves(next))setNotice('归档通道暂不可用；本轮记录仅在当前终端保留。');}
   function update(next:EndlessRun){commit({...live.current,endless:next});}
   function act(fn:()=>void){try{setNotice('');fn();}catch(e){setNotice(e instanceof Error?e.message:'当前操作不可用。');}}
-  function start(){act(()=>update(createEndlessRun(seed,difficulty,modifiers,`endless-${seed}-${Date.now()}`)));}
+  function start(){act(()=>update(createEndlessRun(seed,difficulty,modifiers,`endless-${seed}-${Date.now()}`,true)));}
   function checkpoint(snapshot:PluginRuntimeSnapshot){const active=live.current.endless;if(active?.stage!=='PLAYING'||snapshot.matchId!==active.current.matchId||snapshot.pluginId!==active.current.gameId)return;update({...active,current:{...active.current,runtime:reconcileRuntimeWallets(snapshot,active.current.players)}});}
   function burn(id:string,reason:string){const active=live.current.endless;if(!active||active.stage!=='PLAYING')return false;try{const current=burnModePiece(active.current,id,reason);update({...active,current,pieces:current.players.find(p=>p.isHuman)!.pieces});return true;}catch{return false;}}
   function payLoophole(cost:LoopholeCost){const active=live.current.endless;if(active?.stage!=='PLAYING')return false;try{const current=payModeLoophole(active.current,cost);update({...active,current,pieces:current.players.find(p=>p.isHuman)!.pieces});return true;}catch{return false;}}

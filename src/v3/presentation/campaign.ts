@@ -1,3 +1,5 @@
+import {getFoodPreset} from '../../story/foodRoster';
+import {createSeededRng} from '../../utils/rng';
 import type {SeasonState} from '../../types/season';
 import {readCinematicEvent,readPresentationProgress,markPresentationSeen,type CinematicEvent} from './visualState';
 import {readComicStory,type ComicStoryState} from './comicState';
@@ -25,7 +27,7 @@ export function startCampaignPresentation(season:SeasonState):SeasonState {
 export function syncCampaignPresentation(previous:SeasonState,next:SeasonState):SeasonState {
   if(!next.config||next===previous)return next;
   const events:CinematicEvent[]=[];
-  for(const player of next.players.filter(p=>!p.isAlive&&previous.players.some(old=>old.id===p.id&&old.isAlive))){events.push({id:`${next.sessionId}:stamp:${next.duelId}:${player.id}`,kind:'ELIMINATION',codename:player.codename,name:player.isHuman?'陈默':player.name,title:'债务清算注销',detail:'参赛编号已冻结。未偿债务记录转入终止档案。'});}
+  for(const player of next.players.filter(p=>!p.isAlive&&previous.players.some(old=>old.id===p.id&&old.isAlive))){events.push({id:`${next.sessionId}:stamp:${next.duelId}:${player.id}`,kind:'ELIMINATION',codename:player.codename,name:player.isHuman?(next.coldroom?'黄皮土豆':'陈默'):player.name,title:next.coldroom?'执行风味处理':'债务清算注销',detail:next.coldroom?`正在送往风味处理。${player.isHuman?'筛选不合格。':getFoodPreset(player.id)?.lastWords[Math.floor(createSeededRng(`${next.rngSeed}:${next.duelId}:${player.id}:lastword`)()*2)]??'编号已注销。'}`:'参赛编号已冻结。未偿债务记录转入终止档案。'});}
   const transitioned=next.phase!==previous.phase||next.phase==='DEATH_MATCH'&&next.duelId!==previous.duelId;
   if(transitioned&&['MAIN_MATCH','DEATH_MATCH','NIGHT_SHIFT','OVERRIDE'].includes(next.phase))events.push({id:`${next.sessionId}:broadcast:${next.phase}:${next.day}:${next.duelId}`,kind:'BROADCAST',title:next.phase==='MAIN_MATCH'?'主赛协议载入':next.phase==='DEATH_MATCH'?'淘汰协议载入':next.phase==='NIGHT_SHIFT'?'夜间监控接管':'系统覆写 / OVERRIDE',detail:`DAY ${String(next.day).padStart(2,'0')} · 局次 ${next.duelId} · ${next.phase}`});
   return enqueue({...next,presentation:readCampaignPresentation(next.presentation??previous.presentation)},events);

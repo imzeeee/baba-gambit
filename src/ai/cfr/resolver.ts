@@ -1,5 +1,5 @@
 import {chooseUtilityAction} from '../kernel';
-import {personaWeights,counterWeights,multiplierForTags,normalizeActionTag,normalizeDifficulty,profileCorrections} from '../kernel/persona';
+import {personaWeights,personaProfile,personaSamplingOptions,counterWeights,multiplierForTags,normalizeActionTag,normalizeDifficulty,profileCorrections} from '../kernel/persona';
 import {readProfileMetrics} from '../kernel/profiler';
 import {distributionForTopK,sampleDistribution} from '../kernel/softmax';
 import {recordAiDecision} from '../kernel/trace';
@@ -23,8 +23,8 @@ const validTables=new WeakSet<object>();
 /** A finite legal projection, with at least 90% god-tier equilibrium anchor retained. */
 export function cfrActionDistribution<T>(context:KernelContext,candidates:readonly CfrCandidate<T>[],table:CfrTable,key:string,rng:KernelRng):CfrDistribution<T> {
  if(!candidates.length)throw Error('可执行动作不能为空。');
- const profile=context.actor.aiBrain?.profilesByRound?.[String(context.round??1)]??context.profile??context.actor.aiBrain?.profile;
- const difficulty=normalizeDifficulty(context.difficulty),utility=distributionForTopK(candidates,difficulty,personaWeights(context.actor),profile,rng);
+ const profile=personaProfile(context.actor,context.actor.aiBrain?.profilesByRound?.[String(context.round??1)]??context.profile??context.actor.aiBrain?.profile);
+ const difficulty=normalizeDifficulty(context.difficulty),utility=distributionForTopK(candidates,difficulty,personaWeights(context.actor),profile,rng,personaSamplingOptions(context.actor,difficulty));
  const label=(row:AiCandidate<T>,i:number)=>`候选${i+1} · ${[...new Set(row.tags.map(normalizeActionTag))].map(t=>names[t]).join('／')||names.defense}`;
  const rows=(mass:number[])=>candidates.map((row,i)=>({label:label(row,i),probability:mass[i]!}));
  const identity=opaqueInfoSetKey(context.gameId,key),fallback=(reason:DecisionSourceTrace['fallback']):CfrDistribution<T>=>({distribution:utility,trace:{source:'utility',infoSetKey:identity,baseline:[],final:rows(candidates.map(c=>utility.find(u=>u.action===c.action)?.probability??0)),anchor:0,fallback:reason}});

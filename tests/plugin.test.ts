@@ -49,7 +49,7 @@ test('all preset portraits support four distinct expression layers and their con
     for (let index = 0; index < emotions.length; index++) {
       assert.ok(portraits[index]!.includes(`data-emotion="${emotions[index]}"`));
       assert.ok(portraits[index]!.includes(accent));
-      assert.ok(portraits[index]!.includes('viewBox="0 0 96 96"'));
+      assert.ok(portraits[index]!.includes('viewBox="0 0 160 176"'));
     }
   }
 });

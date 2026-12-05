@@ -2,7 +2,7 @@ import {createSeededRng as deterministicFallback} from './rng';
 const sfxNoise=deterministicFallback('sfx:noise');
 import {audioDirector} from '../v3/presentation/audioDirector';
 /** Retro sound effects synthesized locally. Audio is unlocked only by a user gesture. */
-export type SfxName = 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
+export type SfxName = 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryClink' | 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
 
 let context: AudioContext | undefined;
 let master: GainNode | undefined;
@@ -86,6 +86,14 @@ export function playSfx(name: SfxName): void {
   if (audioDirector.getStatus().silenced || !currentOutput()) return;
   try {
     switch (name) {
+      case 'plasticRustle':
+        noise(.18);noise(.12,.21);tone(42,.5,.045,'sine');break;
+      case 'fryerBuzz':
+        noise(.4);tone(86,.48,.12,'sawtooth',0,44);break;
+      case 'coldLightHum':
+        tone(60,.9,.05,'sine');tone(122,.8,.025,'triangle');break;
+      case 'cutleryClink':
+        tone(2100,.16,.12,'sine');tone(3150,.1,.055,'triangle',.07);tone(48,.35,.08,'sine',.2,35);break;
       case 'breath':
         tone(52,.45,.4,'sine',0,30);
         break;

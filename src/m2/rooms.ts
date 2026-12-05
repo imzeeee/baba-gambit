@@ -14,7 +14,8 @@ export function isRoomId(value: unknown): value is RoomId { return ROOM_IDS.incl
 export function getBaseRoom(playerOrId: Player | string): RoomId {
   const id = typeof playerOrId === 'string' ? playerOrId : playerOrId.id;
   const preferences: Record<string, RoomId> = {human: 'infirmary', 'lin-mo': 'data_wall', 'lu-xiao': 'smoking',
-    'su-wan': 'dining', 'chen-yu': 'smoking', 'xia-zhi': 'hall', 'zhou-mingyuan': 'dining', 'gu-an': 'data_wall'};
+    'su-wan': 'dining', 'chen-yu': 'smoking', 'xia-zhi': 'hall', 'zhou-mingyuan': 'dining', 'gu-an': 'data_wall',
+    'frost-saury':'data_wall','red-lobster':'smoking','bitter-melon':'hall','solo-garlic':'infirmary','golden-durian':'dining','soft-tofu':'infirmary','blue-cheese':'smoking','nine-lotus':'data_wall','fresh-lemon':'hall'};
   return preferences[id] ?? 'hall';
 }
 export function getRoomName(roomId: RoomId): string { return ROOMS.find((room) => room.id === roomId)!.name; }

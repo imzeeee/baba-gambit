@@ -26,9 +26,9 @@ for(const[difficulty,budget]of [['rookie',24],['pro',120],['god',320]]as const)t
  clearAiDecisionTraces();const a=resolveIsmctsAction(context,{actor:'npc'},demo,createSeededRng(41)),b=resolveIsmctsAction(context,{actor:'npc'},demo,createSeededRng(41));assert.deepEqual(a,b);
  const trace=getAiDecisionTraces().at(-1)!;assert.equal(trace.search!.iterations,budget);assert.equal(trace.search!.worlds,budget);assert.ok(trace.search!.elapsedMs>=0);assert.ok(trace.search!.top.every(r=>r.winRate>=0&&r.winRate<=1));assert.ok(!JSON.stringify(trace).includes('secret'));assert.ok(!('worldDigest' in trace.search!));
 });
-test('4.1.0 release version stays consistent across package, lock and all clickable badges',()=>{
- assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,'4.1.0');const lock=JSON.parse(readFileSync('package-lock.json','utf8'));assert.equal(lock.version,'4.1.0');assert.equal(lock.packages[''].version,'4.1.0');
- for(const file of ['src/App.tsx','src/m2/SocialPhase.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/release/GlobalDebugOverlay.tsx'])assert.ok(readFileSync(file,'utf8').includes('4.1.0'),file);
+test('4.2.0 release version stays consistent across package, lock and all clickable badges',()=>{
+ assert.equal(JSON.parse(readFileSync('package.json','utf8')).version,'4.2.0');const lock=JSON.parse(readFileSync('package-lock.json','utf8'));assert.equal(lock.version,'4.2.0');assert.equal(lock.packages[''].version,'4.2.0');
+ for(const file of ['src/App.tsx','src/m2/SocialPhase.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/release/GlobalDebugOverlay.tsx'])assert.ok(readFileSync(file,'utf8').includes('4.2.0'),file);
 });
 test('actual buckshot table creates an advancing, actor/turn/round seeded stream for each search',()=>{
  const source=readFileSync('src/minigames/buckshotRoulette/View.tsx','utf8');assert.ok(source.includes('createSeededRng(`${s.rngSeed}:buckshot-ai:${s.round}:${s.load}:${s.cursor}:${s.history.length}:${npc.id}`)'));assert.doesNotMatch(source,/\(\)=>\(\(s.randomStep/);

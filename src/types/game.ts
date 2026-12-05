@@ -38,6 +38,13 @@ export interface PlayerMemory {
 }
 
 export interface Player {
+  /** Opt-in v4.2 ingredient identity. Missing fields keep legacy numerical AI behavior. */
+  foodNumber?: string;
+  foodKind?: string;
+  foodPersona?: {
+    offense: number; bluff: number; defense: number; callBluff: number; cooperate: number; retaliate: number;
+    profileSensitivity: number; panicSensitivity: number; temperatureScale: number;
+  };
   /** Optional on legacy runs; only public, bounded observations enter this brain. */
   aiBrain?: import('../ai/kernel/types').KernelBrain;
   background?: import('../v32/backgrounds').BackgroundState;

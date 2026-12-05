@@ -50,7 +50,7 @@ export default function SeasonEnding() {
     <span className="section-label">{isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
     {isTrue && <div className="true-ending-seal" aria-label="永久徽章：打破黑箱">◇<span>FREE VARIABLE</span></div>}
     <h1>{isTrue ? '打破黑箱' : mirrorDefeat ? '覆写未遂' : victory ? '完美受试者' : '本轮观测结束'}</h1>
-    <p className="ending-intro">{isTrue ? '镜像观测单元已停机。黑箱底账导出完成，前07号老周的失踪记录已恢复。'
+    <p className="ending-intro">{season.coldroom?(isTrue?'观测单元已停机。筛选室底账与永久徽章继续留存。':victory?'NO.09，筛选完成。本季匹斯已结清。':'筛选不合格。正在送往风味处理。'):isTrue ? '镜像观测单元已停机。黑箱底账导出完成，前07号老周的失踪记录已恢复。'
       : mirrorDefeat ? '覆写未完成。常规赛冠军与清算回执有效，黑箱底账仍处于封存状态。'
       : victory ? '标的¥2,400,000连带担保已核销。离场回执已签发，带缺口的金属币仍在陈砚口袋里。'
       : `第 ${season.day} 天参赛终止。已取得的账页、暗纹与档案继续归档。`}</p>
@@ -63,5 +63,5 @@ export default function SeasonEnding() {
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}
     <button className="button primary new-cycle-button" onClick={() => { restart(); playSfx('click'); }}>开启新周目 · 保留档案与徽章</button>
   </section>;
-  return !season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG modern={true} kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion} story={season.presentation?.comic} facts={{pieces:human.pieces.length,survivors:season.players.filter(p=>p.isAlive).length,alive:human.isAlive}} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,useSeasonStore.getState().loadEpoch)}>{content}</EndingCG>:content;
+  return !season.coldroom&&!season.config?.skipStory&&season.config?.playMode!=='pure'&&(isTrue||mirrorDefeat||victory)?<EndingCG modern={true} kind={isTrue?'TRUE':mirrorDefeat?'MIRROR_DEFEAT':'NORMAL'} reducedMotion={reducedMotion} story={season.presentation?.comic} facts={{pieces:human.pieces.length,survivors:season.players.filter(p=>p.isAlive).length,alive:human.isAlive}} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,useSeasonStore.getState().loadEpoch)}>{content}</EndingCG>:content;
 }

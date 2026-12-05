@@ -1,0 +1,40 @@
+import type {SeasonState} from '../types/season';
+import {createSeededRng} from '../utils/rng';
+import {createRelationshipMatrix} from '../ai/relationships';
+import {createFoodSeasonPlayers,getFoodPreset,FOOD_PROTAGONIST} from './foodRoster';
+import {createPotatoStory,readPotatoStory,syncPotatoStory,type PotatoStoryContext} from './potatoStory';
+
+export function potatoContext(s:SeasonState):PotatoStoryContext {
+  const human=s.players.find(p=>p.isHuman),alive=s.players.filter(p=>p.isAlive).length;
+  return {sessionId:s.sessionId,initialCount:s.players.length,aliveCount:alive,humanAlive:human?.isAlive??false,
+    scope:s.config?.playMode==='pure'?'pure':'season',skipStory:Boolean(s.config?.skipStory),
+    outcome:s.phase==='SEASON_END'?(human?.isAlive&&s.championId===human.id?'win':human?.isAlive?null:'loss'):null};
+}
+/** A presentation migration never replaces a saved identity, hand, wallet or personality. */
+export function coldroomNames(s:SeasonState):SeasonState {
+  if(!s.coldroom)return s;
+  return {...s,players:s.players.map(p=>{const food=p.isHuman?FOOD_PROTAGONIST:getFoodPreset(p.id);return food?{...p,name:food.name,codename:p.foodNumber?food.number:p.codename,roleTitle:food.archetype}:p;})};
+}
+export function syncColdroom(s:SeasonState):SeasonState {
+  if(!s.coldroom)return s;
+  const next=coldroomNames(s);
+  return {...next,storyState:syncPotatoStory(next.storyState,potatoContext(next)),
+    prologue:{version:1,stage:'complete',panel:7},
+    presentation:next.presentation?{...next.presentation,queue:next.presentation.queue.filter(e=>e.kind!=='INTRO')}:undefined};
+}
+export function coldroomFarewells(previous:SeasonState,next:SeasonState):SeasonState {
+  if(!next.coldroom)return next;
+  const lines=next.players.filter(p=>!p.isHuman&&!p.isAlive&&previous.players.some(old=>old.id===p.id&&old.isAlive)).map(p=>{
+    const food=getFoodPreset(p.id),rng=createSeededRng(`${next.rngSeed}:${next.duelId}:${p.id}:lastword`);
+    return `NO.${food?.number??p.codename} ${food?.name??p.name} · 正在送往风味处理。${food?.lastWords[Math.floor(rng()*2)]??''}`;
+  });
+  return lines.length?{...next,log:[...next.log,...lines],lastDuelResult:next.lastDuelResult?{...next.lastDuelResult,summaryLog:[...next.lastDuelResult.summaryLog,...lines]}:null}:next;
+}
+export function startColdroom(s:SeasonState):SeasonState {
+  const players=createFoodSeasonPlayers(s.players.length,createSeededRng(`${s.rngSeed}:food-roster`));
+  return syncColdroom({...s,coldroom:true,players,relationships:createRelationshipMatrix(players),storyState:createPotatoStory(s.sessionId)});
+}
+export function migrateColdroom(s:SeasonState):SeasonState {
+  const themed={...s,coldroom:true as const};
+  return syncColdroom({...themed,storyState:readPotatoStory(s.storyState,potatoContext(themed))});
+}

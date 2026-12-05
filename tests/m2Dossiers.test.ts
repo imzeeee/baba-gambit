@@ -29,9 +29,9 @@ function duel(state: SeasonState, winner = 'human', loser = 'lin-mo'): {before: 
   return {before, after: completeSeasonDuel(before, result(winner, loser), 1)};
 }
 
-test('all eight dossiers expose surface records while locked weakness and relic text is absent from the view model', () => {
+test('all historic dossiers expose surface records within the expanded ingredient archive while locked text is absent', () => {
   const empty = emptyDossierProgress();
-  assert.equal(Object.keys(empty.entries).length, 8);
+  assert.equal(Object.keys(empty.entries).length, 17);
   for (const player of V2_CONTESTANT_PRESETS) {
     const visible = getVisibleDossierStages(player.id, empty);
     assert.equal(visible.length, 3); assert.equal(visible[0]!.text, player.profileStages!.surface);
@@ -188,7 +188,7 @@ test('malformed, unknown and future dossier storage fails safely without clearin
 test('sanitization accepts only real character IDs and literal boolean permissions, dropping prototype and imported text', () => {
   const dirty = JSON.parse('{"entries":{"human":{"weakness":true,"relic":1,"text":"secret"},"lin-mo":{"weakness":"yes","relic":true},"__proto__":{"relic":true},"unknown":{"relic":true}},"processedEventIds":["ok","ok",null,42,""]}');
   const clean = sanitizeDossierProgress(dirty);
-  assert.equal(Object.keys(clean.entries).length, 8); assert.deepEqual(clean.entries.human, {weakness: true, relic: false});
+  assert.equal(Object.keys(clean.entries).length, 17); assert.deepEqual(clean.entries.human, {weakness: true, relic: false});
   assert.deepEqual(clean.entries['lin-mo'], {weakness: false, relic: true}); assert.equal(Object.hasOwn(clean.entries, '__proto__'), false);
   assert.deepEqual(clean.processedEventIds, ['ok']); assert.ok(!JSON.stringify(clean).includes('secret'));
 });

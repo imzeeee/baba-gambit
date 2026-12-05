@@ -29,6 +29,15 @@ export default defineConfig({
         if(path.endsWith('/src/minigames/blackAndWhite/ai.ts'))return 'mirror-ai';
         if(/\.(css|svg)$/.test(path))return;
         if(path.endsWith('/src/utils/rng.ts'))return 'rng-contracts';
+        if(path.endsWith('/src/story/foodRoster.ts'))return 'coldroom-roster';
+        if(path.endsWith('/src/story/potatoStory.ts'))return 'coldroom-script';
+        if(path.endsWith('/src/story/appearance.tsx'))return 'coldroom-appearance';
+        if(path.endsWith('/src/story/library.ts'))return 'coldroom-archive-state';
+        if(path.endsWith('/src/story/campaign.ts'))return 'campaign-core';
+        if(/\/src\/story\/(FoodPortrait|StorySceneArt)\.tsx$/.test(path))return 'coldroom-art';
+        if(path.endsWith('/src/story/ColdroomArchive.tsx'))return 'coldroom-archive';
+        if(path.endsWith('/src/story/FoodFarewell.tsx'))return 'coldroom-receipts';
+        if(path.endsWith('/src/components/StoryOverlay.tsx'))return 'coldroom-story';
         const ismctsGame=path.match(/\/src\/ai\/ismcts\/games\/([^/]+)\.ts$/)?.[1];
         if(ismctsGame)return `ismcts-${ismctsGame}`;
         if(path.includes('/src/ai/ismcts/'))return 'ismcts-core';

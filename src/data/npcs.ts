@@ -1,5 +1,6 @@
 import type { PersonalityVector, Player } from '../types/game';
 import { shuffle, type RandomSource } from '../utils/rng';
+import {getFoodPreset,FOOD_PROTAGONIST} from '../story/foodRoster';
 
 export interface ContestantPreset {
   id: string;
@@ -55,6 +56,9 @@ export const V2_CONTESTANT_PRESETS: readonly ContestantPreset[] = [
 ];
 
 export function getContestantPresentation(id: string): { accent: string; archetype: string } {
+  const food=getFoodPreset(id);
+  if(food)return {accent:food.accent,archetype:food.archetype};
+  if(id==='human')return {accent:FOOD_PROTAGONIST.accent,archetype:FOOD_PROTAGONIST.archetype};
   const preset = CONTESTANT_PRESETS.find((entry) => entry.id === id) ?? V2_CONTESTANT_PRESETS.find((entry) => entry.id === id);
   return { accent: preset?.accent ?? '#2ec4b6', archetype: preset?.archetype ?? '参赛者' };
 }

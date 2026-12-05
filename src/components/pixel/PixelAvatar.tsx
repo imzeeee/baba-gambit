@@ -1,3 +1,7 @@
+import {CONTESTANT_PRESETS,V2_CONTESTANT_PRESETS} from '../../data/npcs';
+import FoodPortrait from '../../story/FoodPortrait';
+import {FOOD_NPC_PRESETS,FOOD_PROTAGONIST} from '../../story/foodRoster';
+import {usePotatoAppearance} from '../../story/appearance';
 import type { EmotionState } from '../../types/game';
 import {usePortraitCue} from '../../v3/psychology/context';
 
@@ -38,6 +42,9 @@ export function PixelAvatar({
   accent = '#2ec4b6',
 }: PixelAvatarProps) {
   const mind=usePortraitCue(seed,name);
+  const appearance=usePotatoAppearance();
+  const legacy=[...CONTESTANT_PRESETS,...V2_CONTESTANT_PRESETS].find(p=>p.avatarSeed===seed);
+  const food=[FOOD_PROTAGONIST,...FOOD_NPC_PRESETS].find(p=>legacy?.id===p.id||seed===p.id||seed.startsWith(`${p.id}-`)||seed===`food-${p.id}`||name===p.name)||(seed==='human'||['你','陈砚','黄皮土豆'].includes(name)?FOOD_PROTAGONIST:undefined);
   const hash = hashSeed(seed);
   const palette = PALETTES[hash % PALETTES.length]!;
   const longHair = ((hash >>> 4) & 1) === 1;
@@ -54,9 +61,9 @@ export function PixelAvatar({
       data-emotion={emotion}
       data-speaking={speaking}
       data-mind-cue={mind?.cue.intensity}
-      style={{ imageRendering: 'pixelated' }}
+      style={{ imageRendering: 'pixelated',borderColor:accent }}
     >
-      {imageSrc ? (
+      {!imageSrc&&food?<FoodPortrait actorId={food.id} stage={food.id==='human'?appearance.stage:0} emotion={emotion} name={food.name} panic={mind?.cue.intensity==='critical'?90:emotion==='sweat'?70:0}/>:imageSrc ? (
         <img src={imageSrc} alt={label} width={96} height={96}
           style={{ display: 'block', width: '100%', height: '100%', objectFit: 'contain', imageRendering: 'pixelated' }} />
       ) : (
@@ -144,6 +151,8 @@ export function PixelAvatar({
           <rect x="18" y="93" width="60" height="3" fill="#101522" opacity=".45" />
         </svg>
       )}
+      {food&&mind?.cue.sweat&&<span className="food-mind-sweat" aria-hidden="true">◒</span>}
+      {food&&mind?.cue.glance&&<span className="food-mind-glance" aria-hidden="true">↖</span>}
       {mind?.cue.tremble&&<span className="mind-portrait-border" aria-hidden="true"/>}
     </div>
   );

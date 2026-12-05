@@ -10,6 +10,9 @@ export interface DebtPolicyContext {
 /** Character weaknesses use public resources/history and this actor's own agreements only. */
 export function debtPersonality(actor: Player, context: DebtPolicyContext): PersonalityVector {
   const p = {...actor.personality};
+  // Stable IDs protect old saves; ingredient builds must not inherit their old
+  // human occupation's forced loyalty/risk overrides.
+  if(actor.foodPersona)return p;
   switch (actor.id) {
     case 'human':
       if (actor.pieces.length <= 1) p.risk = Math.min(p.risk, 0.04);

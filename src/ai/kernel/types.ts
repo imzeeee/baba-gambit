@@ -15,7 +15,7 @@ export type PersonaWeights=Record<PersonaAxis,number>;
 export type KernelDifficulty='rookie'|'master'|'gambler';
 export type DifficultyInput=KernelDifficulty|'pro'|'god';
 /** Only the acting seat's cognition is admitted. No engine checkpoint belongs here. */
-export type KernelActor=Pick<Player,'personality'>&Partial<Pick<Player,'id'|'name'|'psyche'|'memory'|'aiBrain'>>;
+export type KernelActor=Pick<Player,'personality'>&Partial<Pick<Player,'id'|'name'|'psyche'|'memory'|'aiBrain'|'foodPersona'>>;
 export interface SearchDecisionTrace {iterations:number;worlds:number;maxDepth:number;elapsedMs:number;top:{label:string;visits:number;availability:number;winRate:number}[]}
 export interface KernelContext {gameId:string;actor:KernelActor;difficulty:DifficultyInput;profile?:ProfilerState|ProfileMetrics;round?:number;matchId?:string;trace?:DecisionSourceTrace;search?:SearchDecisionTrace}
 export interface AiCandidate<T> {action:T;baseScore:number;tags:readonly ActionTag[];label?:string;decisive?:boolean}

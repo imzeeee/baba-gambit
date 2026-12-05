@@ -1,3 +1,4 @@
+import {getFoodPreset} from '../../story/foodRoster';
 import {m4EventLines} from '../../v34m4/eventData';
 import {m3EventLines} from '../../v34m3/eventData';
 import {m2EventLines} from '../../v34m2/eventData';
@@ -35,7 +36,7 @@ export function selectTableDialogue(players:readonly Player[],events:readonly Ta
   for(const event of sorted){
     if(logs.some(l=>l.id===event.id)||logs.filter(l=>l.round===event.round).length>=2||logs.some(l=>l.round===event.round&&l.actorId===event.actorId))continue;
     const actor=players.find(p=>p.id===event.actorId&&!p.isHuman);if(!actor)continue;
-    const bank=m4EventLines(actor.id,event.kind)??m3EventLines(actor.id,event.kind)??m2EventLines(actor.id,event.kind)??(EVENT_LINES[actor.id]??EVENT_LINES.human)![event.kind as keyof typeof EVENT_LINES.human],start=hash(`${seed}:${event.id}`)%bank.length;
+    const bank=(actor.foodPersona?getFoodPreset(actor.id)?.taunts:undefined)??m4EventLines(actor.id,event.kind)??m3EventLines(actor.id,event.kind)??m2EventLines(actor.id,event.kind)??(EVENT_LINES[actor.id]??EVENT_LINES.human)![event.kind as keyof typeof EVENT_LINES.human],start=hash(`${seed}:${event.id}`)%bank.length;
     const memory=event.kind==='BETRAYED'&&event.day!==undefined?[...(actor.psyche?.memoryTags??[])].filter(m=>m.day<event.day!&&['betrayed_by_player','broken_alliance'].includes(m.kind)).sort((a,b)=>b.severity-a.severity||b.day-a.day)[0]:undefined;
     const line=[...(memory?[memoryLine(memory)]:[]),...Array.from({length:bank.length},(_,i)=>bank[(start+i)%bank.length]!)].find(text=>!spoken.has(text));
     if(!line)continue;spoken.add(line);logs.push({id:event.id,actorId:event.actorId,round:event.round,line,emotion:emotionBand(readPsyche(actor.psyche,actor)),event:event.kind});

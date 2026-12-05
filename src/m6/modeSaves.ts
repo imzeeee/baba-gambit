@@ -6,6 +6,7 @@ import {getModifier,listCompatibleModifiers} from './modifiers';
 import {restoreLedgerHistory} from '../v3/ledgerPersistence';
 import {readMindReceipts,readPsycheRoster} from '../v3/psychology/persistence';
 import {createV2SeasonPlayers} from '../data/npcs';
+import {FOOD_NPC_PRESETS,createFoodSeasonPlayers} from '../story/foodRoster';
 import {createSeededRng} from '../utils/rng';
 import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 
@@ -20,9 +21,15 @@ const diff=(x:unknown)=>['rookie','pro','god'].includes(String(x));
 function restoreEndlessLedger(value:unknown):unknown{
   if(!record(value))return value;
   const matches=new Set(Array.isArray(value.settledRounds)?value.settledRounds.filter(n=>int(n)&&Number(n)>0).map(n=>`${String(value.id)}-round-${n}`):[]);
+  const legacyRoster=createV2SeasonPlayers(8,createSeededRng(0));
+  // Legacy runs keep their original eight cognition entries. Only explicit food
+  // runs initialize the wider pool; imported food memories are never discarded.
+  const extras=FOOD_NPC_PRESETS.filter(p=>!legacyRoster.some(old=>old.id===p.id)
+    &&(value.foodRoster===true||record(value.psycheByActor)&&Object.hasOwn(value.psycheByActor,p.id)))
+    .map(p=>createFoodSeasonPlayers(2,createSeededRng(0),[p.id])[1]!);
   return {...value,publicLedgerHistory:restoreLedgerHistory(value.publicLedgerHistory,matches),
     ...(value.mindHistory!==undefined?{mindHistory:readMindReceipts(value.mindHistory,matches,diff(value.initialDifficulty)?value.initialDifficulty as 'rookie'|'pro'|'god':'pro')}:{ }),
-    ...(value.psycheByActor!==undefined?{psycheByActor:readPsycheRoster(value.psycheByActor,createV2SeasonPlayers(8,createSeededRng(0)))}:{})};
+    ...(value.psycheByActor!==undefined?{psycheByActor:readPsycheRoster(value.psycheByActor,[...legacyRoster,...extras])}:{})};
 }
 function repairCurrentRuntime(value:unknown):unknown {
   if(!record(value)||!record(value.current)||!record(value.current.runtime)||!value.current.runtime.state)return value;

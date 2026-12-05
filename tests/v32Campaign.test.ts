@@ -102,6 +102,6 @@ test('the UI old-save upgrade preserves sealed bids, resources, RNG and the curr
     assert.equal(loaded.season.background!.id,'debt_broker');assert.equal(loaded.season.players.find(p=>p.isHuman)!.codename,'07');
     assert.deepEqual(state.bids,auction.bids);assert.deepEqual(state.declarations,auction.declarations);assert.deepEqual(state.scores,auction.scores);
     assert.deepEqual(state.players.map(p=>({id:p.id,codename:p.codename,tempChips:p.tempChips,pieces:p.pieces})),auction.players.map(p=>({id:p.id,codename:p.codename,tempChips:p.tempChips,pieces:p.pieces})));
-    assert.equal(restored.rngStep,23);assert.equal(loaded.season.rngStep,season.rngStep);assert.equal(state.players.find(p=>p.isHuman)!.name,'陈砚');assert.equal(state.players.find(p=>p.isHuman)!.background!.id,'debt_broker');
+    assert.equal(restored.rngStep,23);assert.equal(loaded.season.rngStep,season.rngStep);assert.equal(state.players.find(p=>p.isHuman)!.name,'黄皮土豆');assert.equal(state.players.find(p=>p.isHuman)!.background!.id,'debt_broker');
   }finally{useSaveStore.getState().clearAll();useSeasonStore.setState(original);}
 });

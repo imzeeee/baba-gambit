@@ -6,6 +6,7 @@ import {canPayMinorityBribe} from '../minigames/minorityGame/control';
 import type {MinorityState} from '../minigames/minorityGame/engine';
 import {transferMinorityBribe,shareNewHedgeRewards} from '../v31/minorityPayments';
 import {createV2SeasonPlayers} from '../data/npcs';
+import {createFoodSeasonPlayers} from '../story/foodRoster';
 import {listMainMetadata,listDeathMetadata,getMainMetadata,getDeathMetadata} from '../minigames/catalog';
 import {createSeededRng,shuffle} from '../utils/rng';
 import {deriveRngSeed} from '../v2/random';
@@ -40,6 +41,7 @@ export interface ModeRound {
   players:Player[];modifierId:string|null;runtime:PluginRuntimeSnapshot|null;burnLedger:Record<string,number>;
 }
 export interface EndlessRun {
+  foodRoster?:boolean;
   aiProfile?:import('../ai/kernel/types').ProfilerState;
   id:string;seed:number;initialDifficulty:DifficultyLevel;modifiers:boolean;round:number;streak:number;
   stage:'READY'|'PLAYING'|'REWARD'|'FINISHED';pieces:PieceItem[];cards:ModeCard[];
@@ -49,7 +51,7 @@ export interface EndlessRun {
   psycheByActor?:Record<string,NpcPsyche>;
   mindHistory?:PluginRuntimeSnapshot[];
 }
-export interface ArenaConfig {gameId:string;kind:MatchKind;count:number;difficulty:DifficultyLevel;seed:number;archetypes:string[];modifierId:string|null}
+export interface ArenaConfig {gameId:string;kind:MatchKind;count:number;difficulty:DifficultyLevel;seed:number;archetypes:string[];modifierId:string|null;foodOpponentIds?:string[]}
 export interface ArenaRun {id:string;config:ArenaConfig;stage:'PLAYING'|'FINISHED';current:ModeRound;result:MinigameResult|null}
 export const ARCHETYPES:Readonly<Record<string,{name:string;personality:PersonalityVector}>>={
   balanced:{name:'均衡观察者',personality:{logic:.65,risk:.45,loyalty:.55,vengeance:.45}},
@@ -75,22 +77,23 @@ export function endlessDraw(seed:number,round:number):{gameId:string;kind:MatchK
   const index=Math.floor((round-1)/2),cycle=Math.floor(index/pool.length),order=shuffle(pool,createSeededRng(deriveRngSeed(seed,`endless:${kind}:${cycle}`)));
   return {gameId:order[index%pool.length]!,kind};
 }
-function roster(seed:number,count:number,inventory:PieceItem[],archetypes?:string[]):Player[]{
+function roster(seed:number,count:number,inventory:PieceItem[],archetypes?:string[],foodOpponentIds?:readonly string[]):Player[]{
+  if(foodOpponentIds)return createFoodSeasonPlayers(count,createSeededRng(seed),foodOpponentIds).map((p,index)=>({...p,pieces:index===0?structuredClone(inventory):pieces(`npc-${seed}-${p.id}`,3),...(index>0&&archetypes?{personality:{...ARCHETYPES[archetypes[index-1]!]!.personality}}:{})}));
   const base=createV2SeasonPlayers(8,createSeededRng(seed));
   return [base[0]!,...shuffle(base.slice(1),createSeededRng(deriveRngSeed(seed,'opponents')))].slice(0,count).map((p,index)=>({...p,
     pieces:index===0?structuredClone(inventory):pieces(`npc-${seed}-${p.id}`,3),
     ...(index>0&&archetypes?{personality:{...ARCHETYPES[archetypes[index-1]!]!.personality},roleTitle:ARCHETYPES[archetypes[index-1]!]!.name}:{})}));
 }
-function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'|'aiProfile'>):ModeRound {
+function nextRound(run:Pick<EndlessRun,'id'|'seed'|'round'|'streak'|'initialDifficulty'|'modifiers'|'pieces'|'psycheByActor'|'aiProfile'|'foodRoster'>):ModeRound {
   const {gameId,kind}=endlessDraw(run.seed,run.round),seed=deriveRngSeed(run.seed,`endless-round-${run.round}`),difficulty=endlessDifficulty(run.initialDifficulty,run.streak);
   const metadata=kind==='MAIN_MATCH'?getMainMetadata(gameId):getDeathMetadata(gameId);
   const count=kind==='DEATH_MATCH'?2:metadata.minPlayers+Math.floor(createSeededRng(deriveRngSeed(seed,'size'))()*(metadata.maxPlayers-metadata.minPlayers+1));
   const matchId=`${run.id}-round-${run.round}`;
-  return {matchId,gameId,kind,seed,difficulty,players:brainPlayers(roster(seed,count,run.pieces),readProfiler(run.aiProfile)).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
+  return {matchId,gameId,kind,seed,difficulty,players:brainPlayers(roster(seed,count,run.pieces,undefined,run.foodRoster?[]:undefined),readProfiler(run.aiProfile)).map(p=>run.psycheByActor?.[p.id]?{...p,psyche:readPsyche(run.psycheByActor[p.id],p)}:p),modifierId:drawModifier(gameId,kind==='MAIN_MATCH'?'main':'death',difficulty,run.seed,`endless-round-${run.round}`,run.modifiers)?.id??null,runtime:null,burnLedger:{}};
 }
-export function createEndlessRun(seed:number,initialDifficulty:DifficultyLevel='rookie',modifiers=true,id=`endless-${seed}`):EndlessRun {
+export function createEndlessRun(seed:number,initialDifficulty:DifficultyLevel='rookie',modifiers=true,id=`endless-${seed}`,foodRoster=false):EndlessRun {
   if(!Number.isInteger(seed)||seed<0||seed>0xffffffff||!difficulties.includes(initialDifficulty)||typeof modifiers!=='boolean'||typeof id!=='string'||!id.length||id.length>200)throw new Error('无尽开局参数无效。');
-  const base={id,seed,initialDifficulty,modifiers,round:1,streak:0,pieces:pieces(`${id}-opening`,3)};
+  const base={id,seed,initialDifficulty,modifiers,round:1,streak:0,pieces:pieces(`${id}-opening`,3),...(foodRoster?{foodRoster:true}:{})};
   return {...base,stage:'READY',cards:[],current:nextRound(base),settledRounds:[],lastResult:null,publicLedgerHistory:[]};
 }
 export function startEndlessRound(run:EndlessRun):EndlessRun {if(run.stage!=='READY')throw new Error('当前不能开始新一轮。');return {...run,stage:'PLAYING'};}
@@ -150,7 +153,7 @@ export function createArena(config:ArenaConfig,id=`arena-${config.seed}`):ArenaR
   const meta=kind==='main'?getMainMetadata(config.gameId):getDeathMetadata(config.gameId);
   if(config.count<meta.minPlayers||config.count>meta.maxPlayers)throw new Error('本项目的人数不符合入席条件。');
   if(config.modifierId&&!listCompatibleModifiers(config.gameId,kind).some(m=>m.id===config.modifierId))throw new Error('这款游戏不兼容所选词条。');
-  return {id,config:structuredClone(config),stage:'PLAYING',result:null,current:{matchId:id,gameId:config.gameId,kind:config.kind,seed:config.seed,difficulty:config.difficulty,modifierId:config.modifierId,players:roster(config.seed,config.count,pieces(`${id}-opening`,3),config.archetypes),runtime:null,burnLedger:{}}};
+  return {id,config:structuredClone(config),stage:'PLAYING',result:null,current:{matchId:id,gameId:config.gameId,kind:config.kind,seed:config.seed,difficulty:config.difficulty,modifierId:config.modifierId,players:roster(config.seed,config.count,pieces(`${id}-opening`,3),config.archetypes,config.foodOpponentIds),runtime:null,burnLedger:{}}};
 }
 export function settleArena(run:ArenaRun,result:MinigameResult,matchId:string):ArenaRun {
   if(run.stage!=='PLAYING'||matchId!==run.id)return run;

@@ -12,9 +12,9 @@ const callbacks={onContinue:()=>{},onNew:()=>{},onSaves:()=>{},onModes:()=>{},on
 
 test('cold-store title keeps only five primary actions and the quiet global version trigger',()=>{
   const markup=renderToStaticMarkup(createElement(TitleMenu,{canContinue:false,...callbacks}));
-  for(const label of ['继续清算','开始新局','读取存档','纯玩模式','黑箱档案'])assert.ok(markup.includes(label),label);
+  for(const label of ['继续筛选','开始新局','读取存档','纯玩模式','冷库档案'])assert.ok(markup.includes(label),label);
   for(const action of TITLE_ACTIONS)assert.equal((markup.match(new RegExp(`data-title-action="${action}"`,'g'))??[]).length,1);
-  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.1.0'));
+  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.2.0'));
   assert.equal(markup.includes('v2-save-slots'),false);assert.equal(markup.includes('v2-practice-games'),false);assert.equal(markup.includes('m6-pure-menu'),false);
 });
 
@@ -30,7 +30,7 @@ test('continue action stays disabled without a valid save and summarizes only su
 test('title artwork has a self-contained cold-store fallback and one optional image slot',()=>{
   assert.deepEqual(TITLE_ART_OVERRIDES,{});
   const markup=renderToStaticMarkup(createElement(TitleArt));
-  assert.ok(markup.includes('<svg'));assert.ok(markup.includes('NO.07'));assert.equal(markup.includes('<img'),false);assert.equal(markup.includes('http'),false);
+  assert.ok(markup.includes('<svg'));assert.ok(markup.includes('NO.09'));assert.equal(markup.includes('<img'),false);assert.equal(markup.includes('http'),false);
   TITLE_ART_OVERRIDES.cover='./art/title-cover.png';
   try{const override=renderToStaticMarkup(createElement(TitleArt));assert.ok(override.includes('src="./art/title-cover.png"'));assert.ok(override.includes('data-title-art="cover"'));}
   finally{delete TITLE_ART_OVERRIDES.cover;}

@@ -13,6 +13,7 @@ import {validateCrossGameCounter} from '../m6/crossGameProfile';
 import {getModifier,isCompatibleModifier} from '../m6/modifiers';
 import { listDeathMetadata, listMainMetadata } from '../minigames/catalog';
 import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
+import {readPotatoStory} from '../story/potatoStory';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -233,6 +234,7 @@ export function isRunSnapshot(value: unknown): value is RunSnapshot {
 export function emptySaveSlots(): SaveSlots { return { autosave: null, slot_1: null, slot_2: null, slot_3: null }; }
 export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
   const next=JSON.parse(JSON.stringify(snapshot)) as RunSnapshot;
+  if(next.season.coldroom||next.season.storyState){const s=next.season;next.season.storyState=readPotatoStory(s.storyState,{sessionId:s.sessionId,initialCount:s.players.length,aliveCount:s.players.filter(p=>p.isAlive).length,humanAlive:s.players.some(p=>p.isHuman&&p.isAlive)});}
   next.runtimeSnapshots=Object.fromEntries(Object.entries(next.runtimeSnapshots).map(([id,runtime])=>[id,upgradeTableRuntime(runtime)]));
   return next;
 }

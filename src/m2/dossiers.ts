@@ -1,4 +1,5 @@
 import { V2_CONTESTANT_PRESETS } from '../data/npcs';
+import {FOOD_NPC_PRESETS,getFoodPreset} from '../story/foodRoster';
 import type { SeasonState } from '../types/season';
 import type { M2State } from './types';
 
@@ -7,7 +8,7 @@ export type DossierUnlockReason = 'TRUST' | 'TRADE' | 'ENCOUNTER' | 'DEFEATED' |
 export interface DossierUnlock { characterId: string; stage: 'weakness' | 'relic'; eventId: string; reason: DossierUnlockReason }
 export interface DossierProgress { entries: Record<string, {weakness: boolean; relic: boolean}>; processedEventIds: string[] }
 export interface VisibleDossierStage { stage: DossierStage; title: string; unlocked: boolean; condition: string; text?: string }
-export const DOSSIER_CHARACTER_IDS = V2_CONTESTANT_PRESETS.map((player) => player.id);
+export const DOSSIER_CHARACTER_IDS = [...new Set([...V2_CONTESTANT_PRESETS.map((player) => player.id),...FOOD_NPC_PRESETS.map(p=>p.id)])];
 export const DOSSIER_TRUST_THRESHOLD = 60;
 const REASONS: readonly DossierUnlockReason[] = ['TRUST', 'TRADE', 'ENCOUNTER', 'DEFEATED', 'FINALISTS'];
 
@@ -42,7 +43,10 @@ export function applyDossierUnlocks(current: DossierProgress, events: readonly D
 
 /** Return locked cards without their text: hidden paragraphs never enter the rendered tree. */
 export function getVisibleDossierStages(characterId: string, progress: DossierProgress): VisibleDossierStage[] {
-  const character = V2_CONTESTANT_PRESETS.find((entry) => entry.id === characterId);
+  const food=getFoodPreset(characterId);
+  // Existing identities retain their archived paragraphs; newly added ingredient IDs
+  // gain safe, complete dossier stages without deleting any historical unlock keys.
+  const character = V2_CONTESTANT_PRESETS.find((entry) => entry.id === characterId)??(food?{isHuman:false,profileStages:{surface:food.description,weakness:`${food.archetype}：留意加注、守约与恐慌后的动作变化。`,relic:food.lastWords[0]}}:undefined);
   if (!character?.profileStages) return [];
   const entry = progress.entries[characterId];
   return ([

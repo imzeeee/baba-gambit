@@ -51,12 +51,12 @@ test('story progress reads only authored presentation fields and no sealed data'
 });
 test('dossier has one fixed protagonist, three experience files and explicit positive/negative/specialty columns',()=>{
   let calls=0;const markup=renderToStaticMarkup(createElement(DossierFolder,{onStart:()=>calls++,onBack:()=>calls++}));
-  for(const label of ['陈砚','NO.07','¥2,400,000','正面能力','负面效果','初始专长','开始','返回'])assert.ok(markup.includes(label),label);
+  for(const label of ['黄皮土豆','NO.09','免烹登记','正面能力','负面效果','初始专长','开始','返回'])assert.ok(markup.includes(label),label);
   for(const id of BACKGROUND_IDS)assert.ok(markup.includes(`data-background-id="${id}"`));
   assert.equal(markup.includes('manual-fingerprint'),false);assert.equal(markup.includes('manual-debt-choices'),false);assert.equal(calls,0);
 });
 test('dossier selects backgrounds rather than changing the protagonist or fixed case',()=>{
-  for(const selectedBackground of BACKGROUND_IDS){const markup=renderToStaticMarkup(createElement(DossierFolder,{selectedBackground,onStart:()=>{}}));assert.ok(markup.includes(`data-dossier-selected="${selectedBackground}"`));assert.ok(markup.includes('核销伪造连带担保债'));assert.equal(PROTAGONIST.debt,2400000);}
+  for(const selectedBackground of BACKGROUND_IDS){const markup=renderToStaticMarkup(createElement(DossierFolder,{selectedBackground,onStart:()=>{}}));assert.ok(markup.includes(`data-dossier-selected="${selectedBackground}"`));assert.ok(markup.includes('取得免烹登记'));assert.equal(PROTAGONIST.debt,2400000);}
 });
 test('authored opening preserves exact dates, amounts, identity and missing-partner clues',()=>{
   const text=JSON.stringify(PROLOGUE_PANELS);for(const value of ['11 月 14 日 22:40','灰鲸保理','四笔烂账','老周','4912','两百四十万','23:00','东区三号冷库','07 号已到齐','行。先赢出去，再算老周那笔账。'])assert.ok(text.includes(value),value);
