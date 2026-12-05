@@ -32,7 +32,7 @@ export default function PhaseFrame({phase,title,eyebrow,day,finalDay,alive,piece
   },[drawer?.id]);
   return <section className={`phase-focus-frame ${phase==='NIGHT_SHIFT'?'night-mode':''} ${detained?'isolation-mode':''}`} data-phase={phase} aria-label={title}>
     <header className="phase-focus-header">
-      <div className="phase-focus-brand"><span>东区清算所 / NO.07</span><b>黑箱豁免协议</b></div>
+      <div className="phase-focus-brand"><span>冷库筛选室 / NO.09</span><b>特级食材筛选室</b></div>
       <div className="phase-focus-status" aria-label="赛季资源"><span>DAY <b>{day}</b> / {finalDay}</span><span>存活 <b>{alive}</b></span><button onClick={()=>requestTableNavigation('pieces')} aria-label={`检查匹斯，当前 ${pieces} 枚`}>◇ <b>{pieces}</b></button><span>AP <b>{ap}</b></span></div>
       <nav className="phase-focus-tools" aria-label="赛季工具"><button onClick={()=>requestTableNavigation('menu')}>主菜单</button><button onClick={()=>requestTableNavigation('save')}>存档</button><button onClick={()=>requestTableNavigation('archives')}>档案</button><AudioSettings withMaster/></nav>
     </header>

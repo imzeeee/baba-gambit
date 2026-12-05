@@ -173,7 +173,7 @@ try{
     }else if(id==='nomination'){
       await viewport(320,740);await select('select[aria-label="淘汰赛对手"]',1);const target=await ev('document.querySelector("select[aria-label=淘汰赛对手]").value');await click('锁定对手，进入项目钦点');await wait(`(${savedSeason}).phase==='DEATH_MATCH_SELECT'`);await check('320px实际指定所选对手进入钦点',`(${savedSeason}).eliminationPair.includes(${JSON.stringify(target)})&&(${savedSeason}).deathChooserId===${JSON.stringify(target)}`);await restore('指定对手');
     }else{
-      await viewport(320,740);const game=await ev(`(${savedSeason}).deathCandidates[0]`);await press('.v2-practice-games button:first-child');await wait(`(${savedSeason}).phase==='DEATH_MATCH'`);await check('320px三选一真实进入所选淘汰赛',`(${savedSeason}).deathGameId===${JSON.stringify(game)}&&!!document.querySelector('.battle-frame')`);await restore('人类钦点项目');
+      await viewport(320,740);const game=await ev(`(${savedSeason}).deathCandidates[0]`);await press('[data-death-game-card]:first-child');await press('[data-death-confirm]');await wait(`(${savedSeason}).phase==='DEATH_MATCH'`);await check('320px三选一真实进入所选淘汰赛',`(${savedSeason}).deathGameId===${JSON.stringify(game)}&&!!document.querySelector('.battle-frame')`);await restore('人类钦点项目');
     }
   });
 

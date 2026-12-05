@@ -29,6 +29,7 @@ import { createSeasonConfig } from '../v2/types';
 import { getDeathPlugin } from '../v40/registry';
 import type { PluginRuntimeSnapshot } from '../v2/pluginTypes';
 import { createTrackedRng, deriveRngSeed, newRunSeed } from '../v2/random';
+import {humanCanChooseDeathGame} from '../season/deathSelection';
 import type { RandomSource } from '../utils/rng';
 import { useSaveStore } from './useSaveStore';
 import type { RunSnapshot, SaveSlotId } from '../v2/saves';
@@ -425,9 +426,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     chooseDeath: (gameId) => transition((state, rng) => {
       const chooser = state.players.find((player) => player.id === state.deathChooserId);
       if (!chooser) throw new Error('缺少有钦点权的参赛者。');
-      if (chooser.isHuman) {
+      if (humanCanChooseDeathGame(state) || chooser.isHuman) {
         if (!gameId) throw new Error('请选择淘汰赛项目。');
-        return state.config?.modifierMode===undefined?mountM3Modifier(chooseDeathGame(state,gameId)):mountCampaignModifier(chooseDeathGame(state,gameId));
+        const human=state.players.find(player=>player.isHuman)!;
+        return state.config?.modifierMode===undefined?mountM3Modifier(chooseDeathGame(state,gameId,human.id)):mountCampaignModifier(chooseDeathGame(state,gameId,human.id));
       }
       const candidates = state.deathCandidates?.map((id) => {
         const plugin = getDeathPlugin(id);

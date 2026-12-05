@@ -419,17 +419,20 @@ export function prepareDeathChoice(state: SeasonState, chooserId: string, poolId
   const candidates = drawDeathCandidates(poolIds, rng);
   if (candidates.length === 1) return {...state, deathGameId: candidates[0], deathCandidates: candidates, deathChooserId: chooserId,
     log: [...state.log, `淘汰赛池仅有一项，本轮直接进入《${getDeathMetadata(candidates[0]!).title}》。`]};
+  const human=state.players.find(player=>player.isHuman&&state.eliminationPair!.includes(player.id));
   return {...state, phase: 'DEATH_MATCH_SELECT', deathGameId: undefined, deathCandidates: candidates, deathChooserId: chooserId,
-    log: [...state.log, `${alivePlayer(state, chooserId).name}获得淘汰赛钦点权，请从 ${candidates.length} 个候选项目中选择。`]};
+    log: [...state.log, human?`${human.name}参战，可从 ${candidates.length} 个候选项目中自行钦点。`:`${alivePlayer(state, chooserId).name}获得淘汰赛钦点权，请从 ${candidates.length} 个候选项目中选择。`]};
 }
 
-export function chooseDeathGame(state: SeasonState, gameId: string): SeasonState {
+export function chooseDeathGame(state: SeasonState, gameId: string, selectionActorId?: string): SeasonState {
   assertPhase(state, 'DEATH_MATCH_SELECT');
   if (!state.deathChooserId || !state.eliminationPair?.includes(state.deathChooserId)
     || !state.deathCandidates?.includes(gameId)) throw new Error('淘汰赛项目不在本轮候选中。');
+  const actor=alivePlayer(state,selectionActorId??state.deathChooserId);
+  if(selectionActorId&&(!actor.isHuman||!state.eliminationPair.includes(actor.id)))throw new Error('只有参战的 NO.09 可以手动钦点本轮项目。');
   const game = getDeathMetadata(gameId);
   return mountCampaignModifier({...state, phase: 'DEATH_MATCH', deathGameId: gameId,
-    log: [...state.log, `${alivePlayer(state, state.deathChooserId).name}钦点《${game.title}》作为本轮淘汰赛。`]});
+    log: [...state.log, `${actor.name}钦点《${game.title}》作为本轮淘汰赛。`]});
 }
 
 export function burnSeasonPiece(state: SeasonState, playerId: string, reason: string, runtime?:PluginRuntimeSnapshot): SeasonState {

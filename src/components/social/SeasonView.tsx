@@ -27,8 +27,10 @@ import Rulebook from '../../v3/intrigue/RulebookPanel';
 import {scheduleReveal} from '../../v3/presentation/reveal';
 import {backgroundId} from '../../v32/backgrounds';
 import PhaseFrame from '../../v33/PhaseFrame';
+import DeathGameSelection from './DeathGameSelection';
 import './season.css';
 import '../../minigames/mainMatch.css';
+import './deathSelection.css';
 
 const scopes: Record<AllianceContract['scope'], string> = {
   NO_ATTACK: '互不攻击', COOP_VOTE: '联合投票', SHARE_INFO: '共享情报',
@@ -150,7 +152,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
     const pair = season.eliminationPair?.map(id=>season.players.find(player=>player.id===id)!).filter(Boolean)??[];
     return <PhaseFrame phase={season.phase} title={title} eyebrow={phaseNames[season.phase as keyof typeof phaseNames]} day={season.day} finalDay={finalDay} alive={alive.length} pieces={human.pieces.length} ap={season.actionPoints} detained={isNight&&human.isDetained}
       aside={<>
-        {season.phase==='ELIMINATION_PICK'?<><span className="section-label">MAIN MATCH / 原始排名</span>{season.mainResult && <div className="ranking-list">{season.mainResult.rankingIds.map((id, index) => {const player = season.players.find((entry) => entry.id === id)!; return <div key={id}><span>{index + 1}</span><b>{player.name}</b><small>{player.hasImmunity ? '豁免' : id === bottom?.id ? '强制淘汰赛' : player.isDetained ? '隔离候选' : '安全'}</small><span className="gold">◇{player.pieces.length}</span></div>;})}</div>}</>:isNight?<>{nightMonitor}<p className="phase-focus-rule-note">{human.isDetained?'隔离候选 · 次日行动点减少 1。':'夜间休整 · 匹斯与档案保留至次日。'}</p></>:<><span className="section-label">DUEL SUBJECTS / 淘汰赛名单</span><div className="phase-focus-player-list">{pair.map(player=><div key={player.id}><b>{player.name}<small> #{player.codename}</small></b><span>◇ {player.pieces.length}</span></div>)}</div><p className="phase-focus-rule-note">{season.phase==='DEATH_MATCH_SELECT'?`本轮列示 ${season.deathCandidates?.length??0} 款候选，由钦点者决定项目。项目从当前淘汰赛名录中随机抽选。`:'本场对手已经锁定。使用完整规则与各自的判断进行裁决。'}</p></>}
+        {season.phase==='ELIMINATION_PICK'?<><span className="section-label">MAIN MATCH / 原始排名</span>{season.mainResult && <div className="ranking-list">{season.mainResult.rankingIds.map((id, index) => {const player = season.players.find((entry) => entry.id === id)!; return <div key={id}><span>{index + 1}</span><b>{player.name}</b><small>{player.hasImmunity ? '豁免' : id === bottom?.id ? '强制淘汰赛' : player.isDetained ? '隔离候选' : '安全'}</small><span className="gold">◇{player.pieces.length}</span></div>;})}</div>}</>:isNight?<>{nightMonitor}<p className="phase-focus-rule-note">{human.isDetained?'隔离候选 · 次日行动点减少 1。':'夜间休整 · 匹斯与档案保留至次日。'}</p></>:<><span className="section-label">DUEL SUBJECTS / 淘汰赛名单</span><div className="phase-focus-player-list">{pair.map(player=><div key={player.id}><b>{player.name}<small> #{player.isHuman?'09':player.codename}</small></b><span>◇ {player.pieces.length}</span></div>)}</div><p className="phase-focus-rule-note">{season.phase==='DEATH_MATCH_SELECT'?`本轮列示 ${season.deathCandidates?.length??0} 款候选。NO.09 参战可自行选局，安全免战时由双方自行决定。`:'本场对手已经锁定。使用完整规则与各自的判断进行裁决。'}</p></>}
         {season.background?.active&&<p className="season-copy social-quality-label" aria-label="入库履历"><QualityIdentity value={season.background}/>NO.09 黄皮土豆｜争取免烹金牌，别被送上传送带。</p>}
       </>}
       drawers={[
@@ -170,7 +172,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
       </section>}
 
       {season.phase === 'DEATH_MATCH' && <NpcDuel key={`${season.sessionId}-${season.duelId}`} />}
-      {season.phase === 'DEATH_MATCH_SELECT' && <section className="season-section"><h2>{season.players.find((player) => player.id === season.deathChooserId)?.name}拥有钦点权。</h2><p className="season-copy">从本轮候选中选择一款淘汰赛。候选不足三款时，按当轮列示项目钦点。</p><div className="v2-practice-games">{season.deathCandidates?.map((id) => {const plugin = getDeathPlugin(id); return season.deathChooserId === human.id ? <button className="v2-menu-button" key={id} onClick={() => chooseDeath(id)}><b>选择《{plugin.name}》</b><small>{plugin.subtitle}</small></button> : <div className="v2-menu-button" key={id}><b>《{plugin.name}》</b><small>{plugin.subtitle}</small></div>;})}</div>{season.deathChooserId !== human.id && <button className="button primary" onClick={() => chooseDeath()}>由对手依据性格钦点项目</button>}</section>}
+      {season.phase === 'DEATH_MATCH_SELECT' && <DeathGameSelection key={`${season.sessionId}:${season.duelId}:${loadEpoch}`} season={season} onChoose={chooseDeath}/>}
 
       {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.slice(-1).map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></section>}
 
