@@ -35,7 +35,7 @@ for(const kind of ['NORMAL','TRUE'] as const)test(`global ${kind} preview shows 
   const before=useSeasonStore.getState(),saved=slots(),meta=canonicalMeta(),canonical=meta.read(),honors=JSON.stringify(useProgressStore.getState().honors);
   useSeasonStore.getState().runGlobalDebug(kind==='NORMAL'?'NORMAL_ENDING':'TRUE_ENDING');
   let state=useSeasonStore.getState();assert.equal(state.debugSession,true);assert.equal(state.hasRun,true);assert.equal(state.season.phase,'SEASON_END');assert.equal(state.season.ending,kind);assert.equal(state.season.config!.skipStory,false);assert.equal(state.season.config!.playMode,'story');
-  assert.equal(state.season.players.find(p=>p.isHuman)!.name,'陈砚');assert.equal(state.season.players.find(p=>p.isHuman)!.isAlive,true);assert.equal(state.season.presentation!.comic!.endings[kind],undefined);
+  assert.equal(state.season.players.find(p=>p.isHuman)!.name,'黄皮土豆');assert.equal(state.season.players.find(p=>p.isHuman)!.isAlive,true);assert.equal(state.season.presentation!.comic!.endings[kind],undefined);
   if(kind==='TRUE'){assert.equal(useMetaStore.getState().trueEndingUnlocked,true);assert.equal(useMetaStore.getState().trueEndingBadge!.runId,state.season.sessionId);}
   state.checkpointComic({...state.season.presentation!.comic!,endings:{[kind]:1}},state.loadEpoch);
   for(const slot of ['autosave','slot_1','slot_2','slot_3'] as const)assert.equal(useSeasonStore.getState().saveRun(slot),false);

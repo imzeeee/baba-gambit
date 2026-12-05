@@ -1,11 +1,11 @@
 import type {SeasonState} from '../types/season';
 import {adjustRelationship,syncPlayerMemories} from '../ai/relationships';
 import {readPsyche} from '../v3/psychology/engine';
-import {createBackground,readBackground,protagonistRoster,LEGACY_BACKGROUND_MAP,type BackgroundId,type BackgroundState} from './backgrounds';
+import {createBackground,readBackground,getBackgroundPresentation,protagonistRoster,LEGACY_BACKGROUND_MAP,type BackgroundId,type BackgroundState} from './backgrounds';
 import {readPrologueProgress} from './storyState';
 
 export function writeBackground(season:SeasonState,background:BackgroundState):SeasonState {
-  return {...season,background,players:season.players.map(p=>p.isHuman?{...p,background}:p)};
+  return {...season,background,players:season.players.map(p=>p.isHuman?{...p,background,roleTitle:getBackgroundPresentation(background)!.title,debtLabel:getBackgroundPresentation(background)!.debtLabel,profileStages:getBackgroundPresentation(background)!.profileStages}:p)};
 }
 export function modernProtagonist(season:SeasonState):SeasonState {
   return {...season,players:protagonistRoster(season.players)};

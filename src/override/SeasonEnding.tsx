@@ -1,3 +1,4 @@
+import QualityIdentity from '../story/QualityIdentity';
 import { useMetaStore } from '../store/useMetaStore';
 import { useSeasonStore } from '../store/useSeasonStore';
 import type { PlayerProfile } from '../types/meta';
@@ -54,7 +55,7 @@ export default function SeasonEnding() {
       : mirrorDefeat ? '覆写未完成。常规赛冠军与清算回执有效，黑箱底账仍处于封存状态。'
       : victory ? '标的¥2,400,000连带担保已核销。离场回执已签发，带缺口的金属币仍在陈砚口袋里。'
       : `第 ${season.day} 天参赛终止。已取得的账页、暗纹与档案继续归档。`}</p>
-    <div className="ending-summary"><span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span><span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
+    <div className="ending-summary"><QualityIdentity value={season.background??human.background}/><span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span><span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
       {season.mirrorScores && <span>覆写战比分 <b>{season.mirrorScores.human} : {season.mirrorScores.ai}</b></span>}</div>
     <div className="ending-progress"><span>黑箱档案 <b>{meta.unlockedArchives.length} / 4</b></span><span>暗纹拓印 <b>{meta.imprints.length} / 4</b></span><span>覆写密钥 <b>{isCircuitClosed(meta.puzzleSlots) ? '电路闭合' : '等待拼合'}</b></span><span>永久徽章 <b>{meta.trueEndingUnlocked ? '打破黑箱 · 已获得' : '尚未获得'}</b></span></div>
     {!isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}

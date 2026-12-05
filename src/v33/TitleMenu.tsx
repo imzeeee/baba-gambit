@@ -25,6 +25,6 @@ export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,
       </nav>
     </div>
     <p className="v33-title-bottom">免烹登记尚未签发 <span>·</span> 保持新鲜，等待叫号</p>
-    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v4.2.0">4.2.0</button>
+    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v4.2.1">4.2.1</button>
   </section>;
 }

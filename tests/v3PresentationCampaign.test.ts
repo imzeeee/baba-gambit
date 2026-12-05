@@ -44,7 +44,7 @@ test('presentation campaign real NPC elimination queues red stamp before the nig
 });
 test('presentation campaign human defeat stamps the player once without awarding anything',()=>{
   const before={...fixture(),phase:'DEATH_MATCH' as const,duelId:3},after:SeasonState={...before,phase:'SEASON_END',players:before.players.map(p=>p.isHuman?{...p,isAlive:false,pieces:[]}:p)};
-  const next=syncCampaignPresentation(before,after),repeated=syncCampaignPresentation(next,{...next});assert.equal(next.presentation!.queue.length,1);assert.equal(next.presentation!.queue[0]!.name,'陈默');assert.deepEqual(repeated.presentation,next.presentation);assert.deepEqual(next.players,after.players);
+  const next=syncCampaignPresentation(before,after),repeated=syncCampaignPresentation(next,{...next});assert.equal(next.presentation!.queue.length,1);assert.equal(next.presentation!.queue[0]!.name,'黄皮土豆');assert.deepEqual(repeated.presentation,next.presentation);assert.deepEqual(next.players,after.players);
 });
 test('presentation campaign a repeated checkpoint cannot create another stage transition',()=>{
   const before=fixture(),next=syncCampaignPresentation(before,{...before,phase:'MAIN_MATCH'}),again=syncCampaignPresentation(next,{...next});

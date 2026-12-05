@@ -27,9 +27,9 @@ export const CONTESTANT_PRESETS: readonly ContestantPreset[] = [
 
 /** M1 adds the data and portrait variants only; later profile-unlock conversations are not implemented here. */
 export const V2_CONTESTANT_PRESETS: readonly ContestantPreset[] = [
-  { ...CONTESTANT_PRESETS[0]!, roleTitle: '前外科医生', archetype: '债务受试者', avatarSeed: 'v2-chen-mo-doctor',
-    debtLabel: '陈默 · 女儿的手术借款', personality: {logic: 0.84, risk: 0.2, loyalty: 0.95, vengeance: 0.45},
-    profileStages: {surface: '停职医生，为女儿筹集手术费用而签署豁免协议。', weakness: '害怕失去唯一能救人的机会，资源枯竭时倾向保守。', relic: '磨损的手术排班卡，背面留着未完成的预约。'} },
+  { ...CONTESTANT_PRESETS[0]!, roleTitle: '品相待核验', archetype: '入库食材', avatarSeed: 'v2-chen-mo-doctor',
+    debtLabel: 'NO.09 · 等待入库品相核验', personality: {logic: 0.84, risk: 0.2, loyalty: 0.95, vengeance: 0.45},
+    profileStages: {surface: '一颗从破塑料袋滚进冷库的黄皮土豆，正等待入库核验。', weakness: '不想被送上传送带；资源见底时格外留意止损。', relic: '沾着泥点的白色条码贴纸。'} },
   { ...CONTESTANT_PRESETS[1]!, name: '林晚', roleTitle: '破产量化精算师', archetype: '冷静套利者', avatarSeed: 'v2-lin-wan-quant',
     debtLabel: '杠杆爆仓 · 高利贷追偿', personality: {logic: 0.97, risk: 0.25, loyalty: 0.22, vengeance: 0.3},
     profileStages: {surface: '爆仓后被债权人送入实验，仍习惯以期望值计算每个承诺。', weakness: '一旦收益转负，关系也会被列入可抛售资产。', relic: '被冻结的交易终端截图，角落有一行手写检修代码。'} },

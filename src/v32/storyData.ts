@@ -30,4 +30,4 @@ export const EPILOGUE_PANELS:Readonly<Record<'NORMAL'|'TRUE'|'MIRROR_DEFEAT',rea
 };
 /** Relative paths can be filled later. Failed images always fall back to the authored SVG. */
 export const STORY_ART_PATHS:Partial<Record<StoryArtId,string>>={};
-export const PROTAGONIST={name:'陈砚',number:'NO.07',profession:'前商业财务清算审计员',debt:2400000,objective:'核销伪造连带担保债，追查老周与黑箱清算所底账。'} as const;
+export const PROTAGONIST={name:'黄皮土豆',number:'NO.09',profession:'入库品相待核验',debt:2400000,objective:'从破塑料袋滚进冷库，争取免烹金牌与重返泥土的资格。'} as const;

@@ -31,6 +31,9 @@ export default defineConfig({
         if(path.endsWith('/src/utils/rng.ts'))return 'rng-contracts';
         if(path.endsWith('/src/story/foodRoster.ts'))return 'coldroom-roster';
         if(path.endsWith('/src/story/potatoStory.ts'))return 'coldroom-script';
+        if(path.endsWith('/src/story/QualityBadge.tsx'))return 'quality-art';
+        if(path.endsWith('/src/story/QualityIdentity.tsx'))return 'quality-identity';
+        if(path.endsWith('/src/v2/collectionDossiers.ts'))return 'quality-archives';
         if(path.endsWith('/src/story/appearance.tsx'))return 'coldroom-appearance';
         if(path.endsWith('/src/story/library.ts'))return 'coldroom-archive-state';
         if(path.endsWith('/src/story/campaign.ts'))return 'campaign-core';

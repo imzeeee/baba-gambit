@@ -35,7 +35,7 @@ export function sanitizeStoryEvent(value: unknown): StoryEvent | null {
 function line(state: SeasonState, speakerId: string, text: string, emotion: EmotionState = 'calm'): StoryLine {
   const player = state.players.find((entry) => entry.id === speakerId);
   const preset = V2_CONTESTANT_PRESETS.find((entry) => entry.id === speakerId);
-  return {speakerId, speakerName: player ? player.isHuman ? '你 · 陈默' : player.name : '清算广播',
+  return {speakerId, speakerName: player ? player.isHuman ? '你 · NO.09' : player.name : '清算广播',
     avatarSeed: player?.avatarSeed ?? 'black-box-announcer', accent: preset?.accent ?? '#83929b', emotion, text};
 }
 
@@ -43,8 +43,8 @@ export function createOpeningStory(state: SeasonState): StoryEvent {
   const humanId = state.players.find((entry) => entry.isHuman)?.id ?? 'human';
   return {id: `${state.sessionId}:story:opening`, kind: 'opening', title: '入场记录 / 债务豁免协议', lines: [
     line(state, humanId, '最后一份手术通知没有签名。费用栏的数字，比我余下的人生还长。', 'sweat'),
-    line(state, 'system', '债务人陈默。你已自愿签署《黑箱豁免协议》。从现在起，外部追偿暂时冻结。'),
-    line(state, 'system', `本届共 ${state.players.length} 名参赛者。胜者获得债务清零与新身份；其余账户执行资产清算。`),
+    line(state, 'system', '编号09，黄皮土豆。条码录入完成，正在核对入库履历。'),
+    line(state, 'system', `本届共 ${state.players.length} 名参赛者。胜者争取免烹资格；其余食材执行风味处理。`),
     line(state, humanId, '他们把人写成账户，把承诺标成价格。我只需要拿到女儿的下一次预约。', 'calm'),
     line(state, 'system', '匹斯余额：零。请前往规则大厅，认识与你分担这笔代价的人。'),
   ]};

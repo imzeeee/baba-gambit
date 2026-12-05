@@ -14,17 +14,17 @@ test('cold-store title keeps only five primary actions and the quiet global vers
   const markup=renderToStaticMarkup(createElement(TitleMenu,{canContinue:false,...callbacks}));
   for(const label of ['继续筛选','开始新局','读取存档','纯玩模式','冷库档案'])assert.ok(markup.includes(label),label);
   for(const action of TITLE_ACTIONS)assert.equal((markup.match(new RegExp(`data-title-action="${action}"`,'g'))??[]).length,1);
-  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.2.0'));
+  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.2.1'));
   assert.equal(markup.includes('v2-save-slots'),false);assert.equal(markup.includes('v2-practice-games'),false);assert.equal(markup.includes('m6-pure-menu'),false);
 });
 
 test('continue action stays disabled without a valid save and summarizes only supplied public metadata',()=>{
   const unavailable=renderToStaticMarkup(createElement(TitleMenu,{canContinue:false,...callbacks}));
   assert.match(unavailable,/<button data-title-action="continue"[^>]*disabled=""/);
-  const available=renderToStaticMarkup(createElement(TitleMenu,{canContinue:true,continueMeta:{day:3,background:'法务审计员',pieces:7},...callbacks}));
+  const available=renderToStaticMarkup(createElement(TitleMenu,{canContinue:true,continueMeta:{day:3,background:'forensic_auditor',pieces:7},...callbacks}));
   assert.match(available,/<button data-title-action="continue" class="v33-title-primary">/);
-  assert.ok(available.includes('第 3 天 · 法务审计员 · 7 匹斯'));assert.equal(titleContinueSummary(undefined),'暂无待续清算记录');
-  assert.equal(titleContinueSummary({day:-5,pieces:-3}),'第 1 天 · 经历待核 · 0 匹斯');
+  assert.ok(available.includes('第 3 天 · 高山带泥薯 · 7 匹斯'));assert.equal(titleContinueSummary(undefined),'暂无待续筛选记录');
+  assert.equal(titleContinueSummary({day:-5,pieces:-3}),'第 1 天 · 品相待核 · 0 匹斯');
 });
 
 test('title artwork has a self-contained cold-store fallback and one optional image slot',()=>{

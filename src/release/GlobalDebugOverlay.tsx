@@ -1,3 +1,4 @@
+import QualityIdentity from '../story/QualityIdentity';
 import type {PotatoNodeId,PotatoStage} from '../story/potatoStory';
 import {useEffect,useRef,useState} from 'react';
 import BrainInspector from '../ai/kernel/Inspector';
@@ -9,6 +10,7 @@ interface Props {
   pureUnlocked:boolean;loopholeCount:number;
   onOpen:()=>void;onClose:()=>void;onHide:()=>void;onMenu:()=>void;
   onAction:(action:GlobalDebugAction)=>void;
+  qualityValue?:unknown;
   onPotatoStory?:(node:PotatoNodeId)=>void;onPotatoStage?:(stage:PotatoStage)=>void;
   onStoryDay?:(day:1|2|3|4|5)=>void;
 }
@@ -56,10 +58,10 @@ export default function GlobalDebugOverlay(props:Props){
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
         }
       }}>
-        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.2.0">v4.2.0</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
+        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.2.1">v4.2.1</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
         <p className="global-debug-description">Alt + Shift + D 随时开关。审阅状态与原赛季分开，自动存档及三个手动槽保持原样。</p>
         <p className="global-debug-session" role="status">{props.debugSession?'当前：独立审阅状态 · 存档写入已隔离':'当前：原有进度 · 选择操作后进入审阅状态'}</p>
-        <nav className="global-debug-tabs" role="tablist"><button role="tab" aria-selected={!brainTab} onClick={()=>setBrainTab(false)}>跳关与审阅</button><button role="tab" data-testid="ai-debug-tab" aria-selected={brainTab} onClick={()=>setBrainTab(true)}>AI 画像与决策</button></nav>
+        <div aria-label="玩家入库履历"><QualityIdentity value={props.qualityValue}/></div><nav className="global-debug-tabs" role="tablist"><button role="tab" aria-selected={!brainTab} onClick={()=>setBrainTab(false)}>跳关与审阅</button><button role="tab" data-testid="ai-debug-tab" aria-selected={brainTab} onClick={()=>setBrainTab(true)}>AI 画像与决策</button></nav>
         {brainTab?<BrainInspector/>:<div>
         <section aria-label="结局审阅区"><h3>结局审阅</h3><div className="global-debug-grid">
           <button data-debug-action="NORMAL_ENDING" onClick={()=>props.onAction('NORMAL_ENDING')}>直达常规结局</button>

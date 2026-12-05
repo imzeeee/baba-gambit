@@ -49,8 +49,8 @@ test('audit pulses identify adjacent printed clauses without unlocking the actua
 test('risk analysis adds a direction only strictly above 80 panic and never exposes a card',()=>{
   const p=actor(95),bg={id:'insolvency_risk' as const,deathMatch:true};Object.defineProperty(p,'hiddenCard',{get(){throw Error('hidden card access');}});
   const high=performMindAction(createInsightRuntime('m'),{...mind('INSIGHT'),background:bg},p)!.runtime.clues[0]!;
-  assert.match(high.behavioralHint,/风控核验/);assert.match(high.behavioralHint,/追加风险/);assert.ok(!('panic'in high)&&!('hiddenCard'in high));
-  const exact=performMindAction(createInsightRuntime('m'),{...mind('INSIGHT'),background:bg},actor(80))!.runtime.clues[0]!;assert.ok(!exact.behavioralHint.includes('风控核验'));
+  assert.match(high.behavioralHint,/磕碰警觉/);assert.match(high.behavioralHint,/追加风险/);assert.ok(!('panic'in high)&&!('hiddenCard'in high));
+  const exact=performMindAction(createInsightRuntime('m'),{...mind('INSIGHT'),background:bg},actor(80))!.runtime.clues[0]!;assert.ok(!exact.behavioralHint.includes('磕碰警觉'));
 });
 test('risk analysis distinguishes low-risk retreat without revealing an intended move',()=>{
   const target={...actor(95,.1),id:'su-wan'};

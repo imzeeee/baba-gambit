@@ -8,7 +8,7 @@ import {getMainPlugin} from '../src/minigames/registry';
 import {getModifier} from '../src/m6/modifiers';
 import {leaderPressure} from '../src/v2/difficulty';
 import {activateBackground,migrateBackground,revealAuditorClue,recordBackgroundBurn,refundBackgroundWin} from '../src/v32/backgroundCampaign';
-import {BACKGROUND_IDS,LEGACY_BACKGROUND_MAP,backgroundId,backgroundInitialResource,readBackground,protagonistRoster} from '../src/v32/backgrounds';
+import {BACKGROUND_IDS,BACKGROUNDS,LEGACY_BACKGROUND_MAP,backgroundId,backgroundInitialResource,readBackground,protagonistRoster} from '../src/v32/backgrounds';
 import {V2_CONTESTANT_PRESETS} from '../src/data/npcs';
 import {createSaveRecord,emptySaveSlots,parseSaveSlots,serializeSaveSlots,type RunSnapshot} from '../src/v2/saves';
 import {useSeasonStore} from '../src/store/useSeasonStore';
@@ -22,13 +22,13 @@ const coin=(id:string):PieceItem=>({id,source:'TRADE',glyphId:'NONE',isFlipped:f
 
 test('the collection projects the fixed auditor identity without mutating legacy presets or activating a build',()=>{
   const before=JSON.stringify(V2_CONTESTANT_PRESETS),display=protagonistRoster(V2_CONTESTANT_PRESETS),human=display.find(p=>p.isHuman)!;
-  assert.equal(human.name,'陈砚');assert.equal(human.codename,'07');assert.match(human.roleTitle,/审计/);assert.match(human.profileStages!.surface,/240万/);assert.match(human.profileStages!.weakness,/灰鲸保理/);
+  assert.equal(human.name,'黄皮土豆');assert.equal(human.codename,'07');assert.equal(human.roleTitle,'品相待核验');assert.match(human.profileStages!.surface,/黄皮土豆/);assert.match(human.profileStages!.weakness,/传送带/);
   assert.equal(new Set(display.map(p=>p.codename)).size,8);assert.equal(JSON.stringify(V2_CONTESTANT_PRESETS),before);
   assert.deepEqual(display.map(p=>p.personality),V2_CONTESTANT_PRESETS.map(p=>p.personality));assert.equal('background' in human,false);
 });
 test('experience activation establishes one fixed protagonist and never offers a roster switch',()=>{
   for(const id of BACKGROUND_IDS){const before=base(),next=activateBackground(before,id),human=next.players.find(p=>p.isHuman)!;
-    assert.equal(human.id,'human');assert.equal(human.name,'陈砚');assert.equal(human.codename,'07');assert.equal(human.roleTitle,'前商业财务清算审计员');assert.match(human.debtLabel!,/2,400,000/);
+    assert.equal(human.id,'human');assert.equal(human.name,'黄皮土豆');assert.equal(human.codename,'07');assert.equal(human.roleTitle,BACKGROUNDS.find(item=>item.id===id)!.title);assert.match(human.debtLabel!,/入库|品相|薯/);
     assert.equal(new Set(next.players.map(p=>p.codename)).size,8);assert.deepEqual(next.background,human.background);assert.equal(next.rngStep,before.rngStep);assert.equal(next.actionPoints,before.actionPoints);
   }
 });

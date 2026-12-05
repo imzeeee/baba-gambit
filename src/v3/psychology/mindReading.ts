@@ -72,7 +72,7 @@ export function performMindAction(runtime:InsightRuntime,action:MindAction,actor
   if(action.gameId==='lifetimeAuction'&&truth.resourceBand)clue.behavioralHint+=` 寿命耗用判断：${truth.resourceBand}。这是宽泛行为线索，不是精确余额，也不证明本轮是否出价。`;
   if(action.background?.id==='insolvency_risk'&&readPsyche(source.psyche,source).panic>80){
     const mode=getBehaviorPolicy(source,{round:action.round,gameId:action.gameId}).collapse;
-    clue.behavioralHint+=mode==='ALL_IN'?' 风控核验：其高压反应偏向追加风险，留意公开加码。':mode==='FOLLOW'?' 风控核验：其高压反应偏向缩减敞口，留意公开退让。':' 风控核验：风险倾向尚未定型，先核对公开加码和退让。';
+    clue.behavioralHint+=mode==='ALL_IN'?' 磕碰警觉：其高压反应偏向追加风险，留意公开加码。':mode==='FOLLOW'?' 磕碰警觉：其高压反应偏向缩减敞口，留意公开退让。':' 磕碰警觉：风险倾向尚未定型，先核对公开加码和退让。';
   }
   return {actorId:actor.id,...(psyche?{psyche}:{}),runtime:{version:1,matchId:runtime.matchId,insightRemaining:runtime.insightRemaining-Number(action.kind==='INSIGHT'),probeRemaining:runtime.probeRemaining-Number(action.kind==='PROBE'&&!freeProbe),...(runtime.riskProbeUsed||freeProbe?{riskProbeUsed:true}:{}),actionIds:[...runtime.actionIds,action.token],clues:[...runtime.clues,clue]}};
 }

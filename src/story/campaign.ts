@@ -1,3 +1,4 @@
+import {getBackgroundPresentation} from '../v32/backgrounds';
 import type {SeasonState} from '../types/season';
 import {createSeededRng} from '../utils/rng';
 import {createRelationshipMatrix} from '../ai/relationships';
@@ -13,7 +14,7 @@ export function potatoContext(s:SeasonState):PotatoStoryContext {
 /** A presentation migration never replaces a saved identity, hand, wallet or personality. */
 export function coldroomNames(s:SeasonState):SeasonState {
   if(!s.coldroom)return s;
-  return {...s,players:s.players.map(p=>{const food=p.isHuman?FOOD_PROTAGONIST:getFoodPreset(p.id);return food?{...p,name:food.name,codename:p.foodNumber?food.number:p.codename,roleTitle:food.archetype}:p;})};
+  return {...s,players:s.players.map(p=>{const food=p.isHuman?FOOD_PROTAGONIST:getFoodPreset(p.id);return food?{...p,name:food.name,codename:p.foodNumber?food.number:p.codename,roleTitle:p.isHuman?(getBackgroundPresentation(p.background??s.background)?.title??food.archetype):food.archetype,...(p.isHuman?{debtLabel:`NO.09 · ${getBackgroundPresentation(p.background??s.background)?.title??'品相待核验'}`}:{})}:p;})};
 }
 export function syncColdroom(s:SeasonState):SeasonState {
   if(!s.coldroom)return s;

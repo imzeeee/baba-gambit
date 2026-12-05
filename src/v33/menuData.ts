@@ -1,11 +1,20 @@
 import {createSeasonConfig,type SeasonConfig,type SeasonMode,type DifficultyLevel} from '../v2/types';
+import type {SeasonState} from '../types/season';
+import {BACKGROUNDS,getBackgroundPresentation} from '../v32/backgrounds';
 
 /** Optional relative cover path, for example './art/title-cover.png'. Missing art keeps the drawn room. */
 export const TITLE_ART_OVERRIDES:{cover?:string}={};
-export interface ContinueTitleMeta {day:number;background?:string;pieces:number}
+export interface ContinueTitleMeta {day:number;background?:unknown;pieces:number}
 export const TITLE_ACTIONS=['continue','new','saves','modes','archives'] as const;
+/** Read display metadata from the original save fields without activating a build. */
+export function getSeasonBackgroundPresentation(season:Pick<SeasonState,'background'|'players'|'presentation'>|undefined) {
+  return getBackgroundPresentation(season?.background)
+    ??getBackgroundPresentation(season?.players.find(player=>player.isHuman)?.background)
+    ??getBackgroundPresentation(season?.presentation?.comic?.motivation);
+}
 export function titleContinueSummary(meta:ContinueTitleMeta|undefined):string {
-  return meta?`第 ${Math.max(1,Math.floor(meta.day))} 天 · ${meta.background??'经历待核'} · ${Math.max(0,Math.floor(meta.pieces))} 匹斯`:'暂无待续清算记录';
+  const background=getBackgroundPresentation(meta?.background)??BACKGROUNDS.find(item=>item.title===meta?.background);
+  return meta?`第 ${Math.max(1,Math.floor(meta.day))} 天 · ${background?.title??'品相待核'} · ${Math.max(0,Math.floor(meta.pieces))} 匹斯`:'暂无待续筛选记录';
 }
 /** Draft configuration never changes the seed or writes a run before its dossier is confirmed. */
 export function updateDossierConfig(config:SeasonConfig,changes:Partial<Pick<SeasonConfig,'mode'|'difficulty'|'modifierMode'|'skipStory'>>):SeasonConfig {

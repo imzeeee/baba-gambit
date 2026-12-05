@@ -20,7 +20,7 @@ export const MAINLINE_DEFINITIONS:readonly MainlineDefinition[]=[
   {id:'grand-d3-guarantee',mode:'grand_5d',day:3,title:'240 万的签发顺序',location:'三号冷库 · 中盘结算台',artId:'guarantee',lines:[
     {speaker:'旁白',text:'第三天，一轮结算结束。广播短断，回执机多吐出半张《担保标的转入单》。'},
     {speaker:'陈砚',text:'灰鲸保理，尾号4912。转入时间在我签担保函之前，金额240万元，一分不差。'},
-    {speaker:'旁白',text:'附件写着：四笔坏账并入同一空壳账户；经手审计员陈砚列为连带责任人，移交三号冷库。'},
+    {speaker:'旁白',text:'附件写着：四笔坏账并入同一空壳账户；经手待筛选食材NO.09列为连带责任人，移交三号冷库。'},
     {speaker:'陈砚',text:'不是追偿，是先填人名再补担保。老周查到的也是这一笔。把回执留好。'},
   ]},
   {id:'grand-d4-mirror',mode:'grand_5d',day:4,title:'没有注销的样本',location:'三号冷库 · 夜间检修终端',artId:'mirror_off',lines:[

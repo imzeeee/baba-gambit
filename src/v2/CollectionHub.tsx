@@ -1,24 +1,28 @@
 import { useState } from 'react';
-import { V2_CONTESTANT_PRESETS } from '../data/npcs';
 import PixelAvatar from '../components/pixel/PixelAvatar';
 import { useMetaStore } from '../store/useMetaStore';
 import { useDossierStore } from '../store/useDossierStore';
-import { getVisibleDossierStages } from '../m2/dossiers';
 import '../m2/dossiers.css';
-import {protagonistRoster} from '../v32/backgrounds';
-const displayRoster=protagonistRoster(V2_CONTESTANT_PRESETS);
+import {getCollectionRoster,getCollectionDossierStages} from './collectionDossiers';
+import {useSeasonStore} from '../store/useSeasonStore';
+import {useSaveStore} from '../store/useSaveStore';
+import {getSeasonBackgroundPresentation} from '../v33/menuData';
 import HonorShowcase from '../m6/HonorShowcase';
 import {useObservationStore,visibleHabitNotebook} from '../v3/psychology/mindNotes';
 import LoopholeCollection from '../v3/intrigue/LoopholeCollection';
 
 export default function CollectionHub({onBack, onArchives, onPieces, onErase,embedded=false}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void;embedded?:boolean}) {
   const meta = useMetaStore(), dossiers = useDossierStore();
+  const currentSeason=useSeasonStore(state=>state.hasRun?state.season:undefined);
+  const savedSeason=useSaveStore(state=>state.slots.autosave?.snapshot.season);
+  const background=getSeasonBackgroundPresentation(currentSeason??savedSeason);
+  const displayRoster=getCollectionRoster(background?.id);
   const observations=useObservationStore();
   const [tab, setTab] = useState<'blackbox' | 'contestants'>(embedded?'contestants':'blackbox');
   const [selectedId, setSelectedId] = useState(displayRoster[0]!.id);
   const selected = displayRoster.find((player) => player.id === selectedId)!;
-  const displayName = selected.isHuman ? '你 · 陈砚' : selected.name;
-  const stages = getVisibleDossierStages(selectedId, dossiers).map(stage=>selected.isHuman&&stage.unlocked?{...stage,text:selected.profileStages?.[stage.stage]}:stage);
+  const displayName = selected.isHuman ? `你 · ${selected.name}` : selected.name;
+  const stages = getCollectionDossierStages(selectedId,dossiers,background?.id);
   const habitNotes=visibleHabitNotebook(selectedId,observations.entries,dossiers.entries[selectedId]?.relic?3:dossiers.entries[selectedId]?.weakness?2:1);
   return <section className="v2-collection">{!embedded&&<><button className="text-button" onClick={onBack}>← 返回主菜单</button><span className="section-label">ARCHIVE / 档案与参赛者图鉴</span><h1>被留下的记录。</h1></>}
     <div className="m2-collection-tabs" role="tablist" aria-label="永久收集分类">
@@ -34,8 +38,8 @@ export default function CollectionHub({onBack, onArchives, onPieces, onErase,emb
         {dossiers.notice && <p className="v2-help" role="status">{dossiers.notice}</p>}
         <div className="m2-dossier-browser"><nav className="m2-dossier-roster" aria-label="选择参赛者档案">{displayRoster.map((player) => {
           const entry = dossiers.entries[player.id];
-          return <button key={player.id} aria-pressed={selectedId === player.id} onClick={() => setSelectedId(player.id)}><PixelAvatar seed={player.avatarSeed} emotion="calm" name={player.isHuman ? '你 · 陈砚' : player.name} accent={player.accent} /><span><b>{player.isHuman ? '陈砚 · 你' : player.name}</b><small>#{player.codename} · {1 + Number(entry?.weakness === true) + Number(entry?.relic === true)} / 3 层记录</small></span></button>;
-        })}</nav><article className="m2-dossier-file" aria-label={`${displayName}的三阶段档案`}><span className="section-label">SUBJECT #{selected.codename} / 永久记录</span><h2>{displayName}</h2><p>{selected.roleTitle} · {selected.debtLabel}</p>
+          return <button key={player.id} aria-pressed={selectedId === player.id} onClick={() => setSelectedId(player.id)}><PixelAvatar seed={player.avatarSeed} emotion="calm" name={player.name} accent={player.accent} /><span><b>{player.isHuman ? `${player.name} · 你` : player.name}</b><small>#{player.isHuman?'09':player.codename} · {1 + Number(entry?.weakness === true) + Number(entry?.relic === true)} / 3 层记录</small></span></button>;
+        })}</nav><article className="m2-dossier-file" aria-label={`${displayName}的三阶段档案`}><span className="section-label">SUBJECT #{selected.isHuman?'09':selected.codename} / 永久记录</span><h2>{displayName}</h2><p>{selected.roleTitle} · {selected.debtLabel}</p>
           <div className="v2-vector">理性 {selected.personality.logic.toFixed(2)} · 风险 {selected.personality.risk.toFixed(2)}<br />忠诚 {selected.personality.loyalty.toFixed(2)} · 记仇 {selected.personality.vengeance.toFixed(2)}</div>
           {stages.map((stage, index) => <section key={stage.stage} className="m2-dossier-stage" data-locked={!stage.unlocked}><h3>0{index + 1} / {stage.title} · {stage.unlocked ? '已解锁' : '未解锁'}</h3>{stage.unlocked ? <p>{stage.text}</p> : <p>此页尚未留下可核实的记录。</p>}<small>{stage.condition}</small></section>)}
           <section className="mind-dossier-notes" aria-label={`${displayName}的行为习惯笔记`}><h3>交锋观察 / 行为习惯笔记</h3>{habitNotes.map(note=><p key={note.id} data-known={note.known}><b>{note.title}</b><br/>{note.text}{note.samples>0&&<small> · {note.samples} 次观察</small>}</p>)}{observations.notice&&<p role="status">{observations.notice}</p>}</section>
