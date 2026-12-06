@@ -23,7 +23,7 @@ export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
         <span className="sv3-race-distance" style={{width:`${t.position/d.markerEnd*100}%`}}/>
         <span className="sv3-horse-sprite" style={{left:`${t.position/d.markerEnd*100}%`}}><HorseSprite/></span><span className="sv3-finish-marker"/>
       </div>
-      <div className="sv3-track-intel">{d.ownIntel.filter(i=>i.trackIndex===t.trackIndex).map((i,index)=><span key={index} className={`sv3-intel-chip ${i.certainty.toLowerCase()}`} title={`${i.source} · ${i.certainty==='CONFIRMED'?'合法确定情报':i.certainty==='DISPROVED'?'已被公开结果证伪':'尚未核实的传闻'}`}>R{i.round} {signed(i.delta)}格 {i.certainty==='CONFIRMED'?'◆':i.certainty==='DISPROVED'?'×':'?'}</span>)}</div>
+      <div className="sv3-track-intel">{d.ownIntel.filter(i=>i.trackIndex===t.trackIndex).map((i,index)=><span key={index} className={`sv3-intel-chip ${i.certainty.toLowerCase()}`} data-game-tooltip="hud.publicHistory" tabIndex={0} aria-description={`${i.source} · ${i.certainty==='CONFIRMED'?'合法确定情报':i.certainty==='DISPROVED'?'已被公开结果证伪':'尚未核实的传闻'}`}>R{i.round} {signed(i.delta)}格 {i.certainty==='CONFIRMED'?'◆':i.certainty==='DISPROVED'?'×':'?'}</span>)}</div>
     </div>)}</div>
     <MatchRegion target="records"><p className="sv3-caption">0—{d.markerEnd} 为公开身位的动态视觉标尺，标尺端不代表获胜阈值；第5轮按最终距离排名。◆ 你的确定情报　? 合法获取的未核实传闻　× 已证伪</p></MatchRegion>
 

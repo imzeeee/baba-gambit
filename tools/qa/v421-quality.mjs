@@ -93,7 +93,7 @@ try{
   const verifyIdentity=async(label,id,title,scope)=>{
     const selector=`${scope} [data-quality-id="${id}"]`;
     await wait(`!!document.querySelector(${j(selector)})`);
-    await check(label+'品相名称与徽标',`(()=>{const node=document.querySelector(${j(selector)});return node.textContent.includes(${j(title)})&&!!node.querySelector('[data-quality-badge]')&&node.title.includes('正面能力')&&node.title.includes('负面效果');})()`);
+    await check(label+'品相名称与徽标',`(()=>{const node=document.querySelector(${j(selector)});return node.textContent.includes(${j(title)})&&!!node.querySelector('[data-quality-badge]')&&node.getAttribute('aria-description')?.includes('正面能力')&&node.getAttribute('aria-description')?.includes('负面效果');})()`);
     // Narrow screens intentionally retain natural vertical flow; bring the inspected label into view.
     // Desktop labels must already fit the fixed first screen and are never scrolled by this check.
     await ev(`if(innerWidth<1000)document.querySelector(${j(selector)}).scrollIntoView({block:'nearest'})`);await pause(100);

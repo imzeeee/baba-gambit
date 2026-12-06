@@ -58,7 +58,7 @@ export default function GlobalDebugOverlay(props:Props){
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
         }
       }}>
-        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.2.1">v4.2.1</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
+        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.2.2">v4.2.2</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
         <p className="global-debug-description">Alt + Shift + D 随时开关。审阅状态与原赛季分开，自动存档及三个手动槽保持原样。</p>
         <p className="global-debug-session" role="status">{props.debugSession?'当前：独立审阅状态 · 存档写入已隔离':'当前：原有进度 · 选择操作后进入审阅状态'}</p>
         <div aria-label="玩家入库履历"><QualityIdentity value={props.qualityValue}/></div><nav className="global-debug-tabs" role="tablist"><button role="tab" aria-selected={!brainTab} onClick={()=>setBrainTab(false)}>跳关与审阅</button><button role="tab" data-testid="ai-debug-tab" aria-selected={brainTab} onClick={()=>setBrainTab(true)}>AI 画像与决策</button></nav>

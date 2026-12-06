@@ -23,6 +23,11 @@ export default defineConfig({
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(path.endsWith('/src/components/GameTooltip.tsx'))return 'tooltip-views';
+        if(path.endsWith('/src/components/tooltipState.ts')||path.endsWith('/src/data/tooltipCatalog.ts'))return 'tooltip-contracts';
+        if(path.endsWith('/src/data/tooltips/gamesA.ts'))return 'tooltip-data-a';
+        if(path.endsWith('/src/data/tooltips/gamesB.ts'))return 'tooltip-data-b';
+        if(path.endsWith('/src/data/tooltips/global.ts'))return 'tooltip-data-global';
         const gameDirectory=path.match(/\/src\/minigames\/([^/]+)\//)?.[1];
         // Every registered directory owns its runtime; shared contracts never absorb engines.
         if(path.endsWith('/src/minigames/minorityGame/control.ts'))return 'minority-control';

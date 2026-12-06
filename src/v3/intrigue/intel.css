@@ -16,3 +16,5 @@
 .loophole-console .loophole-reading{color:#eee3b2;border-left:3px solid #c1a659;padding:8px;background:#27271c}
 .loophole-notice{padding:10px;border:1px solid #968657}.intrigue-match-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 @media(max-width:850px){.intel-routes{grid-template-columns:1fr}.intel-inventory .button,.loophole-console .button{max-width:100%;white-space:normal}.intel-inventory,.loophole-console{padding:9px}}
+
+.intel-routes .game-tooltip-anchor{display:flex;align-items:stretch;margin-top:auto;min-width:0}.intel-routes .game-tooltip-anchor>.button{width:100%}

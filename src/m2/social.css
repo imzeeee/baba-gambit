@@ -80,3 +80,5 @@
 .tactical-signals .main-round-result h3 { font-size: 16px; color: #c0b58a; }
 @media(max-width:1000px) {.m2-radar {grid-template-columns:repeat(3,minmax(0,1fr));}.m2-radar-portraits {min-height:55px;}}
 @media(max-width:600px) {.m2-radar {grid-template-columns:repeat(2,minmax(0,1fr));}.m2-room-card:last-child {grid-column:span 2;}.m2-room-interior {padding:15px;}.m2-proposals {grid-template-columns:1fr;}.m2-proposals button {padding:12px;}.m2-proposals b {margin-bottom:5px;}.m2-terms {gap:12px;}.m2-match-brief>div {align-items:start;flex-direction:column;gap:10px;}.m2-squads {padding:14px;}.m2-counter-actions {flex-direction:column;}.m2-room-empty {padding:20px;}.m2-present-list>button {max-width:100%;}}
+
+.m2-radar>.game-tooltip-anchor{display:flex;min-height:0;align-items:stretch}.m2-radar>.game-tooltip-anchor>.m2-room-card{width:100%;flex:1}

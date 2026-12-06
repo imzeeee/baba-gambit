@@ -55,7 +55,7 @@ function Barcode({number}:{number:FoodNumber}) {
 
 /** A vector glyph in 160×176 coordinates, usable inside another SVG without nested IDs. */
 export function FoodGlyph({number=9,stage=0,emotion='calm',panic=0,badge=true}:FoodGlyphProps) {
-  return <g className={`food-glyph food-species-${number}${number===9?` potato-stage-${stage}`:''}`} data-food-number={String(number).padStart(2,'0')} data-potato-stage={number===9?stage:undefined}>
+  return <g className={`food-glyph food-species-${number}${number===9?` potato-stage-${stage}`:''}`} data-game-tooltip={number===9?'hud.potatoStage':undefined} tabIndex={number===9?0:undefined} data-food-number={String(number).padStart(2,'0')} data-potato-stage={number===9?stage:undefined}>
     <ellipse cx="80" cy="139" rx="57" ry="12" fill="#030b0d" opacity=".47"/>
     {number===1&&<><path d="M37 45 59 32h49l23 23 6 44-15 29-37 10-42-10-17-29V66Z" fill="#431e24" stroke="#13201e" strokeWidth="4"/><path d="m42 48 20-9h39l22 22 4 35-14 24-30 8-33-8-14-25V65Z" fill="#a7464b"/><path d="m43 52 20 9 8-17m-5 19 16 14 20-33M41 86l20-7 21 18 40-28m-70 49 20-21 13 22 24-12m-14-17 11 16" fill="none" stroke="#eed0b2" strokeWidth="5"/><path d="M35 83 52 67m55 54 13-22m-66 22-7-20" stroke="#f0d7bf" strokeWidth="2"/><Face y={83} emotion={emotion} panic={panic}/></>}
     {number===2&&<><path d="m44 35 18-8 16 4 19-6 22 14 2 15 14 12-5 23 3 13-18 24-23 3-15 10-19-8-23-1-11-21 2-18-9-19 14-17Z" fill="#252d29" stroke="#0a1517" strokeWidth="5"/>{Array.from({length:25},(_,i)=>{const x=36+(i*29%91),y=41+(i*23%75);return <path key={i} d={`m${x} ${y} 7-4 5 5-3 6-8-1z`} fill={i%3===0?'#737960':'#444d40'} stroke="#19221f" strokeWidth="2"/>})}<Face y={85} emotion={emotion} panic={panic} dark/></>}
@@ -83,7 +83,7 @@ export default function FoodPortrait({actorId,foodId,foodNumber,id,stage=0,emoti
   const lookup=actorId??id??(typeof foodId==='string'?foodId:undefined);
   const number=parseFoodNumber(foodNumber)??parseFoodNumber(foodId)??parseFoodNumber(getFoodPreset(lookup??'human')?.number)??parseFoodNumber(name)??9;
   const label=title??`${name??FOOD_PORTRAIT_LABELS[number-1]}，入场编号 NO.${String(number).padStart(2,'0')}${number===9?`，${['带泥黄皮','表皮返青','青芽直立'][stage]}`:''}`;
-  return <svg className={`food-portrait ${className}`.trim()} viewBox="0 0 160 176" role={decorative?undefined:'img'} aria-hidden={decorative||undefined} aria-labelledby={decorative?undefined:`${unique}-food-title`} shapeRendering="geometricPrecision" data-food-number={String(number).padStart(2,'0')} data-potato-stage={number===9?stage:undefined}>
+  return <svg className={`food-portrait ${className}`.trim()} viewBox="0 0 160 176" role={decorative?undefined:'img'} aria-hidden={decorative||undefined} aria-labelledby={decorative?undefined:`${unique}-food-title`} shapeRendering="geometricPrecision" data-game-tooltip={number===9?'hud.potatoStage':undefined} tabIndex={number===9?0:undefined} data-food-number={String(number).padStart(2,'0')} data-potato-stage={number===9?stage:undefined}>
     {!decorative&&<title id={`${unique}-food-title`}>{label}</title>}
     <FoodGlyph number={number} stage={stage} emotion={emotion} panic={panic}/>
   </svg>;

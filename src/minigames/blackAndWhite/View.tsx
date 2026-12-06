@@ -1,3 +1,4 @@
+import GameTooltip from '../../components/GameTooltip';
 import { useEffect, useRef, useState } from 'react';
 import PixelAvatar from '../../components/pixel/PixelAvatar';
 import { getContestantPresentation } from '../../data/npcs';
@@ -420,12 +421,12 @@ export default function BlackAndWhiteView({
             {Array.from({ length: 9 }, (_, value) => {
               const used = !visible.ownHand.includes(value as CardValue);
               return (
-                <button key={value} className={`hand-card ${colorOf(value)} ${used ? 'used' : ''} ${selected === value ? 'selected' : ''}`}
+                <GameTooltip key={value} tooltip={"blackAndWhite.card"} unavailable={(used || !humanTurn)?((!humanTurn)?"仅限己方行动回合":"先选择一张尚未消耗的牌，再确认封存。"):undefined}><button key={value} className={`hand-card ${colorOf(value)} ${used ? 'used' : ''} ${selected === value ? 'selected' : ''}`}
                   disabled={used || !humanTurn} aria-label={`${value}，${colorLabel(value)}牌${used ? '，已使用' : ''}`}
                   aria-pressed={selected === value} onClick={() => { setSelected(value as CardValue); playSfx('click'); }}>
                   <span className="mini-card-color">{colorLabel(value)}</span><b>{value}</b>
                   <span className="card-under-label">{used ? '已用' : selected === value ? '已选' : '可用'}</span>
-                </button>
+                </button></GameTooltip>
               );
             })}
           </div>
@@ -434,22 +435,22 @@ export default function BlackAndWhiteView({
 
         <div className="action-area" data-core-actions="blackAndWhite">
           <div className="action-buttons">
-            <button className="button burn-button" disabled={!canBurn || drawing} onClick={burnPiece}>
+            <GameTooltip tooltip={"blackAndWhite.burn"} unavailable={(!canBurn || drawing)?("匹斯不足、已用过每局一次透视，或当前不在合法出牌窗口。"):undefined}><button className="button burn-button" disabled={!canBurn || drawing} onClick={burnPiece}>
               <span aria-hidden="true">◇</span> {match.peekUsed.human ? '本局透视已使用' : '烧匹斯 · 透视'}<small>−1</small>
-            </button>
+            </button></GameTooltip>
             {finished ? (
               <button className="button primary" onClick={onContinue ?? onRestart}>
                 {onContinue ? continueLabel ?? '继续赛季' : '再来一局'} <span aria-hidden="true">↻</span>
               </button>
             ) : match.status === 'TIEBREAK' ? (
-              <button className="button primary" disabled={drawing} onClick={tiebreak}>{drawing ? '正在抽牌…' : '抽牌加赛'}</button>
+              <GameTooltip tooltip={"blackAndWhite.tie"} unavailable={(drawing)?("加赛牌正在判定，请等待本次揭晓。"):undefined}><button className="button primary" disabled={drawing} onClick={tiebreak}>{drawing ? '正在抽牌…' : '抽牌加赛'}</button></GameTooltip>
             ) : match.status === 'ROUND_RESULT' ? (
               <button className="button primary" data-round-continue="true" onClick={nextRound}>下一回合 <span aria-hidden="true">+</span></button>
             ) : (
-              <button className="button primary" disabled={!humanTurn || selected === null} onClick={playCard}>
+              <GameTooltip tooltip={"blackAndWhite.card"} unavailable={(!humanTurn || selected === null)?((!humanTurn)?"仅限己方行动回合":"先选择一张尚未消耗的牌，再确认封存。"):undefined}><button className="button primary" disabled={!humanTurn || selected === null} onClick={playCard}>
                 {revealing ? '正在判定…' : humanTurn ? selected === null ? '请选择一张牌' : `锁定 ${selected} · ${colorLabel(selected)}牌` : '等待对手…'}
                 <span className="lock-icon" aria-hidden="true">▣</span>
-              </button>
+              </button></GameTooltip>
             )}
           </div>
           <div className="action-hint" aria-live="polite">

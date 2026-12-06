@@ -45,14 +45,14 @@
 .ov-current-rules { color: #87bcb9; font-size: 11px; padding: 12px 0 14px; letter-spacing: .4px; line-height: 1.8; }
 .ov-rule-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ov-rule { min-width: 0; }
-.ov-rule>button { display: flex; flex-direction: column; width: 100%; padding: 12px 9px; align-items: start; gap: 8px; text-align: left; background: #172434; border: 1px solid #445062; min-height: 95px; }
-.ov-rule>button:not(:disabled):hover { border-color: #b06a9e; background: #33233c; }
-.ov-rule>button small { color: #6f8096; font-size: 8px; letter-spacing: 1px; }
-.ov-rule>button b { color: #c5d0dc; font-size: 14px; font-weight: 500; }
-.ov-rule>button>span { color: #c9ab7d; font-size: 10px; }
+.ov-rule button { display: flex; flex-direction: column; width: 100%; padding: 12px 9px; align-items: start; gap: 8px; text-align: left; background: #172434; border: 1px solid #445062; min-height: 95px; }
+.ov-rule button:not(:disabled):hover { border-color: #b06a9e; background: #33233c; }
+.ov-rule button small { color: #6f8096; font-size: 8px; letter-spacing: 1px; }
+.ov-rule button b { color: #c5d0dc; font-size: 14px; font-weight: 500; }
+.ov-rule button>span { color: #c9ab7d; font-size: 10px; }
 .ov-rule>p { color: #78869d; font-size: 9px; line-height: 1.8; margin-top: 8px; min-height: 32px; }
-.ov-rule-active>button:disabled { opacity: 1; border-color: #8f709b; background: #30253d; box-shadow: inset 2px 0 #bd83b3; }
-.ov-rule-active>button>span,.ov-rule-active>p { color: #be8db7; }
+.ov-rule-active button:disabled { opacity: 1; border-color: #8f709b; background: #30253d; box-shadow: inset 2px 0 #bd83b3; }
+.ov-rule-active button>span,.ov-rule-active>p { color: #be8db7; }
 .ov-rule-scope { font-size: 10px; color: #647b8d; line-height: 1.9; border-top: 1px solid #3a3b50; padding-top: 10px; margin-top: 12px; }
 .ov-scoreboard { display: flex; justify-content: center; gap: 44px; align-items: center; border-bottom: 1px solid #30394d; padding: 20px 0 17px; }
 .ov-scoreboard>div { display: flex; align-items: center; gap: 20px; }
@@ -135,9 +135,9 @@
   .ov-round { font-size: 9px; }
   .ov-rule-console { padding: 12px 10px; }
   .ov-rule-grid { gap: 5px; }
-  .ov-rule>button { padding: 9px 6px; }
-  .ov-rule>button b { font-size: 12px; }
-  .ov-rule>button small { font-size: 6px; letter-spacing: 0; }
+  .ov-rule button { padding: 9px 6px; }
+  .ov-rule button b { font-size: 12px; }
+  .ov-rule button small { font-size: 6px; letter-spacing: 0; }
   .ov-rule>p { font-size: 8px; }
   .ov-scoreboard { gap: 17px; }
   .ov-scoreboard>div { gap: 10px; }
@@ -152,3 +152,5 @@
   .mirror-rgb-shift,.mirror-signal-bars,.mirror-tilt .mirror-body,.ov-command-pulse .ov-rule-console,.ov-command-pulse .ov-portrait-room::after,.ov-table-busy .ov-status h2 { animation: none; }
 }
 .ov-crossgame-readings{margin-top:12px;border-top:1px solid #354c43;padding-top:12px;color:#86a996;font-size:10px;line-height:1.8}.ov-crossgame-readings summary{cursor:pointer;color:#b6c995;overflow-wrap:anywhere}.ov-crossgame-readings[open]{max-height:390px;overflow:auto}.ov-crossgame-readings p{padding:7px 0;border-bottom:1px solid #2d433c}.ov-crossgame-readings b{color:#bed2a9;font-weight:400}
+
+.ov-rule>.game-tooltip-anchor{width:100%}
