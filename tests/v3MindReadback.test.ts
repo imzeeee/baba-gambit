@@ -41,5 +41,5 @@ test('readonly provider renders saved clues and portrait bands without hidden nu
   const {players,runtime}=saved();runtime.ui!.psycheActors=[{id:'lu-xiao',psyche:{panic:95}}];const p=players.find(p=>p.id==='lu-xiao')!;
   function Receipt(){const value=useMindReading();return createElement('p',null,value.clues.map(c=>`${c.actorName}：${c.physicalTell}`).join(' '));}
   const html=renderToStaticMarkup(createElement(ReadbackProvider,{players,runtimes:[runtime],scopeId:'readonly',children:createElement('div',null,createElement(Receipt),createElement(PixelAvatar,{seed:p.avatarSeed,name:p.name,emotion:'calm'}))}));
-  assert.match(html,/老K/);assert.match(html,/mind-critical/);assert.ok(!html.includes('panic'));assert.ok(!html.replace(/<svg[\s\S]*?<\/svg>/g,'').includes('95'));assert.ok(!html.includes('button'));
+  assert.match(html,/老K/);assert.match(html,/mind-critical/);assert.match(html,/data-food-mood="panic"/);assert.doesNotMatch(html,/data-panic=|["']panic["']\s*:/);assert.ok(!html.replace(/<svg[\s\S]*?<\/svg>/g,'').includes('95'));assert.ok(!html.includes('button'));
 });

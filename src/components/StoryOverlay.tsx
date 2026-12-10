@@ -1,5 +1,5 @@
-import {useEffect,useRef} from 'react';
-import StorySceneArt from '../story/StorySceneArt';
+import {lazy,Suspense,useEffect,useRef} from 'react';
+const StorySceneArt=lazy(()=>import('../story/StorySceneArt'));
 import type {ActivePotatoScene,PotatoStage} from '../story/potatoStory';
 import {playSfx,type SfxName} from '../utils/sfx';
 import '../story/overlay.css';
@@ -19,7 +19,7 @@ export default function StoryOverlay({scene,stage,opponentId,opponentName,reduce
   },[scene.id]);
   return <section ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label={scene.title} className={`potato-story-overlay${endCard?' is-end-card':''}`} data-potato-scene={scene.sceneId} data-potato-stage={stage} data-reduced-motion={reducedMotion}>
     <header><span>特级食材筛选室 · NO.09</span><button className="button" onClick={onSkip}>跳过本幕</button></header>
-    <button className="potato-story-picture" aria-label="继续本幕" onClick={onNext}><StorySceneArt sceneId={scene.artId} potatoStage={stage} opponentId={opponentId} opponentName={opponentName}/></button>
+    <button className="potato-story-picture" aria-label="继续本幕" onClick={onNext}><Suspense fallback={<span className="riso-art-loading" role="status">展开绘本…</span>}><StorySceneArt sceneId={scene.artId} potatoStage={stage} opponentId={opponentId} opponentName={opponentName}/></Suspense></button>
     <article className={`potato-story-text voice-${scene.currentLine.speaker}`} onClick={onNext} aria-live="polite"><small>{voices[scene.currentLine.speaker]}{voices[scene.currentLine.speaker]&&' / '}{scene.title}</small><p>{scene.currentLine.text}</p></article>
     <footer><span>第 {scene.sceneIndex+1} / {scene.sceneCount} 幕 · {scene.line+1}/{scene.lines.length}</span><button className="button primary" data-potato-next onClick={onNext}>{scene.currentLine.text==='The End?'?'收起尾声':'继续 →'}<small> 点击 / 空格</small></button></footer>
   </section>;

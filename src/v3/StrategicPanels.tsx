@@ -2,11 +2,12 @@ import {MatchRegion} from '../v31/BattleDock';
 import {useState} from 'react';
 import type {ContactDashboard,HorseDashboard} from './strategicAdapters';
 
+const TRACK_INKS=['var(--riso-red)','var(--riso-blue)','var(--riso-green)','var(--riso-yellow)'];
 const number=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
 const signed=(n:number)=>`${n>0?'+':''}${number(n)}`;
 const changeClass=(n:number)=>n>0?'sv3-up':n<0?'sv3-down':'';
 
-function HorseSprite(){return <svg viewBox="0 0 24 20" aria-hidden="true"><path fill="currentColor" d="M2 6h3V3h3v3h8V2h4v3h3v5h-5v5h-3v5h-3v-7H7v7H4v-7H2z"/><path fill="#101718" d="M18 4h2v2h-2z"/></svg>;}
+function HorseSprite(){return <svg viewBox="0 0 24 20" aria-hidden="true"><path fill="currentColor" d="M2 6h3V3h3v3h8V2h4v3h3v5h-5v5h-3v5h-3v-7H7v7H4v-7H2z"/><path fill="var(--paper-recess)" d="M18 4h2v2h-2z"/></svg>;}
 
 /** Receives a fair-view DTO, never an engine state. */
 export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
@@ -17,7 +18,7 @@ export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
   const ticks=[0,.25,.5,.75,1].map(n=>n*yMax),cashMax=Math.max(1,...d.actors.map(a=>a.cash));
   return <section className="sv3-dashboard sv3-horse-dashboard" aria-label="暗股赛马可视化仪表盘">
     <div className="sv3-panel-title"><h2>四轨实况</h2><span>PUBLIC FEED · 已结算 {maxRound} / 5 轮</span></div>
-    <div className="sv3-track-list">{d.tracks.map(t=><div className="sv3-track" key={t.trackIndex} style={{'--track-color':t.color} as React.CSSProperties}>
+    <div className="sv3-track-list">{d.tracks.map(t=><div className="sv3-track" key={t.trackIndex} style={{'--track-color':TRACK_INKS[t.trackIndex%4]!} as React.CSSProperties}>
       <div className="sv3-track-label"><b><span className="sv3-rank">{t.rank}</span>{t.trackIndex+1}号 · {t.name}</b><span>{t.position} 格 · 距标尺端 {t.markerRemaining}</span></div>
       <div className="sv3-race-lane" role="meter" aria-label={`${t.name}公开身位`} aria-valuemin={0} aria-valuemax={d.markerEnd} aria-valuenow={t.position}>
         <span className="sv3-race-distance" style={{width:`${t.position/d.markerEnd*100}%`}}/>
@@ -33,16 +34,16 @@ export function HorseDashboardPanel({data:d}:{data:HorseDashboard}){
         {ticks.map(t=><g key={t}><line x1={plot.left} x2={plot.right} y1={y(t)} y2={y(t)} className="sv3-gridline"/><text x={plot.left-8} y={y(t)+4} textAnchor="end">{number(t)}</text></g>)}
         {Array.from({length:maxRound+1},(_,r)=><g key={r}><line x1={x(r)} x2={x(r)} y1={plot.top} y2={plot.bottom} className="sv3-gridline vertical"/><text x={x(r)} y={202} textAnchor="middle">R{r}</text></g>)}
         <line x1={x(selected)} x2={x(selected)} y1={plot.top} y2={plot.bottom} className="sv3-readline"/>
-        {d.tracks.map(t=><g key={t.trackIndex} style={{color:t.color}}><polyline points={t.history.map(p=>`${x(p.round)},${y(p.price)}`).join(' ')} fill="none" stroke={t.color} strokeWidth="2.5" strokeDasharray={t.trackIndex===1?'7 3':t.trackIndex===2?'2 3':t.trackIndex===3?'10 3 2 3':undefined}/>
-          {t.history.map(p=><g key={p.round}><circle cx={x(p.round)} cy={y(p.price)} r={selected===p.round?5:3} fill={t.color}/><circle className="sv3-chart-hit" cx={x(p.round)} cy={y(p.price)} r="9" tabIndex={0} role="button" aria-label={`${t.name}第${p.round}轮股价${p.price}`} onMouseEnter={()=>setReading(p.round)} onFocus={()=>setReading(p.round)} onClick={()=>setReading(p.round)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setReading(p.round);}}}><title>{`${t.name} · R${p.round} · ${p.price}`}</title></circle></g>)}</g>)}
+        {d.tracks.map(t=><g key={t.trackIndex} style={{color:'var(--ink)'}}><polyline points={t.history.map(p=>`${x(p.round)},${y(p.price)}`).join(' ')} fill="none" stroke={TRACK_INKS[t.trackIndex%4]!} strokeWidth="2.5" strokeDasharray={t.trackIndex===1?'7 3':t.trackIndex===2?'2 3':t.trackIndex===3?'10 3 2 3':undefined}/>
+          {t.history.map(p=><g key={p.round}><circle cx={x(p.round)} cy={y(p.price)} r={selected===p.round?5:3} fill={TRACK_INKS[t.trackIndex%4]!}/><circle className="sv3-chart-hit" cx={x(p.round)} cy={y(p.price)} r="9" tabIndex={0} role="button" aria-label={`${t.name}第${p.round}轮股价${p.price}`} onMouseEnter={()=>setReading(p.round)} onFocus={()=>setReading(p.round)} onClick={()=>setReading(p.round)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();setReading(p.round);}}}><title>{`${t.name} · R${p.round} · ${p.price}`}</title></circle></g>)}</g>)}
       </svg>
-      <div className="sv3-chart-readout" aria-live="polite">{d.tracks.map(t=><span key={t.trackIndex} style={{color:t.color}}><i style={{background:t.color}}/>{t.name} <b>{number(t.history.find(h=>h.round===selected)?.price??5)}</b></span>)}</div>
+      <div className="sv3-chart-readout" aria-live="polite">{d.tracks.map(t=><span key={t.trackIndex} style={{color:'var(--ink)'}}><i style={{background:TRACK_INKS[t.trackIndex%4]!}}/>{t.name} <b>{number(t.history.find(h=>h.round===selected)?.price??5)}</b></span>)}</div>
       <div className="sv3-round-selector" aria-label="选择股价读数轮次">{Array.from({length:maxRound+1},(_,r)=><button className={r===selected?'active':''} type="button" key={r} aria-pressed={r===selected} onClick={()=>setReading(r)}>R{r}</button>)}</div>
     </div>
 
     <div className="sv3-panel-title"><h2>像素行情盘口</h2><span>持仓成本含买入手续费</span></div>
-    <div className="sv3-market-grid" role="table" aria-label="公开盘口与个人持仓">{d.tracks.map(t=><div className="sv3-market-card" role="row" key={t.trackIndex} style={{borderTopColor:t.color}}>
-      <b role="rowheader" style={{color:t.color}}>{t.trackIndex+1}号 {t.name}</b>
+    <div className="sv3-market-grid" role="table" aria-label="公开盘口与个人持仓">{d.tracks.map(t=><div className="sv3-market-card" role="row" key={t.trackIndex} style={{borderTopColor:TRACK_INKS[t.trackIndex%4]!}}>
+      <b role="rowheader" style={{color:'var(--ink)'}}>{t.trackIndex+1}号 {t.name}</b>
       <div className="sv3-quote"><strong>{number(t.price)}</strong><span className={changeClass(t.change)}>{t.change>0?'▲':t.change<0?'▼':'▬'} {signed(t.change)} ({signed(t.changePercent)}%)</span></div>
       <dl><div><dt>公开净买盘</dt><dd className={changeClass(t.netBuy)}>{signed(t.netBuy)} 股</dd></div><div><dt>你的持仓</dt><dd>{t.holding} 股</dd></div><div><dt>持仓均价</dt><dd>{t.averageCost===null?'—':number(t.averageCost)}</dd></div><div><dt>浮动盈亏</dt><dd className={changeClass(t.floatingPnl??0)}>{t.floatingPnl===null?'待补成交记录':signed(t.floatingPnl)}</dd></div></dl>
       <div className="sv3-order-heat" role="meter" aria-label={`${t.name}已结算净买盘`} aria-valuemin={-24} aria-valuemax={24} aria-valuenow={t.netBuy}><span style={{left:`${t.netBuy<0?50-Math.min(24,-t.netBuy)/24*50:50}%`,width:`${Math.min(24,Math.abs(t.netBuy))/24*50}%`}} className={t.netBuy<0?'negative':'positive'}/></div>

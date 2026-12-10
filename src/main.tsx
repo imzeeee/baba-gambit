@@ -18,6 +18,8 @@ import './v34m4/endingFocus.css';
 import './v341/recap.css';
 import './v40/hall.css';
 import './components/gameTooltip.css';
+import './theme/tokens.css';
+import PaperGrain from './theme/PaperGrain';
 
 const applicationRoot=ReactDOM.createRoot(document.getElementById('root')!);
 async function startApplication(){
@@ -25,6 +27,6 @@ async function startApplication(){
  let storage:Storage|null=null;try{storage=window.localStorage;}catch{/* Session play remains available. */}
  try{await preloadSavedGames(storage);}catch{applicationRoot.render(<section className="game-loading" role="alert"><p>卷宗调取暂未完成，现有记录仍封存。</p><button className="button" onClick={()=>void startApplication()}>重新调取</button></section>);return;}
  const [{default:App},{GameTooltipLayer}]=await Promise.all([import('./App'),import('./components/GameTooltip')]);
- applicationRoot.render(<React.StrictMode><App /><GameTooltipLayer /></React.StrictMode>);
+ applicationRoot.render(<React.StrictMode><App /><GameTooltipLayer /><PaperGrain /></React.StrictMode>);
 }
 void startApplication();

@@ -1,20 +1,20 @@
-.intel-inventory,.loophole-console{min-width:0;border:1px solid #4b5d59;background:#101817;padding:12px;margin:10px 0;font-size:12px;overflow-wrap:anywhere;color:#c3d1c6}
-.intel-inventory summary,.loophole-console summary{cursor:pointer;color:#e0c987;font-weight:700;padding:4px}
-.intel-inventory p,.loophole-console p{line-height:1.7;color:#acb9b0}
+.intel-inventory,.loophole-console{min-width:0;border:1px solid var(--ink-line);background:var(--paper-card);padding:12px;margin:10px 0;font-size:12px;overflow-wrap:anywhere;color:var(--ink-muted)}
+.intel-inventory summary,.loophole-console summary{cursor:pointer;color:var(--text-accent);font-weight:700;padding:4px}
+.intel-inventory p,.loophole-console p{line-height:1.7;color:var(--ink-muted)}
 .intel-inventory label,.loophole-console label{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0;min-width:0}
-.intel-inventory select,.loophole-console select{background:#080e0d;color:#dae6d6;border:1px solid #58675b;padding:7px;min-width:0;max-width:100%;width:auto}
-.intel-physical-chip{border:2px solid #b99b50;padding:12px;background:repeating-linear-gradient(0deg,#24251d,#24251d 3px,#202219 3px,#202219 4px);box-shadow:3px 3px 0 #050907;margin:12px 0}
-.intel-physical-chip h3{font-size:16px;color:#f3d990;margin:8px 0}
-.intel-physical-chip strong{font-size:11px;color:#e2b579}
-.intel-physical-chip[data-status="SEALED"]{border-color:#628c76;opacity:.7}
-.intel-physical-chip[data-status="USED"]{border-color:#77564f;opacity:.7}
+.intel-inventory select,.loophole-console select{background:var(--paper-recess);color:var(--ink-muted);border:1px solid var(--ink-line);padding:7px;min-width:0;max-width:100%;width:auto}
+.intel-physical-chip{border:2px solid var(--ink-line);padding:12px;background:var(--paper-card);box-shadow:none;margin:12px 0}
+.intel-physical-chip h3{font-size:16px;color:var(--text-accent);margin:8px 0}
+.intel-physical-chip strong{font-size:11px;color:var(--text-accent)}
+.intel-physical-chip[data-status="SEALED"]{border-color:var(--ink-line);opacity:.7}
+.intel-physical-chip[data-status="USED"]{border-color:var(--ink-line);opacity:.7}
 .intel-routes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.intel-routes>section{min-width:0;padding:10px;background:#18201c;border:1px solid #475249;display:flex;flex-direction:column;align-items:stretch}
-.intel-routes h4{margin:0;color:#e5d2a1}.intel-routes .button{margin-top:auto;white-space:normal;line-height:1.5}
-.intel-receipts{border-top:1px dashed #556451;margin-top:12px;padding-top:8px}
-.loophole-console section{border-top:1px dashed #6f6850;padding:10px 0}
-.loophole-console .loophole-reading{color:#eee3b2;border-left:3px solid #c1a659;padding:8px;background:#27271c}
-.loophole-notice{padding:10px;border:1px solid #968657}.intrigue-match-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.intel-routes>section{min-width:0;padding:10px;background:var(--paper-card);border:1px solid var(--ink-line);display:flex;flex-direction:column;align-items:stretch}
+.intel-routes h4{margin:0;color:var(--ink)}.intel-routes .button{margin-top:auto;white-space:normal;line-height:1.5}
+.intel-receipts{border-top:1px dashed var(--ink-line);margin-top:12px;padding-top:8px}
+.loophole-console section{border-top:1px dashed var(--ink-line);padding:10px 0}
+.loophole-console .loophole-reading{color:var(--ink-muted);border-left:3px solid var(--ink-line);padding:8px;background:var(--paper-card)}
+.loophole-notice{padding:10px;border:1px solid var(--ink-line)}.intrigue-match-toolbar{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 @media(max-width:850px){.intel-routes{grid-template-columns:1fr}.intel-inventory .button,.loophole-console .button{max-width:100%;white-space:normal}.intel-inventory,.loophole-console{padding:9px}}
 
 .intel-routes .game-tooltip-anchor{display:flex;align-items:stretch;margin-top:auto;min-width:0}.intel-routes .game-tooltip-anchor>.button{width:100%}

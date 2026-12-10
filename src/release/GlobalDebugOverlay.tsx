@@ -1,9 +1,10 @@
 import QualityIdentity from '../story/QualityIdentity';
 import type {PotatoNodeId,PotatoStage} from '../story/potatoStory';
-import {useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import BrainInspector from '../ai/kernel/Inspector';
 import {createPortal} from 'react-dom';
 import type {GlobalDebugAction} from './debugActions';
+const ArtGallery=lazy(()=>import('../art/ArtGallery'));
 
 interface Props {
   unlocked:boolean;open:boolean;debugSession:boolean;notice:string|null;reducedMotion?:boolean;
@@ -17,7 +18,8 @@ interface Props {
 
 /** The body portal escapes every table, cinematic and dossier stacking context. */
 export default function GlobalDebugOverlay(props:Props){
-  const [brainTab,setBrainTab]=useState(false);
+  const [brainTab,setBrainTab]=useState(false),[artOpen,setArtOpen]=useState(false);
+  useEffect(()=>{if(!props.open)setArtOpen(false);},[props.open]);
   const panel=useRef<HTMLElement>(null),launcher=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     const button=launcher.current;if(!props.unlocked||props.open||!button)return;
@@ -53,12 +55,12 @@ export default function GlobalDebugOverlay(props:Props){
         event.stopPropagation();
         if(event.key==='Escape'){event.preventDefault();props.onClose();return;}
         if(event.key==='Tab'){
-          const items=Array.from(panel.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')??[]),first=items[0],last=items.at(-1);
+          const items=Array.from(panel.current?.querySelectorAll<HTMLElement>('button:not(:disabled),select:not(:disabled),input:not(:disabled),[tabindex="0"]')??[]).filter(node=>node.getClientRects().length),first=items[0],last=items.at(-1);
           if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}
           else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}
         }
       }}>
-        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.2.2">v4.2.2</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
+        <header><div><small>BLACKBOX / <button className="version-trigger" data-version-trigger aria-label="版本 v4.3.0">v4.3.0</button></small><h2>全局调试控制台</h2></div><button className="global-debug-close" aria-label="收起调试控制台" onClick={props.onClose}>收起 ×</button></header>
         <p className="global-debug-description">Alt + Shift + D 随时开关。审阅状态与原赛季分开，自动存档及三个手动槽保持原样。</p>
         <p className="global-debug-session" role="status">{props.debugSession?'当前：独立审阅状态 · 存档写入已隔离':'当前：原有进度 · 选择操作后进入审阅状态'}</p>
         <div aria-label="玩家入库履历"><QualityIdentity value={props.qualityValue}/></div><nav className="global-debug-tabs" role="tablist"><button role="tab" aria-selected={!brainTab} onClick={()=>setBrainTab(false)}>跳关与审阅</button><button role="tab" data-testid="ai-debug-tab" aria-selected={brainTab} onClick={()=>setBrainTab(true)}>AI 画像与决策</button></nav>
@@ -75,7 +77,7 @@ export default function GlobalDebugOverlay(props:Props){
           <button data-debug-action="GRANT_PIECES" onClick={()=>props.onAction('GRANT_PIECES')}>一键 +5 匹斯并集齐 4 种暗纹残片</button>
         </div></section>
         {props.onStoryDay&&<section aria-label="主线剧本审阅"><h3>主线剧本审阅</h3><p>逐日审阅查案记录，关闭后恢复原进度。</p><div className="global-debug-grid">{([1,2,3,4,5] as const).map(day=><button key={day} data-debug-story-day={day} onClick={()=>props.onStoryDay?.(day)}>预览 Day {day} 主线节点</button>)}</div></section>}
-        <section aria-label="剧情与画面预览"><h3>剧情与画面预览</h3><p>独立图文审阅；关闭后原赛季及存档不变。</p><div className="global-debug-grid">{([['prologue','序幕两幕'],['first_blood','首杀震撼'],['mid_pressure','中期高压'],['final_eve','终局前夜'],['victory','独赢四幕'],['eliminated','风味处理结局']] as const).map(([node,title])=><button key={node} data-debug-potato={node} onClick={()=>props.onPotatoStory?.(node)}>预览 {title}</button>)}{([0,1,2] as const).map(stage=><button key={stage} data-debug-potato-stage={stage} onClick={()=>props.onPotatoStage?.(stage)}>土豆阶段 {stage} / 顶灯</button>)}</div></section>
+        <section aria-label="剧情与画面预览"><h3>剧情与画面预览</h3><p>独立图文审阅；关闭后原赛季及存档不变。</p><div className="global-debug-grid">{([['prologue','序幕两幕'],['first_blood','首杀震撼'],['mid_pressure','中期高压'],['final_eve','终局前夜'],['victory','独赢四幕'],['eliminated','风味处理结局']] as const).map(([node,title])=><button key={node} data-debug-potato={node} onClick={()=>props.onPotatoStory?.(node)}>预览 {title}</button>)}{([0,1,2] as const).map(stage=><button key={stage} data-debug-potato-stage={stage} onClick={()=>props.onPotatoStage?.(stage)}>土豆阶段 {stage} / 顶灯</button>)}<button type="button" data-debug-art aria-expanded={artOpen} onClick={()=>setArtOpen(value=>!value)}>表情与绘本鉴赏</button></div>{artOpen&&<Suspense fallback={<p role="status">正在摊开绘本校样…</p>}><ArtGallery onClose={()=>setArtOpen(false)}/></Suspense>}</section>
         <section aria-label="永久解锁开关"><h3>永久解锁开关</h3><p>以下三个开关会更新对应收集进度，保留所有手动存档槽。</p><div className="global-debug-grid">
           <button data-debug-action="TOGGLE_PURE" onClick={()=>props.onAction('TOGGLE_PURE')}>切换：纯玩模式解锁 · {props.pureUnlocked?'已解锁':'未解锁'}</button>
           <button data-debug-action="TOGGLE_ARCHIVES" onClick={()=>props.onAction('TOGGLE_ARCHIVES')}>切换：全部黑箱档案</button>

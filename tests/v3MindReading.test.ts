@@ -109,7 +109,9 @@ test('mind panel SSR separates insight/probe/piece resources and never renders e
 test('portrait microdetails use only contextual cue bands and keep legacy accessible labels',()=>{
   const a=actor();a.psyche!.panic=95;a.truth={bluff:true};
   const html=renderToStaticMarkup(createElement(MindReadingProvider,{actors:[a],difficulty:'rookie',children:createElement(PixelAvatar,{seed:a.avatarSeed,name:a.name,emotion:'calm'})}));
-  assert.match(html,/mind-critical/);assert.match(html,/mind-rookie/);assert.match(html,/mind-sweat/);assert.match(html,/mind-glance/);assert.match(html,/aria-label="老K，冷静"/);assert.ok(!html.includes('panic'));assert.ok(!html.includes('95'));
+  assert.match(html,/mind-critical/);assert.match(html,/mind-rookie/);assert.match(html,/mind-sweat/);assert.match(html,/mind-glance/);assert.match(html,/aria-label="老K，冷静"/);
+  // The public expression enum may say "panic"; the exact private statistic may not.
+  assert.match(html,/data-food-mood="panic"/);assert.doesNotMatch(html,/data-panic=|["']panic["']\s*:/);assert.ok(!html.replace(/<svg[\s\S]*?<\/svg>/g,'').includes('95'));
 });
 test('heartbeats require prior audio unlock, obey mute and throttle repeated requests',async()=>{
   setSoundEnabled(true);assert.equal(playHeartbeatCue(),false);

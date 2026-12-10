@@ -12,7 +12,7 @@ export default function AuctionValuation({data}: {data: ReturnType<typeof buildA
       <line x1="15" x2="345" y1="18" y2="18" stroke="currentColor" opacity=".2"/>
       {Array.from({length: 41}, (_, i) => i + 10).map(value => <circle key={value} cx={15 + (value - 10) * 8.25} cy="18" r={auctionClueMatches(data.ownClue, value) ? 3 : 1.5} fill="currentColor" opacity={auctionClueMatches(data.ownClue, value) ? 1 : .18}/>)}
       {[10,20,30,40,50].map(value => <text key={value} x={15 + (value - 10) * 8.25} y="48" textAnchor="middle" fill="currentColor" fontSize="11">{value}</text>)}
-      {revealed && <path d={`M${15 + (data.currentValue! - 10) * 8.25} 3v28`} stroke="#fff" strokeWidth="2"/>}
+      {revealed && <path d={`M${15 + (data.currentValue! - 10) * 8.25} 3v28`} stroke="var(--ink)" strokeWidth="2"/>}
     </svg>{revealed && <p className="auction-profit" role="status">{winningBid === null ? '本轮流拍 · 全员照付暗标' : `中标价 ${winningBid} · ${profit! >= 0 ? '赚' : '超付'} ${Math.abs(profit!)}（真值 − 中标价）`}</p>}<p>{revealed ? '真值计分；赚亏仅供复盘。' : '亮点表示线索允许的真值；每位对手只知道自己的线索。'}</p></div>
   </section>;
 }

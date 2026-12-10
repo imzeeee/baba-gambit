@@ -1,8 +1,12 @@
 .battle-seat{position:relative}
-.table-speech-bubble{position:absolute;z-index:4;left:40px;right:5px;top:0;transform:translateY(-9%);border:2px solid #cbd1be;box-shadow:3px 4px #030706;background:#e0e1ce;color:#17231d;font-size:11px;line-height:1.65;padding:7px 9px;pointer-events:none;animation:table-speech-arrive .18s steps(3);overflow-wrap:anywhere;isolation:isolate}
-.table-speech-bubble:before{content:"";position:absolute;left:-8px;top:20px;border-top:6px solid transparent;border-bottom:6px solid transparent;border-right:8px solid #e0e1ce}
+.table-speech-bubble{position:absolute;z-index:4;left:40px;right:5px;top:0;transform:translateY(-9%);border:2px solid var(--ink-line);box-shadow:none;background:var(--paper-card);color:var(--text-success);font-size:11px;line-height:1.65;padding:7px 9px;pointer-events:none;animation:table-speech-arrive .18s steps(3);overflow-wrap:anywhere;isolation:isolate}
+.table-speech-bubble:before{content:"";position:absolute;left:-8px;top:20px;border-top:6px solid transparent;border-bottom:6px solid transparent;border-right:8px solid var(--ink-line)}
 .table-speech-bubble>span{position:absolute;right:4px;top:-4px;font-size:21px;opacity:.15}
 @keyframes table-speech-arrive{from{opacity:0;translate:0 5px}to{opacity:1;translate:0 0}}
 @media(max-width:999px){.table-speech-bubble{left:25px;font-size:10px;line-height:1.5;padding:5px 6px;right:2px}}
 @media(prefers-reduced-motion:reduce){.table-speech-bubble{animation:none}}
 [data-reduced-motion=true] .table-speech-bubble{animation:none}
+
+/* v4.3-M1 · warm paper binding, public presentation only. */
+.table-speech-bubble{border-color:var(--ink);border-radius:7px;background:var(--paper-card);color:var(--ink);box-shadow:var(--press-shadow);font-family:var(--font-sans)}
+.table-speech-bubble:before{border-right-color:var(--paper-card)}

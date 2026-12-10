@@ -15,14 +15,14 @@ export interface PieceTrayModalProps {
 export function CircuitGlyph({ glyph, rotation = 0 }: { glyph: PuzzleGlyphId; rotation?: number }) {
   const path = glyph === 'A' || glyph === 'B' ? 'M32 16H16V32' : glyph === 'C' ? 'M0 16H16V32' : 'M16 0V16H32';
   return <svg viewBox="0 0 32 32" aria-hidden="true" shapeRendering="crispEdges" className="piece-circuit" style={{ width: '100%', height: '100%', imageRendering: 'pixelated' }}>
-    <rect width="32" height="32" fill="#11252a" />
+    <rect width="32" height="32" fill="var(--paper-recess)" />
     <g transform={`rotate(${rotation} 16 16)`}>
-      <path d={path} stroke="#2ec4b6" strokeWidth="2" fill="none" />
-      <path d="M12 12H20V20H12Z" fill="#2ec4b6" opacity=".7" />
-      <rect x="15" y="15" width="2" height="2" fill="#d5fff0" />
-      <path d="M4 5H8M24 27H28" stroke="#597c65" strokeWidth="1" />
+      <path d={path} stroke="var(--riso-blue)" strokeWidth="2" fill="none" />
+      <path d="M12 12H20V20H12Z" fill="var(--riso-blue)" opacity=".7" />
+      <rect x="15" y="15" width="2" height="2" fill="var(--ink)" />
+      <path d="M4 5H8M24 27H28" stroke="var(--ink-muted)" strokeWidth="1" />
     </g>
-    <text x="3" y="29" fontSize="5" fill="#7dc7b9" fontFamily="monospace">{glyph}</text>
+    <text x="3" y="29" fontSize="5" fill="var(--ink-muted)" fontFamily="monospace">{glyph}</text>
   </svg>;
 }
 
@@ -33,11 +33,11 @@ function CoinFace({ piece, flipped, label, selected, onClick }: {
   return <button type="button" className={`piece-button ${selected ? 'selected' : ''}`} onClick={onClick} aria-label={label} aria-pressed={selected}
     style={{ perspective: 500 }}>
     <span className={`piece-3d ${flipped ? 'flipped' : ''}`} style={{ display: 'block', position: 'relative', width: 76, height: 76, margin: 'auto', transformStyle: 'preserve-3d', transition: 'transform .5s', transform: flipped ? 'rotateY(180deg)' : undefined }}>
-      <span className="piece-side piece-front" style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', border: '2px solid #a87e33', background: '#352b1b', color: '#e4b65d', display: 'grid', placeItems: 'center', fontSize: 36 }}>
-        ◇{special && <i className="piece-notch" aria-hidden="true" style={{ position: 'absolute', top: -2, right: 12, width: 2, height: 2, background: '#f7deb1' }} />}
+      <span className="piece-side piece-front" style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', border: '2px solid var(--ink)', background: 'var(--riso-yellow)', color: 'var(--ink)', display: 'grid', placeItems: 'center', fontSize: 36 }}>
+        ◇{special && <i className="piece-notch" aria-hidden="true" style={{ position: 'absolute', top: -2, right: 12, width: 2, height: 2, background: 'var(--paper-card)' }} />}
       </span>
-      <span className="piece-side piece-back" style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)', border: '2px solid #496a62', background: '#11252a', display: 'grid', placeItems: 'center' }}>
-        {special ? <CircuitGlyph glyph={piece.glyphId as PuzzleGlyphId} /> : <span style={{ color: '#788779', fontSize: 12 }}>标准模具</span>}
+      <span className="piece-side piece-back" style={{ position: 'absolute', inset: 0, backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)', border: '2px solid var(--ink)', background: 'var(--paper-recess)', display: 'grid', placeItems: 'center' }}>
+        {special ? <CircuitGlyph glyph={piece.glyphId as PuzzleGlyphId} /> : <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>标准模具</span>}
       </span>
     </span>
     <span className="piece-caption">{flipped ? special ? `暗纹 ${piece.glyphId}` : '普通匹斯' : '点击翻转'}</span>

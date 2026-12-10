@@ -6,8 +6,8 @@ import {createSeededRng}from '../../utils/rng';
 import {createBalanceMancala,validateMancalaRuntime,getMancalaPublicView,buildMancalaObservation,chooseMancalaAction,placeMancala,autoPlaceMancala,sowMancala,mancalaMovePreview,burnMancalaPreview,canPreviewMancala,planMancalaTrap,getMancalaResult,mancalaColorName,type MancalaMovePreview}from './engine';
 if(typeof document!=='undefined')void import('./style.css');
 type PublicView=ReturnType<typeof getMancalaPublicView>;
-const tones=['#e5ca73','#86accb','#bf8d75','#94b68c','#b79aca','#c38d9d','#9ac4bd','#ccad8b'];
-const slotTones={RED:'#6d393c',BLUE:'#274b6a',GREEN:'#325d43',ANGEL:'#e6e1ca',DEMON:'#1b1a23'};
+const tones=['var(--riso-red)','var(--riso-blue)','var(--riso-green)','var(--riso-yellow)','color-mix(in srgb, var(--riso-red) 55%, var(--paper-card))','color-mix(in srgb, var(--riso-blue) 55%, var(--paper-card))','color-mix(in srgb, var(--riso-green) 55%, var(--paper-card))','color-mix(in srgb, var(--riso-yellow) 55%, var(--paper-card))'];
+const slotTones={RED:'color-mix(in srgb, var(--riso-red) 16%, var(--paper-card))',BLUE:'color-mix(in srgb, var(--riso-blue) 16%, var(--paper-card))',GREEN:'color-mix(in srgb, var(--riso-green) 16%, var(--paper-card))',ANGEL:'var(--paper-card)',DEMON:'var(--ink)'};
 const pos=(i:number)=>({x:310+246*Math.cos(-Math.PI/2+i*Math.PI/7),y:202+135*Math.sin(-Math.PI/2+i*Math.PI/7)});
 const signed=(v:number)=>(v>0?'+':'')+v;
 export function MancalaBoard({view,selected,preview,onSelect,onHover}:{view:PublicView;selected?:number;preview?:MancalaMovePreview|null;onSelect?:(slot:number)=>void;onHover?:(slot:number|null)=>void}){
@@ -15,8 +15,8 @@ export function MancalaBoard({view,selected,preview,onSelect,onHover}:{view:Publ
  return <div className="mc-table"><svg className="mc-ring" viewBox="0 0 620 410" role="img" aria-label="十四格公开播棋盘，棋子顺序自上到下从左到右"><ellipse cx="310" cy="202" rx="246" ry="135" className="mc-track"/>
   {preview&&<path d={'M '+pos(preview.from).x+' '+pos(preview.from).y+' '+preview.path.map(i=>'L '+pos(i).x+' '+pos(i).y).join(' ')} className="mc-route"/>}
   {view.slots.map((color,i)=>{const {x,y}=pos(i),stack=view.board[i]!,end=preview?.to===i,legal=view.legal.includes(i),chosen=selected===i;return <g data-game-tooltip={color==='ANGEL'?'balanceMancala.angel':color==='DEMON'?'balanceMancala.devil':'balanceMancala.color'} key={i} data-testid={`mc-slot-${i}`} data-legal={legal} data-owner-last={stack.at(-1)??''} role={onSelect?'button':undefined} tabIndex={onSelect?0:undefined} aria-label={`${i+1}槽${mancalaColorName(color)}，${stack.length}子${legal?'，可选':''}`} onClick={()=>onSelect?.(i)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect?.(i);}}} onMouseEnter={()=>onHover?.(i)} onMouseLeave={()=>onHover?.(null)} className={`mc-slot ${legal?'legal':''} ${chosen?'selected':''} ${end?'destination':''}`}>
-    <rect x={x-33} y={y-30} width="66" height="60" rx="9" fill={slotTones[color]}/><text x={x} y={y-19} textAnchor="middle" className={color==='ANGEL'?'mc-dark-label':''}>{i+1} · {color==='ANGEL'?'天使':color==='DEMON'?'恶魔':mancalaColorName(color)}</text>
-    {stack.map((id,j)=><g key={j}><circle cx={x-23+(j%6)*9.2} cy={y-10+Math.floor(j/6)*7} r="3.2" fill={tones[actor(id).seat-1]}/><title>{`第${j+1}枚：${actor(id).name}`}</title></g>)}<text x={x} y={y+26} textAnchor="middle" className={color==='ANGEL'?'mc-dark-label':''}>{stack.length} 子 {end?'◀':''}</text>
+    <rect x={x-33} y={y-30} width="66" height="60" rx="9" fill={slotTones[color]}/><text x={x} y={y-19} textAnchor="middle" className={color==='DEMON'?'mc-light-label':'mc-dark-label'}>{i+1} · {color==='ANGEL'?'天使':color==='DEMON'?'恶魔':mancalaColorName(color)}</text>
+    {stack.map((id,j)=><g key={j}><circle cx={x-23+(j%6)*9.2} cy={y-10+Math.floor(j/6)*7} r="3.2" fill={tones[actor(id).seat-1]}/><title>{`第${j+1}枚：${actor(id).name}`}</title></g>)}<text x={x} y={y+26} textAnchor="middle" className={color==='DEMON'?'mc-light-label':'mc-dark-label'}>{stack.length} 子 {end?'◀':''}</text>
    </g>;})}
   <text className="mc-center-title" x="310" y="176" textAnchor="middle">2 × 最低色 − 最高色</text>
   <text x="310" y="200" textAnchor="middle">{preview?`末子：${actor(preview.ownerId).name}`:'全堆抓取 · 先入先撒'}</text>

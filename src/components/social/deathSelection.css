@@ -1,26 +1,26 @@
 .death-game-selection{min-width:0}
-.phase-focus-frame .death-selection-heading h2{margin:0 0 8px;font-size:24px;line-height:1.5;font-weight:500;color:#e1e3ca;letter-spacing:.06em}
+.phase-focus-frame .death-selection-heading h2{margin:0 0 8px;font-size:24px;line-height:1.5;font-weight:500;color:var(--ink);letter-spacing:.06em}
 .phase-focus-frame .death-selection-heading .season-copy{margin:0;line-height:1.75;font-size:12px}
 .phase-focus-frame .death-game-selection .death-choice-cards{margin:15px 0 0;gap:11px}
 .phase-focus-frame .death-game-selection .death-choice-card{min-width:0;min-height:184px;padding:17px 14px;gap:13px;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
-.phase-focus-frame .death-game-selection .death-choice-card:hover{background:#253524;border-color:#aeb996}
-.phase-focus-frame .death-game-selection .death-choice-card.is-selected{border-color:#dfc983;background:#283624;box-shadow:inset 0 0 0 1px #dfc983}
+.phase-focus-frame .death-game-selection .death-choice-card:hover{background:var(--paper-canvas);border-color:var(--ink-line)}
+.phase-focus-frame .death-game-selection .death-choice-card.is-selected{border-color:var(--ink);background:color-mix(in srgb, var(--riso-green) 10%, var(--paper-card));box-shadow:var(--press-shadow)}
 .death-choice-card-meta{display:flex;align-items:center;justify-content:space-between;gap:7px;width:100%;flex-wrap:wrap}
-.phase-focus-frame .death-choice-card-meta small{font-size:9px;line-height:1.5;color:#83967c}
-.death-choice-card-meta>span{padding:3px 5px;border:1px solid #56634a;color:#bcc7a8;font-size:9px;line-height:1.5}
-.phase-focus-frame .death-game-selection .death-choice-card>b{font-size:17px;line-height:1.6;color:#e2e3ca;font-weight:500}
-.death-choice-description{font-size:11px;line-height:1.8;color:#afbea3}
-.death-choice-card-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;width:100%;margin-top:auto;padding-top:9px;border-top:1px solid #3e5038;color:#869d7f;font-size:10px;line-height:1.6}
-.death-choice-card.is-selected .death-choice-card-state{color:#e0cf91}
-.phase-focus-frame .death-choice-card-state small{font-size:9px;line-height:1.5;color:#d0c48e}
+.phase-focus-frame .death-choice-card-meta small{font-size:9px;line-height:1.5;color:var(--ink-muted)}
+.death-choice-card-meta>span{padding:3px 5px;border:1px solid var(--ink-line);color:var(--ink-muted);font-size:9px;line-height:1.5}
+.phase-focus-frame .death-game-selection .death-choice-card>b{font-size:17px;line-height:1.6;color:var(--ink);font-weight:500}
+.death-choice-description{font-size:11px;line-height:1.8;color:var(--ink-muted)}
+.death-choice-card-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px;width:100%;margin-top:auto;padding-top:9px;border-top:1px solid var(--ink-line);color:var(--ink-muted);font-size:10px;line-height:1.6}
+.death-choice-card.is-selected .death-choice-card-state{color:var(--text-accent)}
+.phase-focus-frame .death-choice-card-state small{font-size:9px;line-height:1.5;color:var(--text-accent)}
 .death-choice-controls{display:flex;align-items:center;gap:12px;margin-top:17px;flex-wrap:wrap}
 .phase-focus-frame .death-choice-controls .button{min-height:43px;margin:0;padding:9px 13px;white-space:normal;font-size:11px;line-height:1.6;cursor:pointer}
 .phase-focus-frame .death-choice-controls .button:disabled{cursor:default;opacity:.5}
-.phase-focus-frame .death-choice-controls .death-choice-recommend{color:#b5c4a7;border-color:#526447;background:#152219;box-shadow:none}
-.death-choice-current{flex:1;min-width:130px;margin:0;color:#94a88c;font-size:11px;line-height:1.7;overflow-wrap:anywhere}
-.death-choice-current b{color:#e4d498;font-weight:500}
+.phase-focus-frame .death-choice-controls .death-choice-recommend{color:var(--ink-muted);border-color:var(--ink-line);background:var(--paper-canvas);box-shadow:none}
+.death-choice-current{flex:1;min-width:130px;margin:0;color:var(--ink-muted);font-size:11px;line-height:1.7;overflow-wrap:anywhere}
+.death-choice-current b{color:var(--text-accent);font-weight:500}
 .phase-focus-frame .death-choice-controls .death-choice-confirm{padding-right:18px;padding-left:18px;font-size:12px}
-.death-choice-help{margin:9px 0 0;color:#809579;font-size:10px;line-height:1.8}
+.death-choice-help{margin:9px 0 0;color:var(--ink-muted);font-size:10px;line-height:1.8}
 @media(min-width:1000px) and (max-height:760px){
  .phase-focus-frame .death-selection-heading h2{font-size:22px;margin-bottom:6px}
  .phase-focus-frame .death-game-selection .death-choice-cards{margin-top:12px}
@@ -41,3 +41,10 @@
  .phase-focus-frame .death-choice-controls .death-choice-recommend{font-size:10px}
  .phase-focus-frame .death-choice-controls .death-choice-confirm{font-size:11px;padding-right:9px;padding-left:9px}
 }
+
+/* v4.3-M1 · warm paper binding, public presentation only. */
+.phase-focus-frame .death-selection-heading h2,.phase-focus-frame .death-game-selection .death-choice-card>b{font-family:var(--font-serif);color:var(--ink);font-weight:600}
+.phase-focus-frame .death-game-selection .death-choice-card{border:2px solid var(--ink);border-radius:9px;background:var(--paper-card);box-shadow:var(--press-shadow)}
+.phase-focus-frame .death-game-selection .death-choice-card.is-selected{background:color-mix(in srgb,var(--riso-yellow) 18%,var(--paper-card));border-color:var(--ink)}
+.death-choice-card-meta>span{background:var(--paper-recess);color:var(--riso-blue);font-family:var(--font-mono);border-radius:4px}
+.death-choice-card.is-selected .death-choice-card-state{color:var(--text-success)}

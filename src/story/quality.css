@@ -1,40 +1,40 @@
 .quality-badge{display:inline-block;flex:none;vertical-align:middle;max-width:100%;overflow:visible}
-.quality-potato-portrait{filter:drop-shadow(2px 3px 0 #51492e36)}
-.v421-quality-dossier.v32-dossier-desk{padding-top:16px;padding-bottom:16px;gap:8px;background:radial-gradient(ellipse at 65% 15%,#c1ba9466,transparent 68%),repeating-linear-gradient(2deg,#82734f 0 2px,#887952 2px 4px)}
+.quality-potato-portrait{filter:none}
+.v421-quality-dossier.v32-dossier-desk{padding-top:16px;padding-bottom:16px;gap:8px;background:var(--paper-canvas)}
 .v421-quality-dossier .v32-folder-tab{padding:5px 16px;letter-spacing:.1em}
 .v421-quality-dossier .v32-dossier-heading{padding:3px 10px 8px;gap:16px}
 .v421-quality-dossier .v32-dossier-heading h1{font-size:clamp(19px,2.05vw,28px);letter-spacing:.025em;line-height:1.45;margin:3px 0 4px;overflow-wrap:anywhere}
-.v421-quality-dossier .v32-dossier-heading p{font-size:12px;line-height:1.65;color:#313c2d}
+.v421-quality-dossier .v32-dossier-heading p{font-size:12px;line-height:1.65;color:var(--ink)}
 .v421-quality-dossier .coldroom-dossier-number{font-size:10px;letter-spacing:.07em}
 .v421-quality-dossier .coldroom-dossier-potato{width:68px;height:77px;flex:0 0 68px}
 .v421-quality-dossier .v32-case-stamp{padding:5px 12px;gap:3px;flex:none}
 .v421-quality-dossier .v32-dossier-layout{grid-template-columns:226px minmax(0,1fr);gap:22px;padding:8px 6px;min-height:0}
 .v421-quality-dossier .v32-background-files{gap:12px;padding:0 4px}
-.v421-quality-dossier .v32-background-card{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;text-align:left;gap:7px;padding:8px 9px;border-color:#716846;background:linear-gradient(110deg,#c3b58b,#afa176);box-shadow:3px 4px #4c4934;transform:rotate(-.6deg)}
+.v421-quality-dossier .v32-background-card{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;text-align:left;gap:7px;padding:8px 9px;border-color:var(--ink-line);background:var(--paper-card);box-shadow:var(--press-shadow);transform:rotate(-.6deg)}
 .v421-quality-dossier .v32-background-card:nth-child(2){transform:rotate(.6deg)}
 .v421-quality-dossier .v32-background-card:nth-child(3){transform:rotate(-.5deg)}
-.v421-quality-dossier .v32-background-card.selected{background:linear-gradient(110deg,#eee0b8,#d7c89d);border-color:#304d3b;box-shadow:4px 5px #3c4b35;transform:none}
+.v421-quality-dossier .v32-background-card.selected{background:color-mix(in srgb, var(--riso-green) 10%, var(--paper-card));border-color:var(--ink);box-shadow:var(--press-shadow);transform:none}
 .v421-quality-dossier .v32-background-card:before{left:12px;top:-7px;width:50px;height:14px}
 .v421-quality-dossier .v32-background-card .quality-potato-portrait{width:72px;height:90px;max-width:100%}
 .v421-quality-dossier .quality-card-caption{display:flex;flex-direction:column;gap:4px;min-width:0;overflow-wrap:anywhere}
-.v421-quality-dossier .quality-card-caption small{font-size:9px;line-height:1.5;letter-spacing:.04em;color:#47513a}
-.v421-quality-dossier .quality-card-caption b{font-size:14px;line-height:1.5;color:#273c2c}
-.v421-quality-dossier .quality-card-caption>span{font-size:10px;line-height:1.65;color:#56573d}
+.v421-quality-dossier .quality-card-caption small{font-size:9px;line-height:1.5;letter-spacing:.04em;color:var(--ink-muted)}
+.v421-quality-dossier .quality-card-caption b{font-size:14px;line-height:1.5;color:var(--text-success)}
+.v421-quality-dossier .quality-card-caption>span{font-size:10px;line-height:1.65;color:var(--ink-muted)}
 .v421-quality-dossier .v32-paperclip{height:25px;right:9px;top:-6px}
 .v421-quality-dossier .v32-dossier-sheet{padding:16px 21px;gap:12px}
 .v421-quality-dossier .v32-dossier-sheet>header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:9px;flex:none}
-.v421-quality-dossier .v32-dossier-sheet>header>div>span{font-size:10px;letter-spacing:.09em;color:#536044}
+.v421-quality-dossier .v32-dossier-sheet>header>div>span{font-size:10px;letter-spacing:.09em;color:var(--ink-muted)}
 .v421-quality-dossier .v32-dossier-sheet h2{font-size:25px;letter-spacing:.05em;line-height:1.4;margin:3px 0}
-.v421-quality-dossier .v32-dossier-sheet>header p{font-size:10px;color:#596048;line-height:1.5}
+.v421-quality-dossier .v32-dossier-sheet>header p{font-size:10px;color:var(--ink-muted);line-height:1.5}
 .v421-quality-dossier .quality-sheet-mark{display:flex;flex-direction:column;align-items:center;gap:3px;flex:none}
-.v421-quality-dossier .quality-sheet-mark small{font-size:9px;color:#576046;line-height:1.5}
+.v421-quality-dossier .quality-sheet-mark small{font-size:9px;color:var(--ink-muted);line-height:1.5}
 .v421-quality-dossier .quality-sheet-mark svg{width:35px;height:35px}
-.v421-quality-dossier .v32-dossier-sheet-body{grid-template-columns:minmax(0,1.5fr) minmax(170px,.85fr);gap:24px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#758266 #d4c9a4;padding:1px 3px 4px 0}
+.v421-quality-dossier .v32-dossier-sheet-body{grid-template-columns:minmax(0,1.5fr) minmax(170px,.85fr);gap:24px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ink-muted) var(--paper-recess);padding:1px 3px 4px 0}
 .v421-quality-dossier .v32-dossier-account{gap:12px}
 .v421-quality-dossier .v32-dossier-sheet h3{font-size:12px;line-height:1.5;margin-bottom:7px;padding:4px 8px}
 .v421-quality-dossier .v32-dossier-sheet p,.v421-quality-dossier .v32-dossier-sheet ul{font-size:12px;line-height:1.8}
 .v421-quality-dossier .v32-dossier-sheet ul{gap:4px;padding-left:19px}
-.v421-quality-dossier .v32-specialty{padding:11px;gap:8px;box-shadow:2px 3px #74765455}
+.v421-quality-dossier .v32-specialty{padding:11px;gap:8px;box-shadow:none}
 .v421-quality-dossier .v32-specialty>span{font-size:10px;padding-bottom:6px;line-height:1.5}
 .v421-quality-dossier .v32-specialty>.quality-badge{width:57px;height:57px}
 .v421-quality-dossier .v32-specialty h3{font-size:15px;margin:0;padding:4px 0;line-height:1.5}
@@ -99,3 +99,8 @@
  .v421-quality-dossier .v32-case-memo p{font-size:10px;line-height:1.8}
  .v421-quality-dossier .v32-dossier-footer{padding:4px 0 2px;gap:9px}
 }
+
+/* v4.3-M1 · warm paper binding, public presentation only. */
+.v421-quality-dossier.v32-dossier-desk{background:var(--paper-recess)}
+.v421-quality-dossier .v32-background-card{border-color:var(--ink);border-radius:7px}
+.v421-quality-dossier .v32-background-card.selected{background:color-mix(in srgb,var(--riso-yellow) 20%,var(--paper-card))}

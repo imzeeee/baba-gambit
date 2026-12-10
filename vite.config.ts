@@ -23,6 +23,10 @@ export default defineConfig({
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(path.endsWith('/src/art/risoArt.tsx')||path.endsWith('/src/art/foodMood.ts'))return 'riso-contracts';
+        if(path.endsWith('/src/art/foodDesigns.tsx'))return 'riso-food-designs';
+        if(path.endsWith('/src/art/storyScenes.tsx'))return 'riso-scenes';
+        if(path.endsWith('/src/art/ArtGallery.tsx'))return 'riso-gallery';
         if(path.endsWith('/src/components/GameTooltip.tsx'))return 'tooltip-views';
         if(path.endsWith('/src/components/tooltipState.ts')||path.endsWith('/src/data/tooltipCatalog.ts'))return 'tooltip-contracts';
         if(path.endsWith('/src/data/tooltips/gamesA.ts'))return 'tooltip-data-a';
@@ -42,7 +46,8 @@ export default defineConfig({
         if(path.endsWith('/src/story/appearance.tsx'))return 'coldroom-appearance';
         if(path.endsWith('/src/story/library.ts'))return 'coldroom-archive-state';
         if(path.endsWith('/src/story/campaign.ts'))return 'campaign-core';
-        if(/\/src\/story\/(FoodPortrait|StorySceneArt)\.tsx$/.test(path))return 'coldroom-art';
+        if(path.endsWith('/src/story/FoodPortrait.tsx'))return 'riso-portrait-views';
+        if(path.endsWith('/src/story/StorySceneArt.tsx'))return 'riso-story-views';
         if(path.endsWith('/src/story/ColdroomArchive.tsx'))return 'coldroom-archive';
         if(path.endsWith('/src/story/FoodFarewell.tsx'))return 'coldroom-receipts';
         if(path.endsWith('/src/components/StoryOverlay.tsx'))return 'coldroom-story';

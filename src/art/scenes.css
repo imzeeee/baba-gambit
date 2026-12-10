@@ -1,0 +1,9 @@
+.riso-story-art{background:var(--paper-card);color:var(--ink);shape-rendering:geometricPrecision}
+.riso-story-art path{stroke-linecap:round;stroke-linejoin:round}
+.riso-story-art text{font-family:var(--font-mono);text-shadow:none;letter-spacing:.02em}
+.riso-story-art .riso-color-plate{mix-blend-mode:multiply}
+.riso-story-art .food-glyph{transform-origin:50% 62%}
+.riso-story-art .coldroom-poison-fume{animation:riso-fume-breathe 5s ease-in-out infinite;transform-origin:center}
+@keyframes riso-fume-breathe{50%{opacity:.65;translate:0 -2px}}
+@media(prefers-reduced-motion:reduce){.riso-story-art *{animation:none!important;transition:none!important}}
+[data-reduced-motion=true] .riso-story-art *,.reduced-motion .riso-story-art *{animation:none!important;transition:none!important}
