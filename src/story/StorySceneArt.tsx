@@ -39,7 +39,7 @@ export default function StorySceneArt({sceneId,potatoStage=0,opponentId,opponent
  const opponent=parseFoodNumber(opponentFoodNumber)??parseFoodNumber(getFoodPreset(opponentId??'fresh-lemon')?.number)??17;
  const source=STORY_ART_OVERRIDES[known],[failed,setFailed]=useState(false);useEffect(()=>setFailed(false),[source]);
  const label=STORY_ART_LABELS[known]+(known==='intermission_final_eve'&&opponentName?`，对桌为${opponentName}`:'');
- return <svg className={`story-scene-art riso-story-art scene-${known} ${className}`.trim()} viewBox="0 0 960 480" role={decorative?undefined:'img'} aria-hidden={decorative||undefined} aria-labelledby={decorative?undefined:`${uid}-title`} data-story-art={known} data-riso-art="story" data-opponent-food={known==='intermission_final_eve'?String(opponent).padStart(2,'0'):undefined}>
+ return <svg className={`story-scene-art riso-story-art scene-${known} ${className}`.trim()} viewBox="0 0 960 480" preserveAspectRatio="xMidYMid meet" role={decorative?undefined:'img'} aria-hidden={decorative||undefined} aria-labelledby={decorative?undefined:`${uid}-title`} data-story-art={known} data-riso-art="story" data-opponent-food={known==='intermission_final_eve'?String(opponent).padStart(2,'0'):undefined}>
   {!decorative&&<title id={`${uid}-title`}>{label}</title>}
   {source&&!failed?<image href={source} x="0" y="0" width="960" height="480" preserveAspectRatio="xMidYMid meet" onError={()=>setFailed(true)}/>:<StoryScenes sceneId={known} stage={potatoStage} opponent={opponent} opponentId={opponentId} uid={uid}/>}
  </svg>;
