@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../tempo/timers';
 import GameTooltip from '../components/GameTooltip';
 import {MatchRegion} from '../v31/BattleDock';
 import {useEffect,useRef,useState} from 'react';
@@ -32,10 +33,10 @@ export default function MainGameView(props:MainMatchPluginProps&{gameId:NewMainI
   function signal(id:string,kind:TableSignalKind){try{const sent=sendMatchSignal(live.current,signals.current,id,kind,random.next);signalUpdate(sent.ui);update(sent.state);props.onTableSignal?.(sent.feedback);playSfx('click');}catch(e){setNotice(String(e));}}
   function dismiss(all=false){signalUpdate({...signals.current,highlight:all?[]:signals.current.highlight.slice(3)});checkpoint(live.current);}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{
+  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{
     if(live.current!==s)return;const next=resolveNewMain(s);const fresh=next.breaches.slice(s.breaches.length);
     if(fresh.length)signalUpdate({...signals.current,highlight:revealedBetrayalLines(next,fresh)});update(next);playSfx('reveal');
-  },650);return()=>window.clearTimeout(timer);},[s]);
+  },650);return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!signalUi.highlight.length&&!done.current){done.current=true;props.onComplete(getNewMainResult(s));}},[s,signalUi.highlight.length,props.onComplete]);
   const burn=()=>{try{const next=burnNewMain(live.current,human.id,target);if(!props.onBurnPiece(human.id,s.gameId==='commonsPlunder'?'CPL_PROTECT':'MEAN_PEEK')){setNotice('支付未成功，未启用特权。');return;}update(next);playSfx('chip');setNotice(s.gameId==='commonsPlunder'?'已烧1匹斯，本轮共筑收益防单人掠夺。':'已烧1匹斯；只能看到区间，可调整后最终封存一次。');}catch(e){setNotice(String(e));}};
   const last=s.history.at(-1),fog=s.modifier?.hideMidStats&&s.status!=='FINISHED';

@@ -1,0 +1,869 @@
+{
+  "source": "Exact original adapter before allocation-only optimization",
+  "rows": [
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 769,
+      "signature": "388646f54de2a88d315b57801ef75931fc6a902e2998cd813d6b3b5f2e3394d4"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 769,
+      "signature": "388646f54de2a88d315b57801ef75931fc6a902e2998cd813d6b3b5f2e3394d4"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3961,
+      "signature": "4ab51fa9523187ededf98b355a395be9d0003d860907f3df3da68f7bfba23392"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3961,
+      "signature": "28002c4e240e1d9e16eafd3296f9283d513fdb89ae5f25703cb57b5a6b86b630"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 10695,
+      "signature": "531e84dd89c8144721c7d5439b08d9c3c6f8baf2383024c6ba075ca2a3efc2a0"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 10689,
+      "signature": "782e19607082005ce018cf3eae275df5f0a91f5d054a945483a0e4b61633f37e"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 713,
+      "signature": "1eb4492315e8130820d9cbedfa70c86a4d89274d44cd337dc7b4e61db5390539"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 713,
+      "signature": "1eb4492315e8130820d9cbedfa70c86a4d89274d44cd337dc7b4e61db5390539"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3568,
+      "signature": "f4f9adfb16413375b5b5fb26805e59a744e4a2da8f9f369c0e6d567d4eb75891"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3584,
+      "signature": "1116eb16875b42c7b27a959416a843f9fee1f9ed09accaed28871a2ebd88bfc9"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9447,
+      "signature": "9a774a7a7096d1c64ff0c1e67564adbe131a23668e10476d08c62ece4865709b"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9459,
+      "signature": "39e6b07c2a437a0c41f5f9aec06fa1140a98762efc0a9fe6e83fb69244514c55"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 721,
+      "signature": "0f0c483900b5d9d69fcd5d679d9279eae5c7e3fc771c635ab8a5430b593e56a1"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 721,
+      "signature": "0f0c483900b5d9d69fcd5d679d9279eae5c7e3fc771c635ab8a5430b593e56a1"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3637,
+      "signature": "1677a34fe0990176133385203ebbc1bfe1777f4070c7c318e5ddbb94d7403883"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3633,
+      "signature": "531d74af2f49eae55688458f2416ae6be9f3e0257b3f1360f89ac0d11e909207"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9700,
+      "signature": "2bfb59d8e482a4a0dbd9b326d418a6e1a60d0197be9d2bf5b9a2863b138f5987"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9697,
+      "signature": "5c873772115a4a4b316e3d866672514cfbf210fcea954f924924981227452d98"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 712,
+      "signature": "b3810cdd14816c1dba4cf265a7f58080678dde28d190a7f63480d8835a36574e"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 712,
+      "signature": "b3810cdd14816c1dba4cf265a7f58080678dde28d190a7f63480d8835a36574e"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3510,
+      "signature": "583f6955145131dfe7073b8e2d7681359f23eb0737b7a9c3c1fe898cadd6a614"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3519,
+      "signature": "8610b72355f14dab90e633fa94e83fb6711db114eb2cd093ef5b4a1ea957d7fb"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9279,
+      "signature": "587285bdd27f43fc550de92b8cdc5e0d45ea081996445103c59326288725635d"
+    },
+    {
+      "count": 4,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9306,
+      "signature": "14eda1be23f0cc61b2d9c1d4dcafe2054bc6e7d8bb74d7678f0fbd020e2d6bb3"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 769,
+      "signature": "0763fea07675e06548ee75be8ea870e380c2244ca5bc76b3e908bcdd30978843"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 769,
+      "signature": "0763fea07675e06548ee75be8ea870e380c2244ca5bc76b3e908bcdd30978843"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3961,
+      "signature": "6873532a6e64e46af911bb2b7ea2ed9273940a2af55858bfa2851127a3ec1c99"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3961,
+      "signature": "80079e069071474fb2991850475a425bf7051e9e2bfce28ed2874e0fbcb5e198"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 10703,
+      "signature": "ede8774f006943621fd4d85e330e9a389800a6d25d859df76993d1246fab964a"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 10683,
+      "signature": "284e69917debd528d8621f8e35bae409e9ac9c64793367e1e119b7c3694c024d"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 710,
+      "signature": "7c00b42133c93d6fbcb7483e804967a68413667f89380ff95f9abfde1bb3d674"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 710,
+      "signature": "7c00b42133c93d6fbcb7483e804967a68413667f89380ff95f9abfde1bb3d674"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3568,
+      "signature": "d933a15c6ac1a272abbdaf1ce098bf6ed8e832d7e2385e0f39c10fc124a4a95c"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3577,
+      "signature": "f6de90e6f3ed0748bf9cca9275a5a0aa0c5c1faeeca6706439fa0bf49daccfc2"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9466,
+      "signature": "fd60617734e980b4f6f906fa04a5b31806c61c97dbcc562ae426104da33d88a3"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9497,
+      "signature": "cd7e3413e9282b82bc0b47fcefb9f878824e212d50018c07395f6084e5bcb47e"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 721,
+      "signature": "ecd918b6245d4cdebae5666c0aee1f91316ceabb6d69bc5e58474b4dba5bccef"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 721,
+      "signature": "ecd918b6245d4cdebae5666c0aee1f91316ceabb6d69bc5e58474b4dba5bccef"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3658,
+      "signature": "1cfa7100c4f9725fefb71896740be7dddd4c30960da8d5e283d12255d8a1043f"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3658,
+      "signature": "7040d94fae5ba32e4dc1948b97c6e5c349b6ae80a3280e5dfafc016583075c9a"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9763,
+      "signature": "b48eafb5575d15f1df0950afd692234d8c96764c27e5561a4aa4b1a5f0ec3ae4"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9744,
+      "signature": "794c2ef0446f8ea067596a379957f92d6d1168e554a1de9dfdfaec50f4479799"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 716,
+      "signature": "2a9c0424adc1b9b9ed0ad2ac6968bfb088de8ad599411d4e924c4e194a2982b0"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 716,
+      "signature": "2a9c0424adc1b9b9ed0ad2ac6968bfb088de8ad599411d4e924c4e194a2982b0"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3569,
+      "signature": "aa1a88e8ab2824ee1d4d1efd625af5be4517dd97a8af5f74a4452fa70e9342ed"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3551,
+      "signature": "c5a403de711c2e8aaee083106a239e98a7043d9124c399b74fc4683ad8640f0f"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 9357,
+      "signature": "e1ef0cbb1e9a31270bacf63ad0a136c7edd8cc20aed925fff56a1dede7aeb789"
+    },
+    {
+      "count": 4,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 9345,
+      "signature": "fd7abbbb90a8d0d8964a54bd1f298cab9169c79f3a2f4cd06c97144911fb407f"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 769,
+      "signature": "cdeab7a1d6d942fdbf3e40f330f2e782ab5290d9bf67b96615b8c2cb3ecf0912"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 769,
+      "signature": "cdeab7a1d6d942fdbf3e40f330f2e782ab5290d9bf67b96615b8c2cb3ecf0912"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3841,
+      "signature": "87d867a3744536232b3e3f414176e46ce73577a4ab49e718e5ecea5350ec77c8"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3841,
+      "signature": "87d867a3744536232b3e3f414176e46ce73577a4ab49e718e5ecea5350ec77c8"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 10241,
+      "signature": "31e2d47160f78d0edf57e1b28f24f9649d3d055a09d6052638370046d9f6f166"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 10241,
+      "signature": "31e2d47160f78d0edf57e1b28f24f9649d3d055a09d6052638370046d9f6f166"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 663,
+      "signature": "2d339fc40ad3df1bf4130a7c1c6f448b4a62dbfa5252d00c0afeea2389ac0b1f"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 663,
+      "signature": "2d339fc40ad3df1bf4130a7c1c6f448b4a62dbfa5252d00c0afeea2389ac0b1f"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3285,
+      "signature": "5bb6aaeeb74788b4659ba791d372a8315d54846ff3e60ad7ec8504c7bf69f533"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3302,
+      "signature": "a8b24869a6ada092063422ea8e8cbd432d053714f8e433a1da4a1b4f7a247879"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8712,
+      "signature": "7229b7f383c59f4189e16e95371952d31ecd8bef3f23b16516b24e51626df24a"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8706,
+      "signature": "5db27d57ccb6cab43a56b057d8264e1b28b88dd8344b1891861a8f2898431d82"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 673,
+      "signature": "cbf5acc437d06d83ebb3c55df89496d5c9657bd2ae01a93f71238dc6021ec975"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 673,
+      "signature": "cbf5acc437d06d83ebb3c55df89496d5c9657bd2ae01a93f71238dc6021ec975"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3343,
+      "signature": "b417ba16491bea689098759fa75df3c76dfe9b90bce04dd62c33a95d4337658e"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3343,
+      "signature": "299311ed007f765135318f137288c4ce1281d234f04a6a355112a5af06b71f96"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8916,
+      "signature": "383acf34b85cef588e95b3fe7e9b39ce9b7e01e4ca74ad002a72a25a4fa766c7"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8916,
+      "signature": "aced82b650eee4e5c87559854f540e60dbe0f36c26bdb233efca06e031de73d4"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 663,
+      "signature": "2d339fc40ad3df1bf4130a7c1c6f448b4a62dbfa5252d00c0afeea2389ac0b1f"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 663,
+      "signature": "2d339fc40ad3df1bf4130a7c1c6f448b4a62dbfa5252d00c0afeea2389ac0b1f"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3285,
+      "signature": "5bb6aaeeb74788b4659ba791d372a8315d54846ff3e60ad7ec8504c7bf69f533"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3302,
+      "signature": "a8b24869a6ada092063422ea8e8cbd432d053714f8e433a1da4a1b4f7a247879"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8616,
+      "signature": "e46d0819706965a7de2ebd2d074272f2b6c64b76f0c39c5d3753ebf49d5fb85d"
+    },
+    {
+      "count": 6,
+      "seed": 21,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8631,
+      "signature": "21a80c9e28f6e0d759d8bccbc7a16b09dbf7908893c61ca0d624da7c73d447e6"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 769,
+      "signature": "2a95dfca2902922effd54491273e14b7bde7cc98ac61ef7b55bdf7dca7fc4bdf"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 769,
+      "signature": "2a95dfca2902922effd54491273e14b7bde7cc98ac61ef7b55bdf7dca7fc4bdf"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3841,
+      "signature": "73b718945014fdea87671185827a4a0418b43cf2b2225310cc471c60c5abb485"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3841,
+      "signature": "73b718945014fdea87671185827a4a0418b43cf2b2225310cc471c60c5abb485"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 10241,
+      "signature": "35455bd0da9b68f6d550af17ae6e49fb5de57df06943a19a70abed2aa0020916"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 0,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 10241,
+      "signature": "35455bd0da9b68f6d550af17ae6e49fb5de57df06943a19a70abed2aa0020916"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 664,
+      "signature": "591b52175e883dbe95827c4770f4b2f6a571050209522f59faa3d52f1daeabc5"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 664,
+      "signature": "591b52175e883dbe95827c4770f4b2f6a571050209522f59faa3d52f1daeabc5"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3298,
+      "signature": "e3c342aa69e83646009d068e6b29859f3e4f4fc3da2718a210780aa7a2817c45"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3298,
+      "signature": "f12d4dfc4f242570d94dd599eb9425264724f7705b422c86549bd8b9c87a5613"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8715,
+      "signature": "3c68f6dd49b51f074ba60ff098c08284f9a7a8b6961469fe55fd1bfabefaf15c"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 1,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8731,
+      "signature": "a7203b98cce21ec723586350a7241069da8d5a1c13119fd0e84f4dd34d1c1f63"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 673,
+      "signature": "5b2e0e8110df8499a7d80c0623bfd21f4a531d827b7332d3d8b219213e78b893"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 673,
+      "signature": "5b2e0e8110df8499a7d80c0623bfd21f4a531d827b7332d3d8b219213e78b893"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3356,
+      "signature": "9b577ca5b097f11b6a21b5152df112df6ad3fa805ebb7a4bb5ae9d39986fe632"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3356,
+      "signature": "dd5daa70748358112929d866a1afc24cff2ec8c063c5c4107e04070c756ed81f"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8949,
+      "signature": "245800b74356193e560ebf36cf94300d063490c68aa10b0ac82213c1b02f3f67"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 2,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8949,
+      "signature": "1feed19f4a1110454000a10d0a10a81baa204d84dc991e295bc8177dc03616ec"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": false,
+      "draws": 664,
+      "signature": "591b52175e883dbe95827c4770f4b2f6a571050209522f59faa3d52f1daeabc5"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "rookie",
+      "profile": true,
+      "draws": 664,
+      "signature": "591b52175e883dbe95827c4770f4b2f6a571050209522f59faa3d52f1daeabc5"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": false,
+      "draws": 3298,
+      "signature": "e3c342aa69e83646009d068e6b29859f3e4f4fc3da2718a210780aa7a2817c45"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "pro",
+      "profile": true,
+      "draws": 3298,
+      "signature": "f12d4dfc4f242570d94dd599eb9425264724f7705b422c86549bd8b9c87a5613"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": false,
+      "draws": 8749,
+      "signature": "5e203f235b9f9f8aa3585f09c49003278cc8af72ae805ec3373292ca152315da"
+    },
+    {
+      "count": 6,
+      "seed": 414,
+      "stage": 3,
+      "difficulty": "god",
+      "profile": true,
+      "draws": 8756,
+      "signature": "153fb503db7aafa4aa85a61cb85ec2154a0ea7d51fb8b0406677549685dc3cb3"
+    }
+  ]
+}

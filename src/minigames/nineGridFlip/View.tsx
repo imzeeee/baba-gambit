@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -27,7 +28,7 @@ export default function NineGridFlipView(props:MinigamePluginProps){
   function update(next:NineGridFlipState){const before=current.current;const publish=()=>{if(current.current!==before)return;current.current=next;checkpoint(next);setState(next);};if(next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:flip:${next.round}`,'九宫归属终裁即将揭晓',publish);else publish();}
   function place(cell:number){if(gate.pending())return;try{if(!selected)return;update(placeFlipCard(current.current,human.id,selected.id,cell));setSelectedId('');setNotice('');if(!gate.pending())playSfx('card');}catch(error){setNotice(error instanceof Error?error.message:'不能落在这里。');}}
   useEffect(()=>{checkpoint(current.current);},[]);
-  useEffect(()=>{if(state.status!=='PLAYING'||state.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==state)return;const move=chooseFlipMove(buildFlipObservation(state,npc.id),rng.next);update(placeFlipCard(state,npc.id,move.cardId,move.cell));if(!gate.pending())playSfx('reveal');},500);return()=>window.clearTimeout(timer);},[state]);
+  useEffect(()=>{if(state.status!=='PLAYING'||state.turn===human.id)return;const timer=setAiTimeout(()=>{if(current.current!==state)return;const move=chooseFlipMove(buildFlipObservation(state,npc.id),rng.next);update(placeFlipCard(state,npc.id,move.cardId,move.cell));if(!gate.pending())playSfx('reveal');},500);return()=>clearAiTimeout(timer);},[state]);
   useEffect(()=>{if(state.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getFlipResult(state));}},[state,props.onComplete]);
   function peek(){try{const next=peekFlip(current.current,human.id);if(!props.onBurnPiece(human.id,`FLIP_PEEK:${state.round}`)){setNotice('支付未成功，未透露暗牌。');return;}update(next);setNotice('已烧1匹斯，最高总值暗牌已持续标记。');playSfx('chip');}catch(error){setNotice(error instanceof Error?error.message:'未支付。');}}
   return <section className="main-plugin m3-death m5-flip"><MatchRegion target="records"><div className="main-header"><div><span className="section-label">DEATH MATCH / NINE GRID FLIP</span><h1>九宫翻色棋</h1></div><span>第 {state.round} / 9 手</span></div></MatchRegion>

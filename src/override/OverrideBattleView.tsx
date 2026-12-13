@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../tempo/timers';
 import { useEffect, useRef, useState } from 'react';
 import { cardColor, getPublicView, type CardColor, type CardValue } from '../minigames/blackAndWhite/engine';
 import type { EmotionState } from '../types/game';
@@ -65,31 +66,31 @@ export default function OverrideBattleView({ battle, model, developerMode, decis
     commandLock.current = null;
     if (match.status !== 'PLAYING' || match.turn !== 'ai') return;
     const command = callbacks.current.onBossPlay;
-    const timer = window.setTimeout(() => { command(); playSfx('card'); }, 650);
-    return () => window.clearTimeout(timer);
+    const timer = setAiTimeout(() => { command(); playSfx('card'); }, 650);
+    return () => clearAiTimeout(timer);
   }, [battle.id, battle.revision, match.status, match.turn]);
 
   useEffect(() => {
     if (match.status !== 'AWAITING_REVEAL') return;
     const command = callbacks.current.onReveal;
-    const timer = window.setTimeout(() => { command(); playSfx('reveal'); }, 800);
-    return () => window.clearTimeout(timer);
+    const timer = setAiTimeout(() => { command(); playSfx('reveal'); }, 800);
+    return () => clearAiTimeout(timer);
   }, [battle.id, battle.revision, match.status]);
 
   useEffect(() => {
     if (!pulse) return;
-    const timer = window.setTimeout(() => setPulse(null), 450);
-    return () => window.clearTimeout(timer);
+    const timer = setAiTimeout(() => setPulse(null), 450, 'transition');
+    return () => clearAiTimeout(timer);
   }, [pulse]);
 
   useEffect(() => {
     if (!drawing) return;
     const command = callbacks.current.onTiebreak;
-    const timer = window.setTimeout(() => {
+    const timer = setAiTimeout(() => {
       command();
       drawingLock.current = false; setDrawing(false); playSfx('reveal');
     }, 800);
-    return () => window.clearTimeout(timer);
+    return () => clearAiTimeout(timer);
   }, [drawing, battle.id]);
 
   function buy(rule: OverrideRule) {

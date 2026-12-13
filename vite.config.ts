@@ -1,9 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import {mkdirSync,writeFileSync} from 'node:fs';
+import {offlineBuildPlugin} from './tools/pwa/offlineBuild';
 
 export default defineConfig({
-  plugins: [react(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
+  plugins: [react(),offlineBuildPlugin(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
     // The release budget is enforced for future registrations, not merely hidden by a warning limit.
     for(const asset of Object.values(bundle))if(asset.type==='asset'&&asset.fileName.endsWith('.css')&&Buffer.byteLength(asset.source)>=500_000)this.error(`CSS ${asset.fileName} reached the 500 kB release budget.`);
     const chunks=Object.values(bundle).filter(c=>c.type==='chunk');
@@ -23,6 +24,11 @@ export default defineConfig({
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(path.includes('/src/audio/'))return 'warm-bgm';
+        if(path.endsWith('/src/store/usePreferencesStore.ts'))return 'preferences-contracts';
+        if(path.includes('/src/tempo/'))return path.endsWith('.tsx')?'tempo-views':path.endsWith('.ts')?'tempo-contracts':undefined;
+        if(path.includes('/src/pwa/'))return path.endsWith('.tsx')?'pwa-views':path.endsWith('.ts')?'pwa-contracts':undefined;
+        if(path.endsWith('/src/components/MasterSoundButton.tsx'))return 'playback-controls';
         if(path.endsWith('/src/art/risoArt.tsx')||path.endsWith('/src/art/foodMood.ts'))return 'riso-contracts';
         if(path.endsWith('/src/art/foodDesigns.tsx'))return 'riso-food-designs';
         if(path.endsWith('/src/art/storyScenes.tsx'))return 'riso-scenes';

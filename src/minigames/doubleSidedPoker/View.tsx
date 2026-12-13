@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -22,7 +23,7 @@ export default function DoubleSidedPokerView(props:MinigamePluginProps){
  function update(next:DoubleState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${id}:double:${next.round}`,'双面与底池即将核对',publish);else publish();}
  function act(f:(old:DoubleState)=>DoubleState){if(gate.pending())return;try{update(f(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(!['SELECT_FACE','BETTING'].includes(s.status)||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;const a=chooseDoubleAction(buildDoubleObservation(s,npc.id),rng.next);act(old=>a.kind==='FACE'?selectDoubleFace(old,npc.id,a.face):applyDoubleBet(old,npc.id,a));},380);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(!['SELECT_FACE','BETTING'].includes(s.status)||s.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;const a=chooseDoubleAction(buildDoubleObservation(s,npc.id),rng.next);act(old=>a.kind==='FACE'?selectDoubleFace(old,npc.id,a.face):applyDoubleBet(old,npc.id,a));},380);return()=>clearAiTimeout(timer);},[s]);
  function peek(){if(wallet<1){setNotice('匹斯不足，背面仍封存。');return;}try{const next=burnDoublePeek(live.current,human.id);if(!props.onBurnPiece(human.id,`DOUBLE_PEEK:${s.round}`)){setNotice('付款未完成，未读取背面。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  const bet=(a:DoubleBet)=>act(old=>applyDoubleBet(old,human.id,a));
  return <section className="main-plugin double-game" data-testid="double-game"><header className="double-heading"><div><small>DOUBLE SIDED / 双面清算</small><h1>双面扑克 <span>第{s.round}/8手</span></h1></div><b>正反一奇一偶</b></header><DoubleBoard view={view}/><section className="double-controls" aria-label="择面与双面下注">

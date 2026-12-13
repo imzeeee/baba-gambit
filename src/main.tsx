@@ -20,6 +20,7 @@ import './v40/hall.css';
 import './components/gameTooltip.css';
 import './theme/tokens.css';
 import PaperGrain from './theme/PaperGrain';
+import {registerPwa} from './pwa/register';
 
 const applicationRoot=ReactDOM.createRoot(document.getElementById('root')!);
 async function startApplication(){
@@ -30,3 +31,4 @@ async function startApplication(){
  applicationRoot.render(<React.StrictMode><App /><GameTooltipLayer /><PaperGrain /></React.StrictMode>);
 }
 void startApplication();
+void registerPwa();

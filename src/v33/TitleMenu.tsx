@@ -1,12 +1,13 @@
 import {useEffect,type ReactNode} from 'react';
 import TitleArt from './TitleArt';
+import MasterSoundButton from '../components/MasterSoundButton';
 import {titleContinueSummary,type ContinueTitleMeta} from './menuData';
 
 export interface TitleMenuProps {
-  canContinue:boolean;continueMeta?:ContinueTitleMeta;reducedMotion?:boolean;audio?:ReactNode;
+  canContinue:boolean;continueMeta?:ContinueTitleMeta;reducedMotion?:boolean;audio?:ReactNode;install?:ReactNode;
   onContinue:()=>void;onNew:()=>void;onSaves:()=>void;onModes:()=>void;onArchives:()=>void;onSettings:()=>void;
 }
-export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,audio,onContinue,onNew,onSaves,onModes,onArchives,onSettings}:TitleMenuProps){
+export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,audio,install,onContinue,onNew,onSaves,onModes,onArchives,onSettings}:TitleMenuProps){
   useEffect(()=>{
     const body=document.body,html=document.documentElement,bodyHad=body.classList.contains('v33-title-active'),htmlHad=html.classList.contains('v33-title-active');
     body.classList.add('v33-title-active');html.classList.add('v33-title-active');
@@ -14,7 +15,7 @@ export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,
   },[]);
   return <section className="v33-title-screen v2-menu" aria-label="特级食材筛选室启动封面" data-reduced-motion={reducedMotion}>
     <TitleArt/>
-    <header className="v33-title-tools"><div className="v33-title-audio">{audio}</div><button className="v33-title-icon" aria-label="设置" onClick={onSettings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l1 4 4 1v8l-4 1-1 4H8l-1-4-4-1V8l4-1Z"/><path d="M9 9h6v6H9z"/></svg></button></header>
+    <header className="v33-title-tools">{install}<MasterSoundButton/><div className="v33-title-audio">{audio}</div><button className="v33-title-icon" aria-label="设置" onClick={onSettings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8l1 4 4 1v8l-4 1-1 4H8l-1-4-4-1V8l4-1Z"/><path d="M9 9h6v6H9z"/></svg></button></header>
     <div className="v33-title-content"><header className="v33-title-brand"><p className="v33-title-location">冷链封存区 · 今夜开席</p><h1>特级食材<span>筛选室</span></h1><p className="v33-title-subtitle">THE PRIME INGREDIENT</p><div className="v33-title-case"><i/>待筛选 NO.09 <span>黄皮土豆</span></div></header>
       <nav className="v33-title-navigation" aria-label="主菜单">
         <button data-title-action="continue" className={canContinue?'v33-title-primary':''} disabled={!canContinue} onClick={onContinue}><span className="v33-title-order">01</span><span className="v33-title-action"><b>继续筛选</b><small>{continueMeta?titleContinueSummary(continueMeta):'暂无待续筛选记录'}</small></span><span className="v33-title-arrow" aria-hidden="true">→</span></button>
@@ -25,6 +26,6 @@ export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,
       </nav>
     </div>
     <p className="v33-title-bottom">免烹登记尚未签发 <span>·</span> 保持新鲜，等待叫号</p>
-    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v4.3.0">4.3.0</button>
+    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v4.4.0">4.4.0</button>
   </section>;
 }

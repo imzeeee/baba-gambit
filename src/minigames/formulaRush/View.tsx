@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useEffect,useRef,useState} from 'react';
@@ -34,7 +35,7 @@ export default function FormulaRushView(props:MainMatchPluginProps){
   function send(id:string,kind:TableSignalKind){try{const sent=sendMatchSignal(signalState(live.current),signals.current,id,kind,rng.next);signalUpdate(sent.ui);update({...live.current,contracts:sent.state.contracts,players:sent.state.players});props.onTableSignal?.(sent.feedback);playSfx('click');}catch(e){setNotice(String(e));}}
   function dismiss(all=false){signalUpdate({...signals.current,highlight:all?[]:signals.current.highlight.slice(3)});checkpoint(live.current);}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{if(live.current!==s)return;update(resolveFormulaRound(s));playSfx('reveal');},500);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{if(live.current!==s)return;update(resolveFormulaRound(s));playSfx('reveal');},500, 'reveal');return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!ui.highlight.length&&!done.current){done.current=true;props.onComplete(getFormulaRushResult(s));}},[s,ui.highlight.length,props.onComplete]);
   function burn(){try{const trial=createTrackedRng(props.rngSeed??1,rng.getStep()),next=burnFormulaSymbol(live.current,human.id,burnId,mode,trial.next);if(!props.onBurnPiece(human.id,`FORMULA_FLIP:${s.round}`)){setNotice('付款未生效，符号牌保持原样。');return;}while(rng.getStep()<trial.getStep())rng.next();update(next);playSfx('chip');setNotice('已烧1匹斯，符号已改写；实时计算同步更新。');}catch(e){setNotice(e instanceof Error?e.message:'未扣费。');}}
   return <div className="main-plugin formula-draft" data-formula-mode="public-draft">

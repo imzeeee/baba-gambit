@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -23,7 +24,7 @@ export default function OnePokerView(props:MinigamePluginProps){
  function update(next:OneState){const before=live.current,publish=()=>{if(before!==live.current)return;live.current=next;setState(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${id}:one:${next.round}`,'出战牌与底池即将核对',publish);else publish();}
  function act(action:(s:OneState)=>OneState){if(gate.pending())return;try{update(action(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(!['SELECT','BETTING'].includes(state.status)||state.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==state)return;const a=chooseOneAction(buildOneObservation(state,npc.id),rng.next);act(s=>a.kind==='SELECT'?selectOneCard(s,npc.id,a.index):applyOneBet(s,npc.id,a));},350);return()=>window.clearTimeout(timer);},[state]);
+ useEffect(()=>{if(!['SELECT','BETTING'].includes(state.status)||state.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==state)return;const a=chooseOneAction(buildOneObservation(state,npc.id),rng.next);act(s=>a.kind==='SELECT'?selectOneCard(s,npc.id,a.index):applyOneBet(s,npc.id,a));},350);return()=>clearAiTimeout(timer);},[state]);
  function peek(){if(wallet<1){setNotice('匹斯不足，未取得暗牌档位。');return;}try{const next=burnOnePeek(live.current,human.id);if(!props.onBurnPiece(human.id,`ONE_PEEK:${state.round}`)){setNotice('付款未完成，暗牌仍封存。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  const bet=(action:OneBet)=>act(s=>applyOneBet(s,human.id,action));
  return <section className="main-plugin one-game" data-testid="one-game"><header className="one-heading"><div><small>ONE / 单牌清算</small><h1>单张扑克 <span>第{state.round}/10手</span></h1></div><span>终裁优先：{state.players.find(p=>p.id===state.tiePriorityId)?.name}</span></header><OneBoard view={view}/>

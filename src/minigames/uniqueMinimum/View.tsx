@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
@@ -32,7 +33,7 @@ export default function UniqueMinimumView(props:MainMatchPluginProps){
   function signal(id:string,kind:TableSignalKind){try{const result=sendMatchSignal(live.current,signals.current,id,kind,rng.next);signals.current=result.ui;setUi(result.ui);update({...live.current,players:result.state.players,contracts:result.state.contracts});props.onTableSignal?.(result.feedback);}catch(e){setNotice(String(e));}}
   function peek(){try{const next=burnUniquePeek(live.current,human.id,peekTarget);if(!props.onBurnPiece(human.id,`UM_PEEK:${s.round}`)){setNotice('匹斯未支付，未打开封条。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'本轮不能透视。');}}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{if(live.current===s){update(resolveUniqueRound(s));playSfx('reveal');}},550);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{if(live.current===s){update(resolveUniqueRound(s));playSfx('reveal');}},550, 'reveal');return()=>clearAiTimeout(timer);},[s]);
   const settled=['ROUND_RESULT','FINISHED'].includes(s.status),ownAvailable=uniqueAvailable(s,human.id),last=s.history.at(-1);
   return <section className="main-plugin um-game" data-testid="unique-game">
     <header className="um-header"><div><small>REMOVE ONE / 清算序号</small><h1>唯一最小数 <span>第{s.round} / 10轮</span></h1></div><b>{s.scores[human.id]}<small>分 · {s.wins[human.id]}胜</small></b></header>

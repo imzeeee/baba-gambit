@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useEffect,useRef,useState} from 'react';
@@ -29,7 +30,7 @@ export default function DarkHorseView(props:MainMatchPluginProps){
   function send(id:string,kind:TableSignalKind){try{const sent=sendMatchSignal(live.current,signals.current,id,kind,rng.next);signalUpdate(sent.ui);update(sent.state);props.onTableSignal?.(sent.feedback);playSfx('click');}catch(e){setNotice(String(e));}}
   function dismiss(all=false){signalUpdate({...signals.current,highlight:all?[]:signals.current.highlight.slice(3)});checkpoint(live.current);}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{if(live.current!==s)return;const next=resolveHorseRound(s),fresh=next.breaches.slice(s.breaches.length);if(fresh.length)signalUpdate({...signals.current,highlight:revealedBetrayalLines(next,fresh)});update(next);playSfx('reveal');},650);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{if(live.current!==s)return;const next=resolveHorseRound(s),fresh=next.breaches.slice(s.breaches.length);if(fresh.length)signalUpdate({...signals.current,highlight:revealedBetrayalLines(next,fresh)});update(next);playSfx('reveal');},650, 'reveal');return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!ui.highlight.length&&!done.current){done.current=true;props.onComplete(getDarkHorseResult(s));}},[s,ui.highlight.length,props.onComplete]);
   function burn(){try{const next=burnHorseIntel(live.current,human.id,peekId);if(!props.onBurnPiece(human.id,`HORSE_INTEL:${s.round}`)){setNotice('支付失败，未读取情报。');return;}update(next);playSfx('chip');setNotice('已烧1匹斯。秘密读取的事件已加入你的情报册，本轮不可再次付费。');}catch(e){setNotice(String(e));}}
   const patchOrder=(patch:Partial<HorseOrder>)=>setOrder(old=>({...old,...patch}));

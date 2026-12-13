@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -25,7 +26,7 @@ export default function DualCipherView(props:MinigamePluginProps){
   function update(next:DualCipherState){const before=current.current;const publish=()=>{if(current.current!==before)return;current.current=next;checkpoint(next);set(next);};if(['FINISHED','TIEBREAK'].includes(next.status)&&next.status!==before.status)gate.defer(`${id}:cipher:${next.round}:${next.status}`,'密码竞速终裁即将揭晓',publish);else publish();}
   function act(fn:(state:DualCipherState)=>DualCipherState){if(gate.pending())return;try{update(fn(current.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'输入无效。');}}
   useEffect(()=>{checkpoint(current.current);},[]);
-  useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==s)return;act(st=>{const o=buildCipherObservation(st,npc.id),kind:CipherTactic=o.round%2?'BLUFF':'JAM';const next=canCipherTactic(st,npc.id,kind)&&rng.next()<.45?applyCipherTactic(st,npc.id,kind,rng.next):st;return submitCipherGuess(next,npc.id,chooseCipherGuess(buildCipherObservation(next,npc.id),rng.next));});},600);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(current.current!==s)return;act(st=>{const o=buildCipherObservation(st,npc.id),kind:CipherTactic=o.round%2?'BLUFF':'JAM';const next=canCipherTactic(st,npc.id,kind)&&rng.next()<.45?applyCipherTactic(st,npc.id,kind,rng.next):st;return submitCipherGuess(next,npc.id,chooseCipherGuess(buildCipherObservation(next,npc.id),rng.next));});},600);return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getCipherResult(s));}},[s,props.onComplete]);
   const reveal=()=>{if(!canRevealCipher(current.current,human.id))return;const stream=createTrackedRng(props.rngSeed??1,rng.getStep());try{const next=revealCipherSymbol(current.current,human.id,stream.next);if(!props.onBurnPiece(human.id,`DC_SYMBOL:${s.round}`)){setNotice('未支付成功，未揭示符号。');return;}rng.next();update(next);playSfx('chip');}catch(e){setNotice(String(e));}};
   const duplicate=s.attempts[human.id]!.some(a=>a.guess.join('')===input.join(''));

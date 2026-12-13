@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
@@ -33,7 +34,7 @@ export default function HeavyThirteenView(props:MainMatchPluginProps){
  const update=(next:HeavyState)=>{const fresh=next.breaches.filter(b=>!live.current.breaches.some(old=>old.contractId===b.contractId&&old.round===b.round));if(fresh.length){signalRef.current={...signalRef.current,highlight:revealedBetrayalLines(next,fresh)};setSignals(signalRef.current);}live.current=next;checkpoint(next);set(next);};
  const act=(fn:(state:HeavyState)=>HeavyState)=>{try{update(fn(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'本次未落账。');playSfx('error');}};
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(s.status!=='PLACING'||s.queue[0]===human.id)return;const id=s.queue[0]!;const timer=window.setTimeout(()=>{if(live.current!==s)return;const pass=chooseHeavyPass(buildHeavyObservation(s,id),createSeededRng(`${s.rngSeed}:pass:${s.round}:${id}`));act(old=>actHeavyPlacement(old,id,pass?'PASS':'PLACE'));},260);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='PLACING'||s.queue[0]===human.id)return;const id=s.queue[0]!;const timer=setAiTimeout(()=>{if(live.current!==s)return;const pass=chooseHeavyPass(buildHeavyObservation(s,id),createSeededRng(`${s.rngSeed}:pass:${s.round}:${id}`));act(old=>actHeavyPlacement(old,id,pass?'PASS':'PLACE'));},260);return()=>clearAiTimeout(timer);},[s]);
  const peek=()=>{if(wallet<1){setNotice('匹斯不足，读取未生效。');return;}try{const next=burnHeavyPeek(live.current,human.id,peekTarget);if(!props.onBurnPiece(human.id,`HEAVY_PEEK:${s.round}`)){setNotice('未完成匹斯支付，读取未生效。');return;}update(next);playSfx('chip');}catch(e){setNotice(String(e));}};
  const signal=(targetId:string,kind:TableSignalKind)=>{try{const sent=sendMatchSignal({...live.current,status:s.status==='SUBMIT'?'DECLARE':s.status},signalRef.current,targetId,kind,createSeededRng(`${s.rngSeed}:signal:${signalRef.current.used}`));signalRef.current=sent.ui;setSignals(sent.ui);update({...live.current,players:sent.state.players,contracts:sent.state.contracts});props.onTableSignal?.(sent.feedback);}catch(e){setNotice(String(e));}};
  const name=(id:string)=>s.players.find(p=>p.id===id)?.name??id;

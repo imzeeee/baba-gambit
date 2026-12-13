@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -20,7 +21,7 @@ export default function ECardView(props:MinigamePluginProps){
  function update(next:ECardState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${matchId}:ecard:${next.history.length}`,'双方卡槽即将揭晓',publish);else publish();}
  function act(fn:(old:ECardState)=>ECardState){if(gate.pending())return;try{update(fn(live.current));setNotice('');playSfx('card');}catch(error){setNotice(error instanceof Error?error.message:String(error));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(!['STAKE','SELECT'].includes(s.status)||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;const action=chooseECardAction(buildECardObservation(s,npc.id),rng.next);act(old=>action.kind==='STAKE'?setECardStake(old,npc.id,action.amount):selectECard(old,npc.id,action.index));},350);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(!['STAKE','SELECT'].includes(s.status)||s.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;const action=chooseECardAction(buildECardObservation(s,npc.id),rng.next);act(old=>action.kind==='STAKE'?setECardStake(old,npc.id,action.amount):selectECard(old,npc.id,action.index));},350);return()=>clearAiTimeout(timer);},[s]);
  function burn(){if(wallet<1){setNotice('匹斯不足，本槽仍封存。');return;}try{const next=burnECardPeek(live.current,human.id);if(!props.onBurnPiece(human.id,eCardPeekReason(live.current))){setNotice('付款未完成，未调取卡槽。');return;}update(next);playSfx('chip');}catch(error){setNotice(error instanceof Error?error.message:'本槽无法探测。');}}
  const finished=s.status==='FINISHED',result=['DUEL_RESULT','ROUND_RESULT'].includes(s.status),nextLabel=s.status==='DUEL_RESULT'?'市民对消，继续本轮':'进入下一轮';
  return <section className="main-plugin ecard-game" data-testid="ecard-game"><header className="ecard-heading"><div><small>EMPEROR / 阵营清算</small><h1>E 卡 <span>第{s.round}/6轮 · 第{s.duel}张</span></h1></div><b>你是{eCardSide(s,human.id)==='EMPEROR'?'皇帝方':'奴隶方'}</b></header><ECardBoard view={view}/>

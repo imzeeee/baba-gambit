@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -19,7 +20,7 @@ export default function GradationView(props:MinigamePluginProps){
  function update(next:GradationState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${matchId}:gradation:${next.round}`,'两只容器即将同步开盖',publish);else publish();}
  function act(action:(current:GradationState)=>GradationState){if(gate.pending())return;try{update(action(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(s.status!=='SELECT'||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(state=>selectGradation(state,npc.id,chooseGradationJar(buildGradationObservation(state,npc.id),rng.next)));},300);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='SELECT'||s.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(state=>selectGradation(state,npc.id,chooseGradationJar(buildGradationObservation(state,npc.id),rng.next)));},300);return()=>clearAiTimeout(timer);},[s]);
  function peek(){if(wallet<1){setNotice('匹斯不足，容器保持封存。');return;}try{const next=burnGradationPeek(live.current,human.id,peekLevel);if(!props.onBurnPiece(human.id,`GRADATION_PEEK:${s.round}:${peekLevel}`)){setNotice('付款未完成，未取得罐内数字。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  const draft=view.own.draft,total=draft.reduce((a,b)=>a+b,0),valid=isGradationLoadout(draft),edit=(index:number,delta:number)=>{const values=[...draft];values[index]=Math.max(0,Math.min(30,values[index]!+delta));act(state=>draftGradation(state,human.id,values));};
  return <section className="main-plugin gradation-game" data-testid="gradation-game"><header className="gradation-heading"><h1>渐变 <small>第{s.round}/7轮</small></h1><span>同筹终裁优先：{s.players.find(p=>p.id===s.tiePriorityId)?.name}</span></header>

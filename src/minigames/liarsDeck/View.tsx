@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
@@ -18,7 +19,7 @@ export default function LiarView(props:MainMatchPluginProps){
  const update=(next:LiarState)=>{live.current=next;checkpoint(next);set(next);setSelected([]);};
  const act=(fn:(s:LiarState)=>LiarState)=>{try{update(fn(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'未执行本次行动。');playSfx('error');}};
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(old=>applyLiarAction(old,old.turn,chooseLiarAction(buildLiarObservation(old,old.turn),createSeededRng(`${old.rngSeed}:liar-ai:${old.round}:${old.serial}:${old.turn}`))));},s.activeIds.includes(human.id)?210:80);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(old=>applyLiarAction(old,old.turn,chooseLiarAction(buildLiarObservation(old,old.turn),createSeededRng(`${old.rngSeed}:liar-ai:${old.round}:${old.serial}:${old.turn}`))));},s.activeIds.includes(human.id)?210:80);return()=>clearAiTimeout(timer);},[s]);
  const choose=(id:string)=>{const c=view.ownHand.find(c=>c.id===id)!;setSelected(old=>old.includes(id)?old.filter(n=>n!==id):c.devil?[id]:old.some(key=>view.ownHand.find(c=>c.id===key)?.devil)?[id]:[...old,id].slice(-3));};
  const peek=()=>{try{const next=burnLiarCheck(live.current,human.id);if(!props.onBurnPiece(human.id,`LIAR_CHECK:${s.round}`)){setNotice('匹斯未支付，核验仍封存。');return;}update(next);playSfx('chip');}catch(e){setNotice(String(e));}};
  return <section className="main-plugin liar-game" data-testid="liar-game"><header className="liar-heading"><div><small>SEALED DECK / 核验席</small><h1>骗子牌 <span>第{s.round}小局</span></h1></div><b>本场存活 {s.activeIds.length}/{s.players.length}</b></header><LiarBoard view={view}/>

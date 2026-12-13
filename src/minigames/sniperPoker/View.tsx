@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -22,8 +23,8 @@ export default function SniperPokerView(props:MinigamePluginProps){
  function update(next:SniperState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${id}:sniper:${next.round}`,'准星与最佳牌型即将揭晓',publish);else publish();}
  function act(f:(old:SniperState)=>SniperState){if(gate.pending())return;try{update(f(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(s.status!=='BETTING'||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current===s)act(old=>applySniperBet(old,npc.id,chooseSniperBet(buildSniperObservation(old,npc.id),rng.next)));},350);return()=>window.clearTimeout(timer);},[s]);
- useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{if(live.current===s)act(resolveSniperRound);},200);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='BETTING'||s.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current===s)act(old=>applySniperBet(old,npc.id,chooseSniperBet(buildSniperObservation(old,npc.id),rng.next)));},350);return()=>clearAiTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{if(live.current===s)act(resolveSniperRound);},200, 'reveal');return()=>clearAiTimeout(timer);},[s]);
  function peek(){try{const next=burnSniperPeek(live.current,human.id,peekIndex);if(!props.onBurnPiece(human.id,`SNIPER_PEEK:${s.round}`)){setNotice('支付未完成，暗牌仍封存。');return;}update(next);setNotice('仅这一张暗牌获得授权，另一张和准星仍封存。');playSfx('chip');}catch(e){setNotice(String(e));}}
  const bet=(action:SniperAction)=>act(old=>applySniperBet(old,human.id,action)),turn=s.status==='BETTING'&&s.turn===human.id,last=view.history.at(-1);
  return <section className="main-plugin sp-game" data-testid="sniper-game"><header className="sp-heading"><div><small>SNIPER / 清算牌桌</small><h1>狙击扑克 <span>第{s.round}/8手</span></h1></div><b>同筹优先：{s.players.find(p=>p.id===s.tiePriorityId)?.name}</b></header><SniperBoard view={view}/>

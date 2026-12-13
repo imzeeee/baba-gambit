@@ -1,5 +1,10 @@
 /** Static public rule explanations. No runtime, private intent or hidden-card data enters this table. */
 export const TOOLTIP_GLOBAL:Record<string,{title:string;tag:string;effect:string;tip?:string}>={
+ 'settings.master':{title:'总静音',tag:'声音设置',effect:'一键关闭或恢复背景配乐与交互音效。',tip:'独立音量与开关会保留；恢复后按原设置继续。'},
+ 'settings.bgm':{title:'绘本配乐',tag:'声音设置',effect:'背景配乐随冷库公开阶段变化，剧情展开时轻轻退后。',tip:'可单独关闭或调节音量，不改变交互音效。'},
+ 'settings.sfx':{title:'交互音效',tag:'声音设置',effect:'调节发牌、筹码、剧情与危险提示的响度。',tip:'关闭音效不会改变规则或决策信息。'},
+ 'settings.speed':{title:'牌桌节奏',tag:'节奏设置',effect:'1×保留原节奏，2×缩短等待，极速保留关键揭晓后迅速推进。',tip:'不改牌序、对手判断、输赢、玩家倒计时或寿命投入。'},
+ 'settings.install':{title:'安装离线应用',tag:'离线设置',effect:'将筛选室留在桌面，资源完整备好后即可断网继续。',tip:'需浏览器支持；首次备齐全部牌桌前请保持联网。安装不清除任何存档。'},
  'quality.plain':{title:'普通黄皮薯',tag:'入库品相',effect:'本场没有激活额外品相能力。',tip:'练习与擂台不凭空增加赛季构筑加成。'},
  'quality.forensic_auditor':{title:'高山带泥薯',tag:'品相被动',effect:'每场初始洞察+1；标记邻近规则盲区时获得核验提示。',tip:'开局他人对你信任−8。异常流水：每天赛前免费标出一组暗中结盟或异常异动线索。'},
  'quality.debt_broker':{title:'菜场特价薯',tag:'品相被动',effect:'谈判基础成交权重+12%；每赛季首次1匹斯保证金反条件免费。',tip:'首日有筹码主赛初始筹码−10%。桌下筹码：勒索新增仇恨−35%，每轮首次公开造势不耗操盘行动力。'},
@@ -73,6 +78,7 @@ const MODIFIER_NAMES:Record<string,string>={'裸装博弈':'no-burn','高压奖�
 export function modifierTooltipId(nameOrId?:string):string{return `modifier.${nameOrId&&TOOLTIP_GLOBAL[`modifier.${nameOrId}`]?nameOrId:nameOrId?MODIFIER_NAMES[nameOrId]??'standard':'standard'}`;}
 
 export const TOOLTIP_GLOBAL_COVERAGE=[
+ {area:'声音／节奏／离线',tooltipKeys:['settings.master','settings.bgm','settings.sfx','settings.speed','settings.install'],elements:['独立声音与总静音','三档牌桌节奏','桌面离线安装'],sourceFiles:['src/v3/presentation/AudioSettings.tsx','src/components/MasterSoundButton.tsx','src/tempo/AiSpeedControl.tsx','src/pwa/InstallControl.tsx']},
  {area:'品相徽标',tooltipKeys:['quality.plain','quality.forensic_auditor','quality.debt_broker','quality.insolvency_risk'],elements:['四种品相说明与原精确被动'],sourceFiles:['src/story/QualityIdentity.tsx']},
  {area:'战场HUD',tooltipKeys:['hud.pieces','hud.chips','hud.score','hud.publicResource','hud.day','hud.alive','hud.ap','hud.immunity','hud.detained','hud.elimination','hud.eliminated','hud.difficulty','hud.ruleModifier','hud.rulebook','hud.quicklook','hud.ledger','hud.insight','hud.probe','hud.tactics'],elements:['资源与难度','免疫／隔离／候选','洞察与试探'],sourceFiles:['src/v31/BattleFrame.tsx','src/v33/PhaseFrame.tsx','src/components/social/SeasonView.tsx','src/v3/MainPanels.tsx','src/v3/intrigue/RulebookPanel.tsx']},
  {area:'规则词条',tooltipKeys:['modifier.standard','modifier.no-burn','modifier.high-stakes','modifier.tight-resources','modifier.generous-resources','modifier.fog','modifier.lightning','modifier.last-double','modifier.bounty'],elements:['标准规则及八种词条具体效果'],sourceFiles:['src/m6/ModifierBanner.tsx','src/m2/SocialPhase.tsx','src/v31/BattleFrame.tsx']},

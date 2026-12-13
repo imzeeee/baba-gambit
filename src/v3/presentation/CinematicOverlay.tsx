@@ -3,6 +3,7 @@ import {cinematicPhase,type CinematicEvent} from './visualState';
 import type {ComicStoryState} from './comicState';
 import type {PrologueProgress} from '../../v32/storyState';
 import ManualIntro from './ManualIntro';
+import {setAiTimeout,clearAiTimeout,type AiDelayHandle} from '../../tempo/timers';
 export {IntroIllustration} from './IntroIllustration';
 
 export type CinematicCue='paper'|'broadcast'|'collar'|'impact';
@@ -10,11 +11,11 @@ export interface CinematicOverlayProps {event:CinematicEvent;onComplete:(id:stri
 export default function CinematicOverlay(props:CinematicOverlayProps){return props.event.kind==='INTRO'?<ManualIntro {...props}/>:<TimedBroadcast {...props}/>;}
 /** Only short broadcasts and elimination stamps use a clock. The comic has none. */
 function TimedBroadcast({event,onComplete,reducedMotion=false,onCue}:CinematicOverlayProps){
-  const [clock,setClock]=useState({id:event.id,elapsed:0}),origin=useRef(Date.now()),finished=useRef(new Set<string>()),cues=useRef(new Set<string>()),complete=useRef(onComplete),dialog=useRef<HTMLElement>(null);
+  const [clock,setClock]=useState({id:event.id,elapsed:0}),finished=useRef(new Set<string>()),cues=useRef(new Set<string>()),complete=useRef(onComplete),dialog=useRef<HTMLElement>(null);
   complete.current=onComplete;
   const elapsed=clock.id===event.id?clock.elapsed:0,frame=cinematicPhase(event,elapsed,reducedMotion);
   const finish=()=>{if(finished.current.has(event.id))return;finished.current.add(event.id);complete.current(event.id);};
-  useEffect(()=>{origin.current=Date.now();setClock({id:event.id,elapsed:0});const timer=window.setInterval(()=>setClock({id:event.id,elapsed:Date.now()-origin.current}),60);return()=>window.clearInterval(timer);},[event.id]);
+  useEffect(()=>{let canceled=false,timer:AiDelayHandle|undefined,elapsed=0;setClock({id:event.id,elapsed:0});const steps=event.kind==='BROADCAST'?[reducedMotion?300:1000]:reducedMotion?[120,120,850]:[600,450,1700];const next=(index:number)=>{if(canceled||index>=steps.length)return;timer=setAiTimeout(()=>{if(canceled)return;elapsed+=steps[index]!;setClock({id:event.id,elapsed});next(index+1);},steps[index]!,event.kind==='ELIMINATION'?'elimination':'transition');};next(0);return()=>{canceled=true;clearAiTimeout(timer);};},[event.id]);
   useEffect(()=>{if(frame.phase==='complete')finish();},[frame.phase,event.id]);
   useEffect(()=>{const key=`${event.id}:${frame.phase}`;if(cues.current.has(key))return;cues.current.add(key);if(frame.phase==='broadcast')onCue?.('broadcast');else if(frame.phase==='collar')onCue?.('collar');else if(frame.phase==='stamp')onCue?.('impact');},[event.id,frame.phase,onCue]);
   useEffect(()=>{const old=document.activeElement instanceof HTMLElement?document.activeElement:null;dialog.current?.querySelector<HTMLButtonElement>('button')?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'){e.preventDefault();finish();}if(e.key==='Tab'){const items=dialog.current?.querySelectorAll<HTMLButtonElement>('button:not([disabled])');if(!items?.length)return;const first=items[0]!,last=items[items.length-1]!;if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}};document.addEventListener('keydown',key);return()=>{document.removeEventListener('keydown',key);if(old?.isConnected)old.focus();};},[event.id]);

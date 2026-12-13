@@ -4,6 +4,9 @@ import {shuffle} from '../../../utils/rng';
 import {readProfileMetrics} from '../../kernel/profiler';
 import type {IsmctsAdapter} from '../types';
 export interface HitWorld {root:string;turn:string;ids:string[];stage:HitStatus;limit:number;hands:Record<string,number[]>;shown:Record<string,number[]>;chips:Record<string,number>;initial:Record<string,number>;deck:number[];folded:string[];stayed:string[];pending:string[];paid:Record<string,number>;bet:number;pot:number;raises:number;done:boolean;winner:string[]}
+// The public 35-card multiset is immutable; every sampled/estimated pool owns its copy.
+const HIT_DECK=[...Array<number>(7).fill(-1),...Array.from({length:7},(_,i)=>Array<number>(7-i).fill(i+1)).flat()];
+const NEUTRAL_POLICY={bluffRate:.5,conservatismRate:.5};
 const total=(cards:number[])=>cards.reduce((a,b)=>a+b,0),live=(s:HitWorld)=>s.ids.filter(id=>!s.folded.includes(id));
 const next=(s:HitWorld,id:string,allowed:string[])=>{const index=s.ids.indexOf(id);for(let d=1;d<=s.ids.length;d++){const x=s.ids[(index+d)%s.ids.length]!;if(allowed.includes(x))return x;}return id;};
 const limits=(s:HitWorld,id:string)=>({call:Math.max(0,s.bet-(s.paid[id]??0)),raise:Math.max(0,Math.min(...live(s).map(x=>s.chips[x]!+(s.paid[x]??0)))-s.bet)});
@@ -19,7 +22,7 @@ const legal=(s:HitWorld,id:string):HitDecision[]=>{if(s.done||id!==s.turn)return
  if(s.raises<2&&l.raise>1e-8){for(const amount of [...new Set([1,3,Math.min(30,Math.floor(l.raise))])])if(amount>=1&&amount<=l.raise)rows.push({kind:'RAISE',amount});rows.push({kind:'RAISE',amount:'MAX'});}return rows;
 };
 export const hitIsmctsAdapter:IsmctsAdapter<HitObservation,HitWorld,HitDecision>={
- determinize(o,rng){const pool=[...Array<number>(7).fill(-1),...Array.from({length:7},(_,i)=>Array<number>(7-i).fill(i+1)).flat()];
+ determinize(o,rng){const pool=[...HIT_DECK];
   const remove=(n:number)=>{const at=pool.indexOf(n);if(at>=0)pool.splice(at,1);};for(const n of o.ownHand)remove(n);for(const[id,cards]of Object.entries(o.shown))if(id!==o.actorId)cards.forEach(remove);
   const unknown=shuffle(pool,rng),hands:Record<string,number[]>={};let hintedTop:number|undefined;
   // A purchased top-card constraint applies before assigning unknown rival cards.
@@ -33,10 +36,10 @@ export const hitIsmctsAdapter:IsmctsAdapter<HitObservation,HitWorld,HitDecision>
   const paid=meta.contributions?Object.fromEntries(Object.entries(meta.contributions).map(([id,v])=>[id,numberHit(v)])):Object.fromEntries(o.participants.map(id=>[id,id===o.actorId?0:numberHit(o.limits.toCall)]));
   return {root:o.actorId,turn:o.actorId,ids:[...o.participants],stage:o.status,limit:o.limit,hands,shown:Object.fromEntries(Object.entries(o.shown).map(([id,v])=>[id,[...v]])),chips,initial:{...chips},deck,folded:[...o.folded],stayed:[...o.stayed],pending:[...(meta.pending??o.participants.filter(id=>!o.folded.includes(id)))],paid,bet:meta.currentBet?numberHit(meta.currentBet):numberHit(o.limits.toCall),pot:numberHit(o.pot),raises:o.raises,done:false,winner:[]};
  },currentActor:s=>s.turn,getLegalActions:legal,
- step(state,a){const s:HitWorld={...state,hands:Object.fromEntries(Object.entries(state.hands).map(([id,v])=>[id,[...v]])),shown:Object.fromEntries(Object.entries(state.shown).map(([id,v])=>[id,[...v]])),chips:{...state.chips},deck:[...state.deck],paid:{...state.paid},pending:[...state.pending],folded:[...state.folded],stayed:[...state.stayed]},id=s.turn;
+ step(state,a){const s:HitWorld={...state,hands:{...state.hands},shown:{...state.shown},chips:{...state.chips},deck:[...state.deck],paid:{...state.paid},pending:[...state.pending],folded:[...state.folded],stayed:[...state.stayed]},id=s.turn;
   if(a.kind==='REVEAL'){s.shown[id]=[s.hands[id]![a.index]!];s.pending=s.pending.filter(x=>x!==id);if(!s.pending.length)betting(s,'BETTING_1');else s.turn=next(s,id,s.pending);}
   else if(a.kind==='HIT'||a.kind==='STAY'){
-   if(a.kind==='HIT'){const card=s.deck.shift()!;s.hands[id]!.push(card);s.shown[id]!.push(card);}else s.stayed.push(id);
+   if(a.kind==='HIT'){const card=s.deck.shift()!;s.hands[id]=[...s.hands[id]!,card];s.shown[id]=[...s.shown[id]!,card];}else s.stayed.push(id);
    const available=live(s).filter(x=>!s.stayed.includes(x));if(!s.deck.length||!available.length)betting(s,'BETTING_2');else s.turn=next(s,id,available);
   }else{
    if(a.kind==='FOLD')s.folded.push(id);
@@ -49,10 +52,10 @@ export const hitIsmctsAdapter:IsmctsAdapter<HitObservation,HitWorld,HitDecision>
  evaluate(s,id){const wealth=s.chips[id]!-s.initial[id]!,pot=s.pot,ids=live(s);if(s.done)return Math.max(0,Math.min(1,.5+wealth/(s.initial[id]!+10)*.5));if(s.folded.includes(id))return .4;
   const own=total(s.hands[id]!),safe=own<=s.limit,estimate=safe?.3+.6*Math.max(0,1-(s.limit-own)/Math.max(1,s.limit)):.04;
   return Math.max(0,Math.min(1,.5+(wealth+pot*estimate/Math.max(1,ids.length-1))/(s.initial[id]!+10)*.3+(estimate-.5)*.25));},
- opponentPolicy(s,actions,rng,root,profile){const id=s.turn,cards=s.hands[id]!,n=total(cards),p=readProfileMetrics(profile);
+ opponentPolicy(s,actions,rng,root,profile){const id=s.turn,cards=s.hands[id]!,n=total(cards),p=profile?readProfileMetrics(profile):NEUTRAL_POLICY;
   if(s.stage==='REVEAL')return actions.reduce((a,b)=>a.kind==='REVEAL'&&b.kind==='REVEAL'&&cards[b.index]!>cards[a.index]!?b:a);
   if(s.stage==='DRAWING'){// Only the public unseen multiset, never the sampled next card, informs a HIT.
-   const unseen=[...Array<number>(7).fill(-1),...Array.from({length:7},(_,i)=>Array<number>(7-i).fill(i+1)).flat()];for(const v of [...cards,...Object.entries(s.shown).filter(([who])=>who!==id).flatMap(([,c])=>c)]){const at=unseen.indexOf(v);if(at>=0)unseen.splice(at,1);}
+   const unseen=[...HIT_DECK];for(const v of [...cards,...Object.entries(s.shown).filter(([who])=>who!==id).flatMap(([,c])=>c)]){const at=unseen.indexOf(v);if(at>=0)unseen.splice(at,1);}
    const useful=unseen.filter(v=>n+v<=s.limit).length/Math.max(1,unseen.length),negative=unseen.filter(v=>v===-1).length/Math.max(1,unseen.length);
    const hit=n>s.limit?negative>.20:n<s.limit&&(useful>.64||n<s.limit-4);
    return actions.find(a=>a.kind===(hit?'HIT':'STAY'))??actions[actions.length-1]!;

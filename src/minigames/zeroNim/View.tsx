@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -30,7 +31,7 @@ export default function ZeroNimView(props:MinigamePluginProps){
  function update(next:ZeroState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;setState(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${matchId}:zero:${next.round}`,'总和与底池即将核对',publish);else publish();}
  function act(action:(s:ZeroState)=>ZeroState){if(gate.pending())return;try{update(action(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(!['BETTING','RESPONSE','PLAY'].includes(state.status)||state.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==state)return;const a=chooseZeroAction(buildZeroObservation(state,npc.id),rng.next);act(s=>a.kind==='PLAY'?playZeroCard(s,npc.id,a.index):applyZeroBet(s,npc.id,a));},300);return()=>window.clearTimeout(timer);},[state]);
+ useEffect(()=>{if(!['BETTING','RESPONSE','PLAY'].includes(state.status)||state.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==state)return;const a=chooseZeroAction(buildZeroObservation(state,npc.id),rng.next);act(s=>a.kind==='PLAY'?playZeroCard(s,npc.id,a.index):applyZeroBet(s,npc.id,a));},300);return()=>clearAiTimeout(timer);},[state]);
  function peek(){if(wallet<1){setNotice('匹斯不足，未取得查零回执。');return;}try{const next=burnZeroPeek(live.current,human.id);if(!props.onBurnPiece(human.id,`ZERO_PEEK:${state.round}`)){setNotice('付款未完成，手牌继续封存。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  const bet=(a:ZeroBet)=>act(s=>applyZeroBet(s,human.id,a));
  return <section className="main-plugin zero-game" data-testid="zero-game"><header className="zero-heading"><div><small>零号熔断桌</small><h1>零式尼姆 <span>第{state.round}/6手</span></h1></div><span>同筹终裁：{state.players.find(p=>p.id===state.tiePriorityId)?.name}</span></header><ZeroBoard view={view}/>

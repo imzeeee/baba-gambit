@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
@@ -19,7 +20,7 @@ export default function NegativeView(props:MainMatchPluginProps){
  const update=(next:NegativeState)=>{live.current=next;checkpoint(next);set(next);};
  const act=(fn:(old:NegativeState)=>NegativeState)=>{try{update(fn(live.current));setNotice('');playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'本次行动未执行。');playSfx('error');}};
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(old=>applyNegativeAction(old,old.turn,chooseNegativeAction(buildNegativeObservation(old,old.turn),createSeededRng(`${old.rngSeed}:negative-ai:${old.round}:${old.serial}:${old.turn}`))));},180);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(old=>applyNegativeAction(old,old.turn,chooseNegativeAction(buildNegativeObservation(old,old.turn),createSeededRng(`${old.rngSeed}:negative-ai:${old.round}:${old.serial}:${old.turn}`))));},180);return()=>clearAiTimeout(timer);},[s]);
  const peek=(offset:-1|1)=>{try{const next=burnNegativeGap(live.current,human.id,offset);if(!props.onBurnPiece(human.id,`NEGATIVE_GAP:${s.round}`)){setNotice('匹斯未支付，未读取缺口。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'未执行核验。');}};
  const last=s.history.at(-1);
  return <section className="main-plugin negative-game" data-testid="negative-game"><header className="negative-heading"><div><small>负债收取台</small><h1>负数拍卖 <span>第 {s.round} / 31 张</span></h1></div><b>{view.actors.find(p=>p.id===s.turn)?.name} 当值</b></header><NegativeBoard view={view}/><section className="negative-controls">

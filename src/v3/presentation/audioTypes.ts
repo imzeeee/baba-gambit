@@ -1,3 +1,4 @@
+import type {BgmStoryContext} from '../../audio/bgmScore';
 export const AUDIO_SCENES=['daily_tension','main_match_cool','high_stakes_dm','night_shadow','reversal_climax'] as const;
 export type AudioSceneId=typeof AUDIO_SCENES[number];
 export interface AudioPreferences {soundEnabled:boolean;bgmEnabled:boolean;sfxEnabled:boolean;bgmVolume:number;sfxVolume:number;reducedMotion:boolean}
@@ -17,6 +18,9 @@ export interface AudioRenderer {
   synth:(scene:AudioSceneId)=>AudioVoice;
   external:(url:string)=>Promise<AudioVoice|null>;
   heartbeat:(pressure:number,heavy?:boolean)=>void;
+  setStoryContext?:(context:BgmStoryContext)=>void;
+  setVisibility?:(hidden:boolean)=>void;
+  getMusicStatus?:()=>unknown;
   getSfxOutput?:()=>{context:AudioContext;bus:GainNode}|undefined;
   dispose:()=>void;
 }

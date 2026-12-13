@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import { useEffect, useRef, useState } from 'react';
 import PixelAvatar from '../../components/pixel/PixelAvatar';
@@ -145,14 +146,14 @@ export default function BlackAndWhiteView({
 
   useEffect(() => {
     if (match.status !== 'PLAYING' || match.turn !== 'ai') return;
-    const timer = window.setTimeout(() => {
+    const timer = setAiTimeout(() => {
       const current = latest.current;
       if (current !== match) return;
       const decision = chooseCard(buildAiObservation(current), opponent, day, rng, difficulty, profileSnapshot);
       update(lockCard(current, 'ai', decision.card));
       playSfx('card');
     }, 650);
-    return () => window.clearTimeout(timer);
+    return () => clearAiTimeout(timer);
   }, [match, opponent, day]);
 
   useEffect(() => {

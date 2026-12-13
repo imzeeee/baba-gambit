@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MainMatchPluginProps} from '../../types/mainMatch';
@@ -28,7 +29,7 @@ export default function ZooView(props:MainMatchPluginProps){
  const act=(fn:(state:ZooState)=>ZooState)=>{try{update(fn(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'本次未落账。');playSfx('error');}};
  const changeDraft=(patch:Partial<typeof draft.current>)=>{draft.current={...draft.current,...patch};if(patch.group)setGroup(patch.group);if(patch.amount!==undefined)setAmount(patch.amount);if(patch.target!==undefined)setTarget(patch.target);checkpoint(live.current);};
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(view.status!=='PLACING'||view.placerId===human.id)return;const id=view.placerId!;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(old=>placeZooAnimal(old,id,chooseZooColumn(buildZooObservation(old,id),createSeededRng(`${s.rngSeed}:zoo-place:${s.round}:${s.placements.length}:${id}`))));},220);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(view.status!=='PLACING'||view.placerId===human.id)return;const id=view.placerId!;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(old=>placeZooAnimal(old,id,chooseZooColumn(buildZooObservation(old,id),createSeededRng(`${s.rngSeed}:zoo-place:${s.round}:${s.placements.length}:${id}`))));},220);return()=>clearAiTimeout(timer);},[s]);
  const payable={...s,players:s.players.map(p=>p.id===human.id?{...p,pieces:props.players.find(a=>a.id===p.id)?.pieces??p.pieces}:p)};
  const peek=()=>{try{const next=burnZooPeek({...live.current,players:payable.players},human.id,targetId);if(!props.onBurnPiece(human.id,`ZOO_PEEK:${s.round}`)){setNotice('匹斯支付未完成，读取未生效。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'本次未读取。');}};
  const name=(id:string)=>view.actors.find(p=>p.id===id)?.name??id;

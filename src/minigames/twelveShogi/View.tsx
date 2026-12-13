@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout,type AiDelayHandle} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -28,7 +29,7 @@ export default function TwelveShogiView(props:MinigamePluginProps){
   useEffect(()=>{checkpoint(live.current);},[]);
   useEffect(()=>{
     if(s.status!=='PLAYING'||s.players[s.turn]!.isHuman)return;
-    let canceled=false,worker:Worker|undefined,timer:number|undefined;
+    let canceled=false,worker:Worker|undefined,timer:AiDelayHandle|undefined;
     const accept=(result:ShogiSearchResult&{step:number})=>{
       if(canceled||live.current!==s)return;
       while(rng.getStep()<result.step)rng.next();
@@ -36,13 +37,13 @@ export default function TwelveShogiView(props:MinigamePluginProps){
       catch(error){setNotice(error instanceof Error?error.message:'搜索结果无效。');}
       worker?.terminate();
     };
-    const fallback=()=>{worker?.terminate();timer=window.setTimeout(()=>{if(canceled||live.current!==s)return;const copy=createTrackedRng(props.rngSeed??1,rng.getStep());accept({...searchShogi(buildShogiObservation(s,npc.id),copy.next),step:copy.getStep()});},50);};
+    const fallback=()=>{worker?.terminate();timer=setAiTimeout(()=>{if(canceled||live.current!==s)return;const copy=createTrackedRng(props.rngSeed??1,rng.getStep());accept({...searchShogi(buildShogiObservation(s,npc.id),copy.next),step:copy.getStep()});},50);};
     try{worker=new Worker(new URL('./worker.ts',import.meta.url),{type:'module'});
       worker.onmessage=(event:MessageEvent<(ShogiSearchResult&{step:number})|{error:string}>)=>{'error'in event.data?fallback():accept(event.data);};
       worker.onerror=(event)=>{event.preventDefault();fallback();};
       worker.postMessage({observation:buildShogiObservation(s,npc.id),seed:props.rngSeed??1,step:rng.getStep()});
     }catch{fallback();}
-    return()=>{canceled=true;worker?.terminate();if(timer!==undefined)window.clearTimeout(timer);};
+    return()=>{canceled=true;worker?.terminate();if(timer!==undefined)clearAiTimeout(timer);};
   },[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getShogiResult(s));}},[s,props.onComplete]);
   function chooseSquare(to:number){if(!humanTurn)return;if(s.board[to]?.owner===humanSide){setFrom(to);setDrop(null);setPending(null);return;}const action=actions.find(candidate=>candidate.to===to&&(candidate.kind==='MOVE'?candidate.from===from:candidate.piece===drop));if(action)setPending(action);}

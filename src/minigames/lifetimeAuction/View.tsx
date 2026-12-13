@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import {MatchRegion} from '../../v31/BattleDock';
@@ -37,7 +38,7 @@ export default function LifetimeAuctionView(props:MainMatchPluginProps){
   useEffect(()=>{const pendingBid=pendingLifetimeBid(saved?.ui,s.round,available);if(pending&&pendingBid!==null){draft.current=Number(pendingBid);setAmount(String(pendingBid));submit(Number(pendingBid));}else checkpoint(live.current);},[]);
   useEffect(()=>{if(!holding)return;let last=-1,lastTick=0;const timer=window.setInterval(()=>{const h=held.current;if(!h)return;const elapsed=Math.max(0,performance.now()-h.start),value=lifetimeHeldBid(h.base,elapsed,live.current.balances[human.id]!);if(value!==last){last=value;h.value=value;draft.current=value;setAmount(String(value));checkpoint(live.current,value);}if(elapsed-lastTick>Math.max(110,650-value*.75)){lastTick=elapsed;playSfx('countdown');if(value>available*.6)playHeartbeatCue('critical');}if(value>=live.current.balances[human.id]!)finish.current();},40);return()=>window.clearInterval(timer);},[holding]);
   useEffect(()=>{const blur=()=>finish.current(),hidden=()=>{if(document.visibilityState==='hidden')finish.current();};window.addEventListener('blur',blur);window.addEventListener('beforeunload',blur);document.addEventListener('visibilitychange',hidden);return()=>{window.removeEventListener('blur',blur);window.removeEventListener('beforeunload',blur);document.removeEventListener('visibilitychange',hidden);};},[]);
-  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=window.setTimeout(()=>{if(live.current===s){update(resolveLifetimeRound(s));playSfx('reveal');}},550);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='AWAITING_REVEAL')return;const timer=setAiTimeout(()=>{if(live.current===s){update(resolveLifetimeRound(s));playSfx('reveal');}},550, 'reveal');return()=>clearAiTimeout(timer);},[s]);
   function complete(){if(done.current)return;done.current=true;props.onComplete(getLifetimeResult(live.current));}
   function peek(){try{const next=burnLifetimePeek(live.current,human.id,peekTarget);if(!props.onBurnPiece(human.id,`TA_PEEK:${s.round}`)){setNotice('匹斯未支付，未读取时间。');return;}update(next);playSfx('chip');setNotice('仅这名对手的读数已取得；后续出价会让收据过期。');}catch(e){setNotice(String(e));}}
   const signalState=(st:LifetimeState)=>({...st,bids:undefined});

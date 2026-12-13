@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -27,7 +28,7 @@ export default function IndianPokerView(props:MinigamePluginProps){
   function update(next:IndianPokerState){const before=current.current;const publish=()=>{if(current.current!==before)return;current.current=next;checkpoint(next);set(next);};if(next.history.length>before.history.length||next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:poker:${next.round}:${next.history.length}:${next.status}`,'盲牌与底池即将揭晓',publish);else publish();}
   function act(fn:(state:IndianPokerState)=>IndianPokerState){if(gate.pending())return;try{update(fn(current.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'行动无效。');}}
   useEffect(()=>{checkpoint(current.current);},[]);
-  useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(current.current!==s)return;act(st=>applyPokerAction(st,npc.id,choosePokerAction(getIndianPokerObservation(st,npc.id),npc,rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='PLAYING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(current.current!==s)return;act(st=>applyPokerAction(st,npc.id,choosePokerAction(getIndianPokerObservation(st,npc.id),npc,rng.next)));},600);return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getIndianPokerResult(s));}},[s,props.onComplete]);
   function probe(kind:'PARITY'|'BAND'){try{const next=probeIndianPoker(current.current,human.id,kind);if(!props.onBurnPiece(human.id,`IP_PROBE:${s.round}`)){setNotice('未支付成功，未探测牌面。');return;}update(next);playSfx('chip');}catch(e){setNotice(String(e));}}
   const play=(action:PokerAction)=>act(st=>applyPokerAction(st,human.id,action));const last=s.history.at(-1);

@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../tempo/timers';
 import { useEffect } from 'react';
 import { useSeasonStore } from '../store/useSeasonStore';
 import { playSfx } from '../utils/sfx';
@@ -12,8 +13,8 @@ export default function OverrideFlow() {
   useEffect(() => {
     if (season.overrideStage !== 'HIJACK') return;
     playSfx('alarm');
-    const timer = window.setTimeout(() => {if (useSeasonStore.getState().loadEpoch === loadEpoch) beginOverride(season.sessionId);}, 2400);
-    return () => window.clearTimeout(timer);
+    const timer = setAiTimeout(() => {if (useSeasonStore.getState().loadEpoch === loadEpoch) beginOverride(season.sessionId);}, 2400, 'transition');
+    return () => clearAiTimeout(timer);
   }, [season.sessionId, season.overrideStage, beginOverride, loadEpoch]);
   if (season.overrideStage === 'HIJACK') return <section className="override-hijack" role="status" aria-live="assertive">
     <span className="section-label">CHAMPION PROTOCOL / INTERRUPTED</span>

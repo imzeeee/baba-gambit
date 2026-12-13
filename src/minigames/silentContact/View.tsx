@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useEffect,useRef,useState} from 'react';
@@ -33,9 +34,9 @@ export default function SilentContactView(props:MainMatchPluginProps) {
   useEffect(()=>{checkpoint(live.current);},[]);
   useEffect(()=>{
     if(s.status!=='AWAITING_REVEAL')return;
-    const timer=window.setTimeout(()=>{if(live.current!==s)return;const next=resolveContactRound(s),fresh=next.breaches.slice(s.breaches.length);
-      if(fresh.length)signalUpdate({...signals.current,highlight:revealedBetrayalLines(next,fresh)});update(next);playSfx('reveal');},650);
-    return()=>window.clearTimeout(timer);
+    const timer=setAiTimeout(()=>{if(live.current!==s)return;const next=resolveContactRound(s),fresh=next.breaches.slice(s.breaches.length);
+      if(fresh.length)signalUpdate({...signals.current,highlight:revealedBetrayalLines(next,fresh)});update(next);playSfx('reveal');},650, 'reveal');
+    return()=>clearAiTimeout(timer);
   },[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!signalUi.highlight.length&&!completed.current){completed.current=true;props.onComplete(getSilentContactResult(s));}},[s,signalUi.highlight.length,props.onComplete]);
   const draft=s.drafts[human.id]??null;

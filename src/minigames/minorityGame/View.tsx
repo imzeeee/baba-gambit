@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import MinorityControlBoard from './ControlBoard';
@@ -74,15 +75,15 @@ export default function MinorityGameView(props: MainMatchPluginProps) {
 
   useEffect(() => {
     if (state.phase !== 'REVEAL') return;
-    const timer = window.setTimeout(() => {
+    const timer = setAiTimeout(() => {
       if (latest.current !== state) return;
       const next = resolveMinorityRound(state);
       const newBreaches = next.breaches.slice(state.breaches.length);
       if (state.m2Enabled && newBreaches.length) updateSignalUi({...signalCurrent.current, highlight: revealedBetrayalLines(next, newBreaches)});
       update(next);
       playSfx('reveal');
-    }, 800);
-    return () => window.clearTimeout(timer);
+    }, 800, 'reveal');
+    return () => clearAiTimeout(timer);
   }, [state]);
 
   useEffect(() => {

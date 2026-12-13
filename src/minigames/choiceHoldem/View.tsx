@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {useEffect,useRef,useState} from 'react';
 import type {MinigamePluginProps} from '../../types/minigame';
@@ -28,7 +29,7 @@ export default function ChoiceHoldemView(props:MinigamePluginProps){
  function update(next:ChoiceState){const before=live.current,publish=()=>{if(live.current!==before)return;live.current=next;set(next);checkpoint(next);};if(next.history.length>before.history.length)gate.defer(`${id}:choice:${next.round}`,'分牌与底池即将核对',publish);else publish();}
  function act(f:(old:ChoiceState)=>ChoiceState){if(gate.pending())return;try{update(f(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  useEffect(()=>{checkpoint(live.current);},[]);
- useEffect(()=>{if(!['BETTING','ARRANGE','CHOOSE'].includes(s.status)||s.turn!==npc.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;const a=chooseChoiceAction(buildChoiceObservation(s,npc.id),rng.next);if(a.kind==='ARRANGE')act(old=>arrangeChoiceCards(old,npc.id,a.openIndex));else if(a.kind==='PICK')act(old=>chooseChoiceCard(old,npc.id,a.selection));else act(old=>applyChoiceBet(old,npc.id,a));},400);return()=>window.clearTimeout(timer);},[s]);
+ useEffect(()=>{if(!['BETTING','ARRANGE','CHOOSE'].includes(s.status)||s.turn!==npc.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;const a=chooseChoiceAction(buildChoiceObservation(s,npc.id),rng.next);if(a.kind==='ARRANGE')act(old=>arrangeChoiceCards(old,npc.id,a.openIndex));else if(a.kind==='PICK')act(old=>chooseChoiceCard(old,npc.id,a.selection));else act(old=>applyChoiceBet(old,npc.id,a));},400);return()=>clearAiTimeout(timer);},[s]);
  function peek(){if(wallet<1){setNotice('匹斯不足，暗牌仍封存。');return;}try{const next=burnChoicePeek(live.current,human.id);if(!props.onBurnPiece(human.id,`CHOICE_PEEK:${s.round}`)){setNotice('付款未完成，暗牌仍封存。');return;}update(next);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:String(e));}}
  const bet=(a:ChoiceBet)=>act(old=>applyChoiceBet(old,human.id,a));
  return <section className="main-plugin choice-game" data-testid="choice-game"><header className="choice-heading"><div><small>CHOICE / 分牌清算</small><h1>选择德州 <span>第{s.round}/8手 · 第{s.street}段</span></h1></div><span>同筹优先：{s.players.find(p=>p.id===s.tiePriorityId)?.name}</span></header><ChoiceBoard view={view}/>

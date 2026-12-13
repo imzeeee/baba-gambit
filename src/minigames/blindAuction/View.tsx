@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import { useEffect, useRef, useState } from 'react';
@@ -57,7 +58,7 @@ export default function BlindAuctionView(props: MainMatchPluginProps) {
 
   useEffect(() => {
     if (state.status !== 'AWAITING_REVEAL') return;
-    const timer = window.setTimeout(() => {
+    const timer = setAiTimeout(() => {
       if (current.current !== state) return;
       const next = resolveAuctionRound(state);
       const newBreaches = next.breaches.slice(state.breaches.length);
@@ -65,8 +66,8 @@ export default function BlindAuctionView(props: MainMatchPluginProps) {
       update(next);
       setNotice(newBreaches.length ? newBreaches.map((breach) => `${next.players.find((player) => player.id === breach.betrayerId)!.name}违背了竞拍约定，契约破裂。`).join(' ') : '所有出价均已扣除，数字已公开。');
       playSfx('reveal');
-    }, 800);
-    return () => window.clearTimeout(timer);
+    }, 800, 'reveal');
+    return () => clearAiTimeout(timer);
   }, [state]);
 
   function beginBidding() {

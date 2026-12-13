@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout,type AiDelayHandle} from '../tempo/timers';
 import {useEffect,useRef,useState} from 'react';
 import type {Player} from '../types/game';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
@@ -9,7 +10,7 @@ export function useTableState<S extends {players:Player[]}>(props:{runtime?:Plug
  const update=(n:S)=>{live.current=n;props.onRuntimeChange?.({pluginId:id,matchId,state:n,rngStep:0,profileDelta:{}});set(n);};
  const act=(fn:(v:S)=>S)=>{try{update(fn(live.current));setNotice('');playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'行动未执行。');}};
  useEffect(()=>{update(live.current);},[]);
- useEffect(()=>{if(!ai)return;let timer:number;const step=()=>{if(live.current!==state)return;if(document.querySelector('[data-testid="round-recap-overlay"],.reveal-curtain')){timer=window.setTimeout(step,80);return;}try{const n=ai(state);if(n)update(n);}catch(e){setNotice(String(e));}};timer=window.setTimeout(step,110);return()=>window.clearTimeout(timer);},[state]);
+ useEffect(()=>{if(!ai)return;let timer:AiDelayHandle;const step=()=>{if(live.current!==state)return;if(document.querySelector('[data-testid="round-recap-overlay"],.reveal-curtain')){timer=setAiTimeout(step,80);return;}try{const n=ai(state);if(n)update(n);}catch(e){setNotice(String(e));}};timer=setAiTimeout(step,110);return()=>clearAiTimeout(timer);},[state]);
  return {s:state,live,done,notice,setNotice,update,act,human:state.players.find(p=>p.isHuman)!};
 }
 

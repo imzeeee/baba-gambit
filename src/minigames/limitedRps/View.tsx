@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -24,7 +25,7 @@ export default function LimitedRpsView(props:MinigamePluginProps){
   function update(next:LimitedRpsState){const before=live.current;const publish=()=>{if(live.current!==before)return;live.current=next;checkpoint(next);set(next);};if(next.history.length>before.history.length||next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:rps:${next.round}:${next.history.length}:${next.status}`,'暗扣花色与底池即将揭晓',publish);else publish();}
   function act(fn:(st:LimitedRpsState)=>LimitedRpsState){if(gate.pending())return;try{update(fn(live.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'操作无效。');}}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='BETTING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(st=>applyRpsBet(st,npc.id,chooseRpsBet(buildRpsObservation(st,npc.id),rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='BETTING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(st=>applyRpsBet(st,npc.id,chooseRpsBet(buildRpsObservation(st,npc.id),rng.next)));},600);return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getRpsResult(s));}},[s,props.onComplete]);
   function seal(){act(st=>{let next=sealRpsCard(st,human.id,suit);next=sealRpsCard(next,npc.id,chooseRpsCard(buildRpsObservation(next,npc.id),rng.next));return next;});}
   function lock(){try{const next=lockRpsSuit(live.current,human.id,ban);if(!props.onBurnPiece(human.id,`RPS_LOCK:${s.round}`)){setNotice('支付未成功，未封锁花色。');return;}update(next);setNotice(`已烧1匹斯，本轮对手禁止使用${RPS_LABELS[ban]}。`);playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'未支付。');}}

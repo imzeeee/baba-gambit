@@ -1,3 +1,4 @@
+import {setAiTimeout,clearAiTimeout} from '../../tempo/timers';
 import GameTooltip from '../../components/GameTooltip';
 import {MatchRegion} from '../../v31/BattleDock';
 import {useRevealGate} from '../../v3/presentation/revealGate';
@@ -22,7 +23,7 @@ export default function LiarsDiceView(props:MinigamePluginProps){
   function update(next:LiarsDiceState){const before=live.current;const publish=()=>{if(live.current!==before)return;live.current=next;checkpoint(next);set(next);};if(next.history.length>before.history.length||next.status==='FINISHED'&&before.status!=='FINISHED')gate.defer(`${id}:dice:${next.round}:${next.history.length}:${next.status}`,'骰盅封存，等待开盅裁决',publish);else publish();}
   function act(fn:(st:LiarsDiceState)=>LiarsDiceState){if(gate.pending())return;try{update(fn(live.current));setNotice('');if(!gate.pending())playSfx('card');}catch(e){setNotice(e instanceof Error?e.message:'操作无效。');}}
   useEffect(()=>{checkpoint(live.current);},[]);
-  useEffect(()=>{if(s.status!=='BIDDING'||s.turn===human.id)return;const timer=window.setTimeout(()=>{if(live.current!==s)return;act(st=>applyDiceDecision(st,npc.id,chooseDiceAction(buildDiceObservation(st,npc.id),rng.next)));},600);return()=>window.clearTimeout(timer);},[s]);
+  useEffect(()=>{if(s.status!=='BIDDING'||s.turn===human.id)return;const timer=setAiTimeout(()=>{if(live.current!==s)return;act(st=>applyDiceDecision(st,npc.id,chooseDiceAction(buildDiceObservation(st,npc.id),rng.next)));},600);return()=>clearAiTimeout(timer);},[s]);
   useEffect(()=>{if(s.status==='FINISHED'&&!done.current){done.current=true;props.onComplete(getDiceResult(s));}},[s,props.onComplete]);
   function peek(){try{const trial=createTrackedRng(props.rngSeed??1,rng.getStep()),next=peekDice(live.current,human.id,trial.next);if(!props.onBurnPiece(human.id,`DICE_PEEK:${s.round}`)){setNotice('未支付成功，未透露骰子。');return;}rng.next();update(next);setNotice('已烧1匹斯。只向你透露一颗骰子，本盅不可再次支付。');playSfx('chip');}catch(e){setNotice(e instanceof Error?e.message:'未支付。');}}
   const minimum=()=>{for(let q=1;q<=total;q++)for(let f=1;f<=6;f++)if(legalDiceBid({quantity:q,face:f},s.bid,total)){setQuantity(q);setFace(f);return;}};
