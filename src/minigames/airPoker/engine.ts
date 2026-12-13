@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
 import {airPokerIsmcts} from '../../ai/ismcts/games/airPoker';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
@@ -49,7 +50,7 @@ function startAirRound(s:AirState){s.roundBefore={...s.bios};s.selected={};s.han
 export function createAirPoker(ctx:DeathMatchInitContext):AirState{
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1||!integer(ctx.rngSeed??0,0,0xffffffff)||!Array.isArray(ctx.contracts))throw Error('空气扑克需要两席、有效局号与盟约记录。');const players=copy(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),seed=ctx.rngSeed??0,priorityId=players[createSeededRng(`${seed}:air:priority`)()<.5?0:1]!.id,firstId=players[createSeededRng(`${seed}:air:first`)()<.5?0:1]!.id;
  const metals=map(players,id=>{const deck=[...AIR_PACK],rng=createSeededRng(`${seed}:air:metal:${id}`);for(let i=deck.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[deck[i],deck[j]]=[deck[j]!,deck[i]!];}return Array.from({length:5},(_,i)=>({id:i,sum:airSum(deck.slice(i*5,i*5+5))}));});
- const s:AirState={gameId:'airPoker',rulesVersion:1,players,contracts:copy(ctx.contracts),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),status:'METAL',round:1,turn:'',priorityId,firstId,bios:map(players,()=>25),wins:map(players,()=>0),pools:map(players,()=>[...AIR_PACK]),metals,selected:{},hands:{},roundBefore:{},contributions:{},bets:{},pot:0,checks:0,winnerId:null,history:[],peekRounds:{},peeked:{},commands:[]};startAirRound(s);return s;
+ const s:AirState={gameId:'airPoker',rulesVersion:1,players,contracts:copy(ctx.contracts),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),status:'METAL',round:1,turn:'',priorityId,firstId,bios:chefResourceMap(players,25,12),wins:map(players,()=>0),pools:map(players,()=>[...AIR_PACK]),metals,selected:{},hands:{},roundBefore:{},contributions:{},bets:{},pot:0,checks:0,winnerId:null,history:[],peekRounds:{},peeked:{},commands:[]};startAirRound(s);return s;
 }
 export function sealAirMetal(s:AirState,id:string,metal:number):AirState{assertActor(s,id,'METAL');if(s.selected[id]!==undefined||!s.metals[id]?.some(m=>m.id===metal))throw Error('须锁定一枚尚未消耗的金属牌。');const n=copy(s);n.selected[id]=metal;n.commands.push({kind:'METAL',actorId:id,metal});const waiting=n.players.find(p=>n.selected[p.id]===undefined);if(waiting)n.turn=waiting.id;else{n.status='BETTING';n.turn=n.round%2?n.firstId:opponent(n,n.firstId);}return n;}
 export const airOwed=(s:AirState,id:string)=>Math.max(...Object.values(s.bets))-s.bets[id]!;

@@ -49,7 +49,7 @@ test('development, ordinary headless and qa routes never register a worker; dedi
  assert.equal(shouldRegisterPwa({production:true,url:'malformed'}),false);
 });
 test('worker export is deterministic, build-version scoped, parseable JS and rejects escaping file paths',()=>{
- assert.equal(PWA_VERSION,'4.5.0');const source=serviceWorkerSource('4.4.0','1234567890abcdef',oldFiles);assert.equal(source,serviceWorkerSource('4.4.0','1234567890abcdef',oldFiles));new vm.Script(source);
+ assert.equal(PWA_VERSION,'4.6.0');const source=serviceWorkerSource('4.4.0','1234567890abcdef',oldFiles);assert.equal(source,serviceWorkerSource('4.4.0','1234567890abcdef',oldFiles));new vm.Script(source);
  assert.match(source,/baba-gambit-/);assert.match(source,/no-store/);assert.match(source,/clients\.claim/);assert.doesNotMatch(source,/self\.skipWaiting\s*\(|localStorage|indexedDB|Math\.random/);
  for(const file of ['../outside.js','/root.js','asset.js?bad','asset#bad','dir\\file.js'])assert.throws(()=>serviceWorkerSource('4.4.0','1234567890abcdef',[file]));
  assert.throws(()=>serviceWorkerSource('not-version','1234567890abcdef',[]));assert.throws(()=>serviceWorkerSource('4.4.0','x1234567890abcdefx',[]));

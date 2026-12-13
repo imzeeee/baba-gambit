@@ -16,6 +16,7 @@ export interface PluginRuntimeSnapshot {
   profileDelta: Partial<PlayerProfile>; ui?: Record<string, unknown>;
 }
 export interface DeathMatchInitContext {
+  chefModifiers?: import('../season/chefModifiers').ChefModifierId[];
   players: Player[]; contracts: AllianceContract[]; day: number; matchId: string;
   difficulty?: DifficultyLevel; rngSeed?: number; modifier?: MatchModifier;
   profileSnapshot?: Partial<PlayerProfile>;

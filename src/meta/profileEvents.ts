@@ -7,5 +7,5 @@ export function profileLedgerEventId(season:SeasonState):string {
   let hash=0xcbf29ce484222325n;
   for(const character of canonical)hash=BigInt.asUintN(64,(hash^BigInt(character.codePointAt(0)!))*0x100000001b3n);
   // Fits the existing permanent event-ID limit and never replaces old profile records.
-  return `${season.sessionId}-ledger-v2-${hash.toString(16)}`;
+  return `${season.runInstanceId??season.sessionId}-ledger-v2-${hash.toString(16)}`;
 }

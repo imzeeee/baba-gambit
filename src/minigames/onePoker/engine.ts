@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {chooseCfrOne} from '../../ai/cfr/games/onePoker';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
@@ -32,7 +33,7 @@ export function createOnePoker(ctx:DeathMatchInitContext):OneState {
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1)throw Error('单张扑克需要两名不同参赛者。');const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id),seed=ctx.rngSeed??1,deck=shuffle(createOneDeck(),createSeededRng(`${seed}:one:deal:0`)),first=ids[createSeededRng(`${seed}:one:first`)()<.5?0:1]!;
  const hands={[ids[0]!]:deck.splice(0,2),[ids[1]!]:deck.splice(0,2)};
  return {gameId:'onePoker',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,maxRounds:10,status:'SELECT',turn:first,firstId:first,tiePriorityId:ids[createSeededRng(`${seed}:one:priority`)()<.5?0:1]!,winnerId:null,
- hands,counts:Object.fromEntries(ids.map(id=>[id,upDown(hands[id]!)])),deck,discard:[],recycles:0,selected:{},chips:tableMap(ids,19),roundStart:tableMap(ids,20),pot:2,carryIn:0,paid:tableMap(ids,0),currentBet:0,raises:0,checks:0,peekInfo:{},peekRounds:{},actions:[],history:[],commands:[]};
+ hands,counts:Object.fromEntries(ids.map(id=>[id,upDown(hands[id]!)])),deck,discard:[],recycles:0,selected:{},chips:chefResourceMap(players,20,2,1),roundStart:chefResourceMap(players,20),pot:2,carryIn:0,paid:tableMap(ids,0),currentBet:0,raises:0,checks:0,peekInfo:{},peekRounds:{},actions:[],history:[],commands:[]};
 }
 export function selectOneCard(s:OneState,id:string,index:0|1):OneState {
  if(s.status!=='SELECT'||s.turn!==id||s.selected[id]!==undefined||!ints(index,0,1))throw Error('请在自己的暗扣窗口选一张牌。');const selected={...s.selected,[id]:index},both=Object.keys(selected).length===2;

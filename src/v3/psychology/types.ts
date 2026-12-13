@@ -13,7 +13,7 @@ export interface NpcPsyche {
   intelDirectives?:IntelDirective[];
 }
 export interface PsychePersonality {logic:number;risk:number;loyalty:number;vengeance:number}
-export interface PsycheActor {id:string;personality:PsychePersonality;psyche?:NpcPsyche}
+export interface PsycheActor {id:string;personality:PsychePersonality;psyche?:NpcPsyche;chefModifiers?:import('../../season/chefModifiers').ChefModifierId[]}
 export interface PsycheRelationship {trust:number;grudge:number}
 export type PsycheEventKind='LOSS'|'WIN'|'LOW_RESOURCE'|'NOMINATED'|'BETRAYED'|'SAVED'|'BROKEN_ALLIANCE'|'DM_PRESSURE'|'PROBE'|'CAUGHT_LIE'|'PRESSURE'|'PROFIT'|'IMMUNITY'|'FALSE_TESTIMONY';
 export interface PsycheEvent {

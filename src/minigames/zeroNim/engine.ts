@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {chooseZeroCfr} from '../../ai/cfr/games/zeroNim';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
@@ -32,7 +33,7 @@ function deal(seed:number,round:number,ids:string[]){const deck=shuffle(createZe
 export function createZeroNim(ctx:DeathMatchInitContext):ZeroState {
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1)throw Error('零式尼姆需要两名不同参赛者。');
  const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id),seed=ctx.rngSeed??1,first=ids[createSeededRng(`${seed}:zero:first`)()<.5?0:1]!;
- return {gameId:'zeroNim',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,maxRounds:6,status:'BETTING',turn:first,playActor:first,firstId:first,tiePriorityId:ids[createSeededRng(`${seed}:zero:priority`)()<.5?0:1]!,winnerId:null,...deal(seed,1,ids),remaining:table(ids,4),total:0,chips:table(ids,19),roundStart:table(ids,20),pot:2,paid:table(ids,0),currentBet:0,raises:0,plays:[],actions:[],peekInfo:{},peekRounds:{},history:[],commands:[]};
+ return {gameId:'zeroNim',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,maxRounds:6,status:'BETTING',turn:first,playActor:first,firstId:first,tiePriorityId:ids[createSeededRng(`${seed}:zero:priority`)()<.5?0:1]!,winnerId:null,...deal(seed,1,ids),remaining:table(ids,4),total:0,chips:chefResourceMap(players,20,2,1),roundStart:chefResourceMap(players,20),pot:2,paid:table(ids,0),currentBet:0,raises:0,plays:[],actions:[],peekInfo:{},peekRounds:{},history:[],commands:[]};
 }
 export function zeroLimits(s:ZeroState,id:string){const enemy=foe(s,id),toCall=s.currentBet-s.paid[id]!;return {toCall,maxRaise:Math.max(0,Math.min(3,s.chips[id]!-toCall,s.chips[enemy]!+s.paid[enemy]!-s.currentBet))};}
 function settleZero(s:ZeroState,reason:{foldedId?:string;burstId?:string}={}):ZeroState {

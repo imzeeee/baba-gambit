@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {chooseCfrDouble} from '../../ai/cfr/games/doubleSidedPoker';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
@@ -35,7 +36,7 @@ export function compareDoubleCards(own:DoubleCard,other:DoubleCard,face:DoubleFa
 export function createDoubleSidedPoker(ctx:DeathMatchInitContext):DoubleState {
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1)throw Error('双面扑克需要两名不同参赛者。');
  const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id),seed=ctx.rngSeed??1,rng=createSeededRng(`${seed}:double-priority`),first=ids[rng()<.5?0:1]!;
- return {gameId:'doubleSidedPoker',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,status:'SELECT_FACE',firstId:first,turn:first,face:null,cards:dealDoubleCards(players,seed,1),chips:map(ids,29),roundStart:map(ids,30),contributions:map(ids,1),paid:map(ids,0),pot:2,currentBet:0,checks:0,raises:0,claimantId:null,peeks:{},peekRounds:{},actions:[],history:[],commands:[],winnerId:null,tiePriorityId:first};
+ return {gameId:'doubleSidedPoker',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,status:'SELECT_FACE',firstId:first,turn:first,face:null,cards:dealDoubleCards(players,seed,1),chips:chefResourceMap(players,30,2,1),roundStart:chefResourceMap(players,30),contributions:map(ids,1),paid:map(ids,0),pot:2,currentBet:0,checks:0,raises:0,claimantId:null,peeks:{},peekRounds:{},actions:[],history:[],commands:[],winnerId:null,tiePriorityId:first};
 }
 export function selectDoubleFace(s:DoubleState,id:string,face:DoubleFace):DoubleState {
  if(s.status!=='SELECT_FACE'||s.turn!==id||!['FRONT','BACK'].includes(face))throw Error('仅本手先手可以宣告对决面。');
@@ -131,7 +132,7 @@ export function validateDoubleRuntime(value:unknown,players?:readonly Player[],m
   }
   for(const key of ['round','status','firstId','turn','face','cards','chips','roundStart','contributions','paid','pot','currentBet','checks','raises','claimantId','peeks','peekRounds','actions','history','commands','winnerId','tiePriorityId'] as const)if(JSON.stringify(s[key])!==JSON.stringify(replay[key]))return false;
   const uses=(state:DoubleState)=>state.loopholes?.uses.map(({gameId,round,humanId,fulfilled,benefit})=>({gameId,round,humanId,fulfilled,benefit}));if(JSON.stringify(uses(s))!==JSON.stringify(uses(replay)))return false;
-  return Object.values(s.chips).every(n=>int(n))&&Object.values(s.chips).reduce((a,b)=>a+b,0)+s.pot===60;
+  return Object.values(s.chips).every(n=>int(n))&&Object.values(s.chips).reduce((a,b)=>a+b,0)+s.pot===Object.values(chefResourceMap(s.players,30)).reduce((a,b)=>a+b,0);
  }catch{return false;}
 }
 

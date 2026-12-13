@@ -2,11 +2,12 @@ import type { AllianceContract, Player } from '../types/game';
 import type { RelationshipMatrix, SecretContract, SocialContext } from '../types/social';
 import { clamp } from './utilityCore';
 import {isSealedLifetimePact} from '../v34m2/publicPacts';
+import {hasChefModifier} from '../season/chefModifiers';
 
 export function createRelationshipMatrix(players: readonly Player[]): RelationshipMatrix {
   if (new Set(players.map((player) => player.id)).size !== players.length) throw new Error('参赛者代号不可重复。');
   return Object.fromEntries(players.map((from) => [from.id, Object.fromEntries(
-    players.filter((to) => to.id !== from.id).map((to) => [to.id, { trust: 0, grudge: 0, contractIds: [] }]),
+    players.filter((to) => to.id !== from.id).map((to) => [to.id, { trust: 0, grudge: 0, contractIds: [],...(!from.isHuman&&from.chefModifiers?.length?{chefModifiers:[...from.chefModifiers]}:{}) }]),
   )]));
 }
 
@@ -25,8 +26,8 @@ export function adjustRelationship(
       ...matrix[fromId],
       [toId]: {
         ...edge,
-        trust: clamp(edge.trust + (delta.trust ?? 0), -100, 100),
-        grudge: clamp(edge.grudge + (delta.grudge ?? 0), 0, 100),
+        trust: clamp(edge.trust + (delta.trust ?? 0)*(hasChefModifier(edge.chefModifiers,'double_grudge')&&(delta.trust??0)>0?.5:1), -100, 100),
+        grudge: clamp(edge.grudge + (delta.grudge ?? 0)*(hasChefModifier(edge.chefModifiers,'double_grudge')&&(delta.grudge??0)>0?2:1), 0, 100),
         contractIds: [...edge.contractIds],
       },
     },

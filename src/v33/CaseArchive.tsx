@@ -1,5 +1,7 @@
 import {getSeasonBackgroundPresentation} from './menuData';
 import ColdroomArchive from '../story/ColdroomArchive';
+import {lazy,Suspense} from 'react';
+const StickerBook=lazy(()=>import('../archive/StickerBookPanel'));
 import type {PotatoNodeId} from '../story/potatoStory';
 import {useState} from 'react';
 import {useMetaStore} from '../store/useMetaStore';
@@ -13,11 +15,12 @@ import HonorShowcase from '../m6/HonorShowcase';
 import RulesLibrary from '../v40/RulesLibrary';
 
 export default function CaseArchive({season,onReplay,onPieces,onPotatoReplay}:{season:SeasonState;onReplay:(record:MainlineRecord)=>void;onPieces:()=>void;onPotatoReplay?:(node:PotatoNodeId)=>void}){
-  const [tab,setTab]=useState<'coldroom'|'case'|'people'|'loopholes'|'honors'>('coldroom'),[active,setActive]=useState<ArchiveId|null>(null),meta=useMetaStore(),library=useCaseLibrary(s=>s.records);
+  const [tab,setTab]=useState<'coldroom'|'case'|'people'|'loopholes'|'honors'|'stickers'>('coldroom'),[active,setActive]=useState<ArchiveId|null>(null),meta=useMetaStore(),library=useCaseLibrary(s=>s.records);
   const records=[...new Map([...library,...readMainline(season.mainline).records].map(r=>[r.nodeId,r])).values()].sort((a,b)=>a.day-b.day||a.nodeId.localeCompare(b.nodeId));
   const selected=meta.unlockedArchives.includes(active!)?BLACK_BOX_ARCHIVES.find(a=>a.id===active):undefined;
-  return <div className="v33-case-archive"><nav className="v33-archive-tabs" role="tablist" aria-label="黑箱档案分类">{([['coldroom','冷库留存'],['case','加密底账'],['people','参赛者档案'],['loopholes','盲区破局记录'],['honors','荣誉徽章']] as const).map(([id,text])=><button className="button" key={id} role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}>{text}</button>)}</nav>
+  return <div className="v33-case-archive"><nav className="v33-archive-tabs" role="tablist" aria-label="黑箱档案分类">{([['coldroom','冷库留存'],['case','加密底账'],['people','参赛者档案'],['loopholes','盲区破局记录'],['honors','荣誉徽章'],['stickers','手账贴纸簿']] as const).map(([id,text])=><button className="button" key={id} role="tab" aria-selected={tab===id} onClick={()=>setTab(id)}>{text}</button>)}</nav>
     {tab==='coldroom'&&<ColdroomArchive qualityValue={getSeasonBackgroundPresentation(season)?.id} onReplay={node=>onPotatoReplay?.(node)}/>}
+    {tab==='stickers'&&<Suspense fallback={<p role="status">正在摊开手账…</p>}><StickerBook/></Suspense>}
     {tab==='case'&&<section role="tabpanel" aria-label="老周查案实录"><h3>按日留存</h3>{records.length?<div className="v33-case-records">{records.map(r=><button className="v2-menu-button" key={r.nodeId} data-case-record={r.nodeId} onClick={()=>onReplay(r)}><small>第 {r.day} 天 · {r.location}</small><b>{r.title}</b><span>回看 →</span></button>)}</div>:<p className="v33-empty-record">尚未找到新的查案记录。已核实的线索会按日留存在这里。</p>}
       <h3>老周加密底账 · {meta.unlockedArchives.length} / 4</h3><nav className="archive-list" aria-label="老周底账目录">{BLACK_BOX_ARCHIVES.map(a=><button className="archive-entry" key={a.id} data-crt-archive={a.id} disabled={!meta.unlockedArchives.includes(a.id)} onClick={()=>setActive(a.id)}><span>#{a.id}</span><b>{meta.unlockedArchives.includes(a.id)?a.displayTitle??a.title:'加密底账'}</b><small>{meta.unlockedArchives.includes(a.id)?'可阅读':'未恢复'}</small></button>)}</nav>
       {selected&&<article className="archive-document" data-crt-document={selected.id}><span>前 NO.07 / 审计备忘录 {selected.id}</span><h3>{selected.displayTitle??selected.title}</h3><p>{selected.content}</p></article>}

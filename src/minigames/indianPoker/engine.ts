@@ -1,3 +1,4 @@
+import {chefInitialResource,chefResourceMap} from '../../season/chefModifiers';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {DeathMatchInitContext} from '../../v2/pluginTypes';
 import type {Player} from '../../types/game';
@@ -22,7 +23,7 @@ export function createIndianPoker(ctx:DeathMatchInitContext,rng:RandomSource):In
   if(ctx.players.length!==2||new Set(ctx.players.map(p=>p.id)).size!==2)throw new Error('印第安扑克需要两名参赛者。');
   const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id);
   const decks=Object.fromEntries(ids.map(id=>[id,shuffle([1,2,3,4,5,6,7,8,9,10],rng)]));
-  return {matchId:ctx.matchId,players,round:1,status:'PLAYING',turn:ids[0]!,leaderId:ids[0]!,chips:Object.fromEntries(ids.map(id=>[id,modifierInitialResource(20,ctx.modifier)-1])),decks,cards:Object.fromEntries(ids.map(id=>[id,decks[id]![0]!])),contributions:Object.fromEntries(ids.map(id=>[id,1])),pot:2,currentBet:1,raises:0,checks:0,actions:[],history:[],winnerId:null,probeRounds:{},hints:{},difficulty:ctx.difficulty??'pro',modifier:ctx.modifier,profileSnapshot:clone(ctx.profileSnapshot??{})};
+  return {matchId:ctx.matchId,players,round:1,status:'PLAYING',turn:ids[0]!,leaderId:ids[0]!,chips:chefResourceMap(players,modifierInitialResource(20,ctx.modifier),2,1),decks,cards:Object.fromEntries(ids.map(id=>[id,decks[id]![0]!])),contributions:Object.fromEntries(ids.map(id=>[id,1])),pot:2,currentBet:1,raises:0,checks:0,actions:[],history:[],winnerId:null,probeRounds:{},hints:{},difficulty:ctx.difficulty??'pro',modifier:ctx.modifier,profileSnapshot:clone(ctx.profileSnapshot??{})};
 }
 const opponent=(s:IndianPokerState,id:string)=>s.players.find(p=>p.id!==id)!.id;
 export function pokerLimits(s:IndianPokerState,id:string) {
@@ -114,7 +115,7 @@ export function getIndianPokerResult(s:IndianPokerState):MinigameResult {
     summaryLog:[...s.history.map(h=>`扑克第${h.round}局：${h.foldedId?'弃牌':'摊牌'}，${h.winnerId?s.players.find(p=>p.id===h.winnerId)!.name+'收池':'平点退还各自下注'}${h.penalty?`；10号弃牌重罚${h.penalty}`:''}。`),`终场临时筹码 ${s.players.map(p=>`${p.name} ${s.chips[p.id]}`).join(' / ')}。`]};
 }
 export function validateIndianPokerRuntime(v:unknown,players?:readonly Player[],matchId?:string):v is IndianPokerState {
-  if(!v||typeof v!=='object')return false;const s=v as IndianPokerState;const obj=(x:unknown)=>!!x&&typeof x==='object'&&!Array.isArray(x);const total=modifierInitialResource(20,s.modifier)*2;
+  if(!v||typeof v!=='object')return false;const s=v as IndianPokerState;const obj=(x:unknown)=>!!x&&typeof x==='object'&&!Array.isArray(x);const total=s.players.reduce((n,p)=>n+chefInitialResource(p,modifierInitialResource(20,s.modifier)),0);
   if(!validM3Players(s.players,2,players)||matchId&&s.matchId!==matchId
     ||!Number.isInteger(s.round)||s.round<1||s.round>8||!['PLAYING','ROUND_RESULT','TIEBREAK','FINISHED'].includes(s.status)||!s.players.some(p=>p.id===s.turn)
     ||![s.chips,s.decks,s.cards,s.contributions,s.probeRounds,s.hints].every(obj)||!['rookie','pro','god'].includes(s.difficulty)||!Array.isArray(s.history)||s.history.length>8||!Array.isArray(s.actions)||!Number.isInteger(s.pot)||s.pot<0||s.pot>total

@@ -1,8 +1,12 @@
+import {readChefModifiers,validChefModifiers} from '../season/chefModifiers';
 export type DifficultyLevel = 'rookie' | 'pro' | 'god';
 /** Campaign length is independent of the story/pure presentation and standalone modes. */
 export type SeasonMode = 'grand_5d' | 'compact_3d';
 
 export interface SeasonConfig {
+  /** Optional in historical saves; all challenge effects are opt-in. */
+  chefModifiers?: import('../season/chefModifiers').ChefModifierId[];
+  seedCodeImported?: boolean;
   mode: SeasonMode;
   difficulty: DifficultyLevel;
   rngSeed: number;
@@ -55,7 +59,10 @@ export function createSeasonConfig(inputOrMode: Partial<SeasonConfig> | SeasonMo
   if(input.modifierMode!==undefined&&!['off','random'].includes(input.modifierMode))throw new Error('规则词条模式无效。');
   if(input.skipStory!==undefined&&typeof input.skipStory!=='boolean')throw new Error('剧情开关无效。');
   if(input.playMode!==undefined&&!['story','pure'].includes(input.playMode))throw new Error('赛季玩法无效。');
+  if(!validChefModifiers(input.chefModifiers))throw new Error('主厨特调词条配置无效。');
+  if(input.seedCodeImported!==undefined&&typeof input.seedCodeImported!=='boolean')throw new Error('种子导入标记无效。');
   return { mode, difficulty, rngSeed: seed >>> 0, days: mode === 'grand_5d' ? 5 : 3, initialPlayerCount: mode === 'grand_5d' ? 8 : 6,...(input.ruleModifiers?{ruleModifiers:true}:{}),
     ...(input.modifierMode!==undefined?{modifierMode:input.modifierMode}:{}),...(input.skipStory!==undefined?{skipStory:input.skipStory}:{}),...(input.playMode!==undefined?{playMode:input.playMode}:{}),
+    ...(input.chefModifiers!==undefined?{chefModifiers:readChefModifiers(input.chefModifiers)}:{}),...(input.seedCodeImported?{seedCodeImported:true}:{}),
     ...(input.playMode==='pure'?{skipStory:true}:{}) };
 }

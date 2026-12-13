@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
 import {pointRouletteIsmcts} from '../../ai/ismcts/games/pointRoulette';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
@@ -26,7 +27,7 @@ export const pointTrigger=(s:Pick<PointState,'credits'|'players'>)=>pointExhaust
 export function createPointRoulette(ctx:MainMatchInitContext):PointState{
  if(!validM3Players(ctx.players,[4,8])||ctx.players.filter(p=>p.isHuman).length>1||!Array.isArray(ctx.contracts)||!record(ctx.relationships)||!Array.isArray(ctx.socialSignals)||!int(ctx.rngSeed??0,0,0xffffffff))throw Error('点数轮盘需要4至8个完整席位。');
  const players=clone(ctx.players),seed=ctx.rngSeed??0,ids=shuffle(players.map(p=>p.id),createSeededRng(`${seed}:point-seats`)),n=ids.length;
- return {gameId:'pointRoulette',rulesVersion:1,players,contracts:clone(ctx.contracts),relationships:clone(ctx.relationships),socialSignals:clone(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,serial:0,exhaustedCount:0,status:'ACTING',seatOrder:ids,turn:ids[0]!,muzzle:0,charge:0,epoch:0,barrels:shuffle(Array.from({length:n},(_,i)=>i<pointLiveCount(n)),createSeededRng(`${seed}:point-barrels`)),credits:Object.fromEntries(ids.map(id=>[id,16])),publicChecks:[],privateChecks:{},burnSteps:{},peeks:{},shotIndex:0,hits:{},events:[],commands:[]};
+ return {gameId:'pointRoulette',rulesVersion:1,players,contracts:clone(ctx.contracts),relationships:clone(ctx.relationships),socialSignals:clone(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,serial:0,exhaustedCount:0,status:'ACTING',seatOrder:ids,turn:ids[0]!,muzzle:0,charge:0,epoch:0,barrels:shuffle(Array.from({length:n},(_,i)=>i<pointLiveCount(n)),createSeededRng(`${seed}:point-barrels`)),credits:chefResourceMap(players,16,4),publicChecks:[],privateChecks:{},burnSteps:{},peeks:{},shotIndex:0,hits:{},events:[],commands:[]};
 }
 function nextPointTurn(s:PointState,from:string){if(pointTrigger(s)){s.status='FIRING';return;}const start=s.seatOrder.indexOf(from);for(let i=1;i<=s.seatOrder.length;i++){const id=s.seatOrder[(start+i)%s.seatOrder.length]!;if(s.credits[id]!>0){s.turn=id;s.status='ACTING';return;}}throw Error('无可行动席但未触发开枪。');}
 export function actPoint(s:PointState,id:string,action:PointAction):PointState{

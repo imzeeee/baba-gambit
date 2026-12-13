@@ -25,7 +25,7 @@ export function observeColdroom(library:ColdroomLibrary,season:SeasonState):Cold
   next.unlockedEndingIds=ENDING_GALLERY.filter(ending=>next.nodes.includes(ending.nodeId)||next.unlockedEndingIds.includes(ending.id)).map(ending=>ending.id);
   for(const p of season.players){
     const stat=next.roster[p.id]??{appearances:0,eliminations:0};
-    const entry=`${season.sessionId}:entry:${p.id}`,exit=`${season.sessionId}:exit:${p.id}`;
+    const entry=`${season.runInstanceId??season.sessionId}:entry:${p.id}`,exit=`${season.runInstanceId??season.sessionId}:exit:${p.id}`;
     if(!seen.has(entry)){stat.appearances++;seen.add(entry);}
     if(!p.isAlive&&!seen.has(exit)){stat.eliminations++;seen.add(exit);}
     next.roster[p.id]=stat;

@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
@@ -36,7 +37,7 @@ export function createNegativeDeck(seed:number){const all=shuffle(Array.from({le
 export function createNegativeAuction(ctx:MainMatchInitContext):NegativeState {
  if(!validM3Players(ctx.players,[4,8])||ctx.players.filter(p=>p.isHuman).length>1)throw Error('负数拍卖需要4至8个不同编号。');
  const rngSeed=ctx.rngSeed??0;if(!integer(rngSeed,0,0xffffffff))throw Error('本局编号无效。');
- const players=copy(ctx.players).map(p=>({...p,tempChips:0})),ids=players.map(p=>p.id),{removed,deck}=createNegativeDeck(rngSeed),chips=Object.fromEntries(ids.map(id=>[id,9]));
+ const players=copy(ctx.players).map(p=>({...p,tempChips:0})),ids=players.map(p=>p.id),{removed,deck}=createNegativeDeck(rngSeed),chips=chefResourceMap(players,9,2);
  return {players,relationships:copy(ctx.relationships),contracts:copy(ctx.contracts),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,difficulty:ctx.difficulty??'pro',profileSnapshot:copy(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false,...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),gameId:'negativeAuction',rulesVersion:1,rngSeed,round:1,status:'PLAYING',removed,deck,currentCard:deck[0]!,pot:0,turn:ids[0]!,serial:0,chips,cards:Object.fromEntries(ids.map(id=>[id,[]])),roundStartChips:{...chips},passes:[],history:[],commands:[],peeks:{},burnRounds:{}};
 }
 function demand(s:NegativeState,id:string){if(s.status!=='PLAYING'||s.turn!==id||!s.players.some(p=>p.id===id))throw Error('尚未轮到此席处理当前牌。');}

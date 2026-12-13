@@ -38,6 +38,8 @@ export interface PlayerMemory {
 }
 
 export interface Player {
+  /** Serializable challenge context; contains public configuration only. */
+  chefModifiers?: import('../season/chefModifiers').ChefModifierId[];
   /** Opt-in v4.2 ingredient identity. Missing fields keep legacy numerical AI behavior. */
   foodNumber?: string;
   foodKind?: string;

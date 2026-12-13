@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {chooseCfrECard} from '../../ai/cfr/games/eCard';
 import type {DeathMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
@@ -32,7 +33,7 @@ export function eCardHands(players:readonly Pick<Player,'id'>[],seed:number,roun
 export function createECard(ctx:DeathMatchInitContext):ECardState{
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1)throw Error('E卡只允许两名不同参赛者。');
  const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),seed=ctx.rngSeed??1,initialEmperorId=players[createSeededRng(`${seed}:ecard:side`)()<.5?0:1]!.id,slaveId=players.find(p=>p.id!==initialEmperorId)!.id;
- return {gameId:'eCard',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,duel:1,status:'STAKE',turn:slaveId,initialEmperorId,emperorId:initialEmperorId,slaveId,stake:0,hands:eCardHands(players,seed,1,initialEmperorId),committed:Object.fromEntries(players.map(p=>[p.id,null])),chips:Object.fromEntries(players.map(p=>[p.id,20])),peekInfo:{},peekKeys:[],amendedKeys:[],history:[],commands:[],winnerId:null,tiePriorityId:players[createSeededRng(`${seed}:ecard:priority`)()<.5?0:1]!.id};
+ return {gameId:'eCard',rulesVersion:1,players,contracts:clone(ctx.contracts),matchId:ctx.matchId,day:ctx.day,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,duel:1,status:'STAKE',turn:slaveId,initialEmperorId,emperorId:initialEmperorId,slaveId,stake:0,hands:eCardHands(players,seed,1,initialEmperorId),committed:Object.fromEntries(players.map(p=>[p.id,null])),chips:chefResourceMap(players,20),peekInfo:{},peekKeys:[],amendedKeys:[],history:[],commands:[],winnerId:null,tiePriorityId:players[createSeededRng(`${seed}:ecard:priority`)()<.5?0:1]!.id};
 }
 export const eCardStakeLimit=(s:ECardState)=>Math.min(5,s.chips[s.slaveId]!);
 export function setECardStake(s:ECardState,actorId:string,amount:number):ECardState{
@@ -117,7 +118,7 @@ export function validateECardRuntime(raw:unknown,players?:readonly Player[],matc
  try{
  if(!record(raw))return false;const s=raw as unknown as ECardState;
  if(s.gameId!=='eCard'||s.rulesVersion!==1||!validM3Players(s.players,2,players)||typeof s.matchId!=='string'||(matchId!==undefined&&s.matchId!==matchId)||!int(s.day,1,100)||!int(s.rngSeed,0,0xffffffff)||!['rookie','pro','god'].includes(s.difficulty)||!Array.isArray(s.contracts)||!Array.isArray(s.commands)||s.commands.length>250||!Array.isArray(s.history))return false;
- const all=ids(s);if(!record(s.chips)||Object.keys(s.chips).length!==2||!all.every(id=>int(s.chips[id],0,40))||all.reduce((n,id)=>n+s.chips[id]!,0)!==40||!record(s.hands)||!record(s.committed)||!record(s.peekInfo)||!Array.isArray(s.peekKeys)||!Array.isArray(s.amendedKeys))return false;
+ const all=ids(s);if(!record(s.chips)||Object.keys(s.chips).length!==2||!all.every(id=>int(s.chips[id],0,40))||all.reduce((n,id)=>n+s.chips[id]!,0)!==Object.values(chefResourceMap(s.players,20)).reduce((a,b)=>a+b,0)||!record(s.hands)||!record(s.committed)||!record(s.peekInfo)||!Array.isArray(s.peekKeys)||!Array.isArray(s.amendedKeys))return false;
  let replay=createECard({players:s.players,contracts:s.contracts,day:s.day,matchId:s.matchId,rngSeed:s.rngSeed,difficulty:s.difficulty,modifier:s.modifier});
  for(const command of s.commands){if(!record(command))return false;const c=command as ECommand;switch(c.kind){case 'STAKE':replay=setECardStake(replay,c.actorId,c.amount);break;case 'SELECT':replay=selectECard(replay,c.actorId,c.index);break;case 'PEEK':{const p=replay.players.find(p=>p.id===c.actorId);if(!p)return false;const pieces=p.pieces;if(!pieces.length)p.pieces=[{id:'audit-only',source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0}];replay=burnECardPeek(replay,c.actorId);replay.players.find(p=>p.id===c.actorId)!.pieces=pieces;break;}case 'PLAN':replay=planECardTrap(replay,c.actorId);break;case 'AMEND':replay=amendECard(replay,c.actorId,c.index);break;case 'REVEAL':replay=revealECard(replay);break;case 'ADVANCE':replay=advanceECard(replay);break;default:return false;}}
  const fields=['round','duel','status','turn','initialEmperorId','emperorId','slaveId','stake','hands','committed','chips','peekInfo','peekKeys','amendedKeys','history','winnerId','tiePriorityId'] as const;

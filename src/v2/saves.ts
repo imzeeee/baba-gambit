@@ -16,6 +16,7 @@ import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 import {readPotatoStory} from '../story/potatoStory';
 import {normalizeSeasonTelemetry} from '../story/seasonEndings';
 import {readIngredientBanterProgress} from '../story/ingredientBanter';
+import {readChefModifiers,validChefModifiers} from '../season/chefModifiers';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -110,6 +111,7 @@ function seasonValid(value: unknown): value is SeasonState {
     || !strings(value.settledMainMatchIds) || !Array.isArray(value.settledDuelIds) || !value.settledDuelIds.every((id) => integer(id))
     || !integer(value.duelId) || !strings(value.burnedPlayerIds) || !strings(value.log) || !isRecord(value.mainBurnCounts)
     || !['NONE', 'SEMIFINAL', 'FINAL'].includes(String(value.finalStage))) return false;
+  if(value.runInstanceId!==undefined&&(!string(value.runInstanceId)||value.runInstanceId.length>1000))return false;
   if(value.seasonTelemetryComplete!==undefined&&typeof value.seasonTelemetryComplete!=='boolean'
     ||value.finalDeathMatchCount!==undefined&&!integer(value.finalDeathMatchCount)
     ||value.seasonTelemetryEventIds!==undefined&&!strings(value.seasonTelemetryEventIds))return false;
@@ -143,6 +145,7 @@ function seasonValid(value: unknown): value is SeasonState {
       || config.modifierMode!==undefined&&!['off','random'].includes(String(config.modifierMode))
       || config.skipStory!==undefined&&typeof config.skipStory!=='boolean'
       || config.playMode!==undefined&&!['story','pure'].includes(String(config.playMode))
+      || !validChefModifiers(config.chefModifiers)||config.seedCodeImported!==undefined&&typeof config.seedCodeImported!=='boolean'
       || config.playMode==='pure'&&config.skipStory!==true) return false;
   } else if (value.players.length !== 6 || value.day > 4) return false;
   if(isRecord(value.config)&&value.config.modifierMode!==undefined&&value.activeModifier!==undefined){
@@ -240,6 +243,7 @@ export function emptySaveSlots(): SaveSlots { return { autosave: null, slot_1: n
 export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
   const next=JSON.parse(JSON.stringify(snapshot)) as RunSnapshot;
   next.season=normalizeSeasonTelemetry(next.season);
+  if(next.season.config?.chefModifiers!==undefined)next.season.config={...next.season.config,chefModifiers:readChefModifiers(next.season.config.chefModifiers)};
   next.season.ingredientBanter=readIngredientBanterProgress(next.season.ingredientBanter);
   if(next.season.coldroom||next.season.storyState){const s=next.season;next.season.storyState=readPotatoStory(s.storyState,{sessionId:s.sessionId,initialCount:s.players.length,aliveCount:s.players.filter(p=>p.isAlive).length,humanAlive:s.players.some(p=>p.isHuman&&p.isAlive)});}
   next.runtimeSnapshots=Object.fromEntries(Object.entries(next.runtimeSnapshots).map(([id,runtime])=>[id,upgradeTableRuntime(runtime)]));
@@ -253,7 +257,7 @@ export function createSaveRecord(slotId: SaveSlotId, snapshot: RunSnapshot, save
   const human = snapshot.season.players.find((player) => player.isHuman)!;
   return { meta: { slotId, schemaVersion: 2, savedAt, mode, difficulty, day: snapshot.season.day,
     phase: snapshot.season.phase, aliveCount: snapshot.season.players.filter((player) => player.isAlive).length,
-    playerPieces: human.pieces.length, ironmanLocked: difficulty === 'god', runId: snapshot.season.sessionId,
+    playerPieces: human.pieces.length, ironmanLocked: difficulty === 'god', runId: snapshot.season.runInstanceId??snapshot.season.sessionId,
     revision: snapshot.saveRevision, terminal: snapshot.season.phase === 'SEASON_END' }, snapshot: cloneRunSnapshot(snapshot) };
 }
 

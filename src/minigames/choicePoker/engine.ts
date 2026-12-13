@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {resolveIsmctsAction} from '../../ai/ismcts/resolve';
 import {choicePokerIsmcts} from '../../ai/ismcts/games/choicePoker';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
@@ -27,7 +28,7 @@ function dealChoice(seed:number,round:number,ids:readonly string[]){const deck=s
 export function createChoicePoker(ctx:DeathMatchInitContext):ChoiceState {
  if(!validM3Players(ctx.players,2)||ctx.players.filter(p=>p.isHuman).length>1||!integer(ctx.rngSeed??0,0,0xffffffff)||!Array.isArray(ctx.contracts))throw Error('选择扑克需要两席完整卷宗。');
  const players=clone(ctx.players).sort((a,b)=>Number(b.isHuman)-Number(a.isHuman)),ids=players.map(p=>p.id),seed=ctx.rngSeed??0,first=ids[createSeededRng(`${seed}:choice-poker:first`)()<.5?0:1]!;
- return {gameId:'choicePoker',rulesVersion:1,players,contracts:clone(ctx.contracts),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,maxRounds:6,status:'DRAW',turn:first,firstId:first,tiePriorityId:ids[createSeededRng(`${seed}:choice-poker:priority`)()<.5?0:1]!,winnerId:null,controllerId:null,direction:null,...dealChoice(seed,1,ids),swapped:Object.fromEntries(ids.map(id=>[id,null])),chips:map(ids,48),roundStart:map(ids,50),committed:map(ids,0),pot:4,bids:[],peeks:{},burnRounds:{},history:[],commands:[]};
+ return {gameId:'choicePoker',rulesVersion:1,players,contracts:clone(ctx.contracts),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),round:1,maxRounds:6,status:'DRAW',turn:first,firstId:first,tiePriorityId:ids[createSeededRng(`${seed}:choice-poker:priority`)()<.5?0:1]!,winnerId:null,controllerId:null,direction:null,...dealChoice(seed,1,ids),swapped:Object.fromEntries(ids.map(id=>[id,null])),chips:chefResourceMap(players,50,4,2),roundStart:chefResourceMap(players,50,4),committed:map(ids,0),pot:4,bids:[],peeks:{},burnRounds:{},history:[],commands:[]};
 }
 export function exchangeChoiceCards(s:ChoiceState,id:string,indices:readonly number[]):ChoiceState {
  if(s.status!=='DRAW'||s.turn!==id||s.swapped[id]!==null||!Array.isArray(indices)||indices.length>5||new Set(indices).size!==indices.length||indices.some(i=>!integer(i,0,4)))throw Error('只能在自己的换牌窗口勾选0至5张，每手一次。');

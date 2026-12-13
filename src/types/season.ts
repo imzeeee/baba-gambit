@@ -21,6 +21,8 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  /** Unique physical run receipt when a shared challenge uses a stable rule-session salt. */
+  runInstanceId?:string;
   seasonTelemetry?: import('../story/seasonEndings').SeasonTelemetry;
   /** False for migrated runs: default zeros cannot prove a hidden ending's historical conditions. */
   seasonTelemetryComplete?: boolean;

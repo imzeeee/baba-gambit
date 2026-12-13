@@ -1,3 +1,4 @@
+import {chefAiDifficulty} from '../../season/chefModifiers';
 import QualityIdentity from '../../story/QualityIdentity';
 import RuntimeBoundary from '../../v40/RuntimeBoundary';
 import { useEffect, useRef, useState } from 'react';
@@ -111,7 +112,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const mainTitle = getSeasonMainGameTitle(season);
   const duelToken = `${season.sessionId}-duel-${season.duelId}`;
   const currentEpoch = () => useSeasonStore.getState().loadEpoch === loadEpoch;
-  const mainContext:MainMatchInitContext={players:alive,contracts:season.contracts,relationships:season.relationships,socialSignals:season.socialSignals,day:season.day,matchId:season.mainMatchId,difficulty:season.config?.difficulty,rngSeed:deriveRngSeed(season.rngSeed??1,`main-${season.day}`),modifier:season.activeModifier,profileSnapshot:season.profileSnapshot,m2Enabled:Boolean(season.m2)};
+  const mainContext:MainMatchInitContext={players:alive,contracts:season.contracts,relationships:season.relationships,socialSignals:season.socialSignals,day:season.day,matchId:season.mainMatchId,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`main-${season.day}`),modifier:season.activeModifier,profileSnapshot:season.profileSnapshot,m2Enabled:Boolean(season.m2)};
   const mainPlugin=getMainPlugin(mainId);
   const mountedMain=season.phase==='MAIN_MATCH'&&mainContext.modifier&&mainPlugin.onModifierMount?mainPlugin.onModifierMount(mainContext,mainContext.modifier):mainContext;
 
@@ -119,9 +120,9 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
 
   if (isHumanDuel) {
     const plugin=getDeathPlugin(season.deathGameId??'blackAndWhite');
-    const context:DeathMatchInitContext={players:season.players.filter(p=>season.eliminationPair!.includes(p.id)),contracts:visibleContracts,day:season.day,matchId:duelToken,difficulty:season.config?.difficulty,rngSeed:deriveRngSeed(season.rngSeed??1,`death-${season.duelId}`),profileSnapshot:season.profileSnapshot,modifier:season.activeModifier};
+    const context:DeathMatchInitContext={players:season.players.filter(p=>season.eliminationPair!.includes(p.id)),contracts:visibleContracts,day:season.day,matchId:duelToken,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`death-${season.duelId}`),profileSnapshot:season.profileSnapshot,modifier:season.activeModifier};
     const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;
-    return <><ModifierBanner modifier={mounted.modifier}/><PsychMatchHost key={`${duelToken}-${loadEpoch}`} gameId={plugin.id} matchId={duelToken} scopeId={season.sessionId} players={mounted.players} day={season.day} seed={mounted.rngSeed??1} difficulty={season.config?.difficulty} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} runtime={runtimeSnapshots[duelToken]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><DeathMatch
+    return <><ModifierBanner modifier={mounted.modifier}/><PsychMatchHost key={`${duelToken}-${loadEpoch}`} gameId={plugin.id} matchId={duelToken} scopeId={season.sessionId} players={mounted.players} day={season.day} seed={mounted.rngSeed??1} difficulty={chefAiDifficulty(season.config)} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} runtime={runtimeSnapshots[duelToken]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><DeathMatch
       key={binding.mountKey}
       {...mounted} players={binding.players} runtime={binding.runtime}
       onRuntimeChange={binding.onRuntimeChange}
@@ -222,7 +223,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
         <button className="button primary stage-button" onClick={enterMain}>{season.developerSkipMain ? '结束密谋，进入主赛调试' : `结束密谋，进入${mainTitle}`}</button>
       </section>}
 
-      {season.phase === 'MAIN_MATCH' && !season.developerSkipMain && <PsychMatchHost key={`${season.mainMatchId}-${loadEpoch}`} gameId={mainId} matchId={season.mainMatchId} scopeId={season.sessionId} players={mountedMain.players} day={season.day} seed={mountedMain.rngSeed??1} difficulty={season.config?.difficulty} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} onPayLoophole={cost=>useSeasonStore.getState().payLoophole(cost,season.sessionId,season.mainMatchId,loadEpoch)} runtime={runtimeSnapshots[season.mainMatchId]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><MainMatch
+      {season.phase === 'MAIN_MATCH' && !season.developerSkipMain && <PsychMatchHost key={`${season.mainMatchId}-${loadEpoch}`} gameId={mainId} matchId={season.mainMatchId} scopeId={season.sessionId} players={mountedMain.players} day={season.day} seed={mountedMain.rngSeed??1} difficulty={chefAiDifficulty(season.config)} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} onPayLoophole={cost=>useSeasonStore.getState().payLoophole(cost,season.sessionId,season.mainMatchId,loadEpoch)} runtime={runtimeSnapshots[season.mainMatchId]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><MainMatch
         key={binding.mountKey}
         matchId={season.mainMatchId}
         players={binding.players}
@@ -231,7 +232,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
         relationships={season.relationships}
         socialSignals={season.socialSignals}
         day={season.day}
-        difficulty={season.config?.difficulty} rngSeed={deriveRngSeed(season.rngSeed ?? 1, `main-${season.day}`)}
+        difficulty={chefAiDifficulty(season.config)} rngSeed={deriveRngSeed(season.rngSeed ?? 1, `main-${season.day}`)}
         profileSnapshot={season.profileSnapshot} runtime={binding.runtime} modifier={mountedMain.modifier}
         m2Enabled={Boolean(season.m2)}
         onTableSignal={(feedback) => {if(currentEpoch()) recordTableSignal(feedback, season.sessionId, season.mainMatchId, loadEpoch);}}

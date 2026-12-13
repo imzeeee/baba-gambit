@@ -2,6 +2,7 @@ import type { AllianceContract, Player } from './game';
 import type { TacticalTerms } from '../m2/types';
 
 export interface Relationship {
+  chefModifiers?:import('../season/chefModifiers').ChefModifierId[];
   trust: number;
   grudge: number;
   contractIds: string[];

@@ -1,4 +1,5 @@
 import {getSignatureHabits} from './habits';
+import {hasChefModifier,chefPositiveDelta} from '../../season/chefModifiers';
 import {readIntelDirectives} from '../intrigue/intelTypes';
 import type {BehaviorContext,BehaviorPolicy,EmotionBand,MemoryTag,MemoryTagKind,NpcPsyche,PsycheActor,PsycheEvent,PsycheRelationship,TellObservation} from './types';
 
@@ -76,6 +77,8 @@ export function evolvePsyche(input:NpcPsyche,actor:PsycheActor,event:PsycheEvent
     case 'PROFIT':p={...p,panic:p.panic-6,greed:p.greed+Math.min(20,4+Math.abs(finite(event.amount))*.6)*power};break;
     case 'IMMUNITY':p={...p,panic:p.panic-20,greed:p.greed+6};break;
   }
+  if(hasChefModifier(actor.chefModifiers,'overexposed'))p={...p,panic:chefPositiveDelta(input.panic,p.panic,1.35)};
+  if(hasChefModifier(actor.chefModifiers,'double_grudge'))p={...p,grudge:chefPositiveDelta(input.grudge,p.grudge,2),trust:chefPositiveDelta(input.trust,p.trust,.5)};
   return {...p,panic:bounded(p.panic),greed:bounded(p.greed),trust:bounded(p.trust),grudge:bounded(p.grudge),eventIds:[...p.eventIds,event.id].slice(-1024)};
 }
 export const applyPsychEvent=evolvePsyche;

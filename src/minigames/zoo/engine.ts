@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
@@ -44,7 +45,7 @@ export function createZoo(ctx:MainMatchInitContext,prepareNpcs=true):ZooState {
  if(!validM3Players(ctx.players,[4,6])||ctx.players.filter(p=>p.isHuman).length>1)throw Error('动物园需要4至6名不同参赛者。');
  const players=copy(ctx.players).map(p=>({...p,tempChips:0})),rngSeed=ctx.rngSeed??0,ids=players.map(p=>p.id),sequences:ZooState['sequences']={},conditions:ZooState['conditions']={};
  for(const id of ids){const rng=createSeededRng(`${rngSeed}:zoo-goal:${id}`);sequences[id]=Array.from({length:3},()=>ZOO_ANIMALS[Math.floor(rng()*5)]!) as [ZooAnimal,ZooAnimal,ZooAnimal];const pair=shuffle([...ZOO_ANIMALS],rng);conditions[id]={more:pair[0]!,less:pair[1]!};}
- const s:ZooState={gameId:'zoo',rulesVersion:1,players,relationships:copy(ctx.relationships),contracts:copy(ctx.contracts),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed,difficulty:ctx.difficulty??'pro',m2Enabled:ctx.m2Enabled??false,profileSnapshot:copy(ctx.profileSnapshot??{}),...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),round:1,status:'BIDDING',turn:players.find(p=>p.isHuman)?.id??ids[0]!,board:Array<null>(25).fill(null),sequences,conditions,budgets:Object.fromEntries(ids.map(id=>[id,30])),groups:zooGroups(rngSeed,1),bids:{},totals:{A:0,B:0},groupCounts:{A:0,B:0},winnerGroup:null,placerId:null,placements:[],peeks:{},burnRounds:{},history:[],commands:[]};
+ const s:ZooState={gameId:'zoo',rulesVersion:1,players,relationships:copy(ctx.relationships),contracts:copy(ctx.contracts),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed,difficulty:ctx.difficulty??'pro',m2Enabled:ctx.m2Enabled??false,profileSnapshot:copy(ctx.profileSnapshot??{}),...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),round:1,status:'BIDDING',turn:players.find(p=>p.isHuman)?.id??ids[0]!,board:Array<null>(25).fill(null),sequences,conditions,budgets:chefResourceMap(players,30,2),groups:zooGroups(rngSeed,1),bids:{},totals:{A:0,B:0},groupCounts:{A:0,B:0},winnerGroup:null,placerId:null,placements:[],peeks:{},burnRounds:{},history:[],commands:[]};
  return prepareNpcs?prepareZooNpcs(s):s;
 }
 export function lockZooBid(s:ZooState,id:string,bid:ZooBid):ZooState {

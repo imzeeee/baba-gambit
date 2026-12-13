@@ -1,3 +1,4 @@
+import {chefInitialResource} from '../../season/chefModifiers';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {validateAuctionRuntime} from '../../v2/pluginRuntime';
 import {auctionPublicLots} from '../../v40/publicHelpers/auctionLots';
@@ -147,7 +148,7 @@ export function createAuction(input: AuctionInput, rng: RandomSource = createSee
   return {
     ...input,
     ...(input.modifier?.resourceMultiplier?{initialChips:modifierInitialResource(input.initialChips??30,input.modifier)}:{}),
-    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: backgroundInitialResource(player,modifierInitialResource(input.initialChips??30,input.modifier),input.day) })),
+    players: survivors.map((player) => ({ ...player, pieces: [...player.pieces], personality: { ...player.personality }, memory: { ...player.memory, grudgeByTarget: { ...player.memory.grudgeByTarget } }, tempChips: chefInitialResource(player,backgroundInitialResource(player,modifierInitialResource(input.initialChips??30,input.modifier),input.day)) })),
     contracts: input.contracts.map((contract) => ({ ...contract, members: [...contract.members], plannedBetrayerIds: [...contract.plannedBetrayerIds], ...(contract.tactical ? {tactical: {...contract.tactical}} : {}) })),
     round: 1, status: 'DECLARE', actionPoints: 0, declarations: {}, bids: {},
     scores: Object.fromEntries(survivors.map((player) => [player.id, 0])),

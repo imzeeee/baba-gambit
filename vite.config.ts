@@ -24,6 +24,13 @@ export default defineConfig({
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(path.endsWith('/src/season/chefModifiers.ts'))return 'chef-contracts';
+        if(/\/src\/season\/(seedCode|seedClipboard)\.ts$/.test(path))return 'seed-contracts';
+        if(/\/src\/season\/(ChallengeHud|SeedShare)\.tsx$/.test(path))return 'challenge-hud';
+        if(path.endsWith('/src/season/ChallengeSandbox.tsx'))return 'challenge-sandbox';
+        if(path.endsWith('/src/data/tooltipExtensions.ts'))return 'tooltip-extension-contracts';
+        if(path.includes('/src/archive/')&&path.endsWith('.tsx'))return path.endsWith('/StickerSessionContext.tsx')?'sticker-context':'sticker-views';
+        if(path.includes('/src/archive/')&&path.endsWith('.ts'))return 'sticker-contracts';
         if(path.includes('/src/audio/'))return 'warm-bgm';
         if(path.endsWith('/src/store/usePreferencesStore.ts'))return 'preferences-contracts';
         if(path.includes('/src/tempo/'))return path.endsWith('.tsx')?'tempo-views':path.endsWith('.ts')?'tempo-contracts':undefined;

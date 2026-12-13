@@ -35,7 +35,8 @@ import {humanCanChooseDeathGame} from '../season/deathSelection';
 import type { RandomSource } from '../utils/rng';
 import { useSaveStore } from './useSaveStore';
 import type { RunSnapshot, SaveSlotId } from '../v2/saves';
-import { useMetaStore } from './useMetaStore';
+import { useMetaStore,EMPTY_PLAYER_PROFILE } from './useMetaStore';
+import {chefAiDifficulty} from '../season/chefModifiers';
 import { ensureM2, refreshM2, enterRoom, listenRoom, proposeTactic, respondNegotiation, poach, discoverTargetSquads } from '../m2/engine';
 import type { RoomId, ProposeTacticInput, NegotiationResponse, PoachInput, TableSignalFeedback } from '../m2/types';
 import { deriveStoryEvents, type StoryEvent } from '../m2/story';
@@ -72,6 +73,7 @@ import {
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  beginPlainBackground:(epoch:number)=>void;
   playIngredientBanter:()=>IngredientBanterEntry|null;
   beginStoryPreview:()=>void;
   advancePotato:(id:string,skip:boolean,epoch:number)=>void;
@@ -221,6 +223,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    beginPlainBackground:(epoch)=>{const state=get();if(epoch!==state.loadEpoch||!state.season.backgroundPending)return;commit(state.season,syncColdroom({...state.season,backgroundPending:false}));},
     playIngredientBanter:()=>{
       const state=get().season;
       if(get().debugSession||!state.coldroom||state.config?.playMode==='pure'||state.developerSkipMain||state.developerOverridePreview||!['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH_SELECT','DEATH_MATCH'].includes(state.phase))return null;
@@ -290,13 +293,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     restart: () => {
       const chooseBackground=Boolean(readBackground(get().season.background)?.active||get().season.backgroundPending);
       const config = get().season.config;
-      const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed()}) : createSeason(`${sessionPrefix}-${++sequence}`);
+      const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed(),seedCodeImported:false}) : createSeason(`${sessionPrefix}-${++sequence}`);
       if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
       set({...resetTransient(), season: prepareCampaign(chooseBackground?{...startColdroom(modernProtagonist(season)),backgroundPending:true}:season,get().debugSession), hasRun: Boolean(config), loadEpoch: get().loadEpoch + 1});
     },
     startSeason: (config,chooseBackground=false) => {
       const season = createConfiguredSeason(`${sessionPrefix}-${++sequence}`, config);
-      season.profileSnapshot = {...useMetaStore.getState().playerProfile};
+      season.profileSnapshot = {...(config.seedCodeImported?EMPTY_PLAYER_PROFILE:useMetaStore.getState().playerProfile)};
       set({...resetTransient(), season: prepareCampaign(chooseBackground?{...startColdroom(modernProtagonist(season)),backgroundPending:true}:season,get().debugSession), hasRun: true, loadEpoch: get().loadEpoch + 1, saveRevision: 0});
     },
     discardRun: () => {get().exitGlobalDebug();set({...resetTransient(), season: createSeason(`${sessionPrefix}-${++sequence}`), hasRun: false, loadEpoch: get().loadEpoch + 1, saveRevision: 0});},
@@ -482,7 +485,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         if (!plugin.simulate) throw new Error('本项目暂不支持旁观演算。');
         const context={players: state.eliminationPair!.map((id) => state.players.find((player) => player.id === id)!),
           contracts: state.contracts, day: state.day, matchId: `${state.sessionId}-duel-${duelId}`,
-          difficulty: state.config.difficulty, profileSnapshot: state.profileSnapshot, modifier: state.activeModifier};
+          difficulty: chefAiDifficulty(state.config), profileSnapshot: state.profileSnapshot, modifier: state.activeModifier,chefModifiers:state.config.chefModifiers};
         const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;
         const result = plugin.simulate(mounted, rng);
         return completeSeasonDuel(state, result, duelId);

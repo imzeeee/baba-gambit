@@ -1,4 +1,8 @@
 import RuntimeBoundary from '../../v40/RuntimeBoundary';
+import {StickerSessionContext} from '../../archive/StickerSessionContext';
+import {useStickerStore} from '../../archive/useStickerStore';
+import {publicDeficit,publicResult} from '../../archive/publicStickerFacts';
+import {GAME_CATALOGUE} from '../../v40/catalog';
 import {brainProfile,brainPlayers,attachBrain,observePublicFrame,publishBrainInspection,universallyPublicFrame} from '../../ai/kernel/bridge';
 import {buildRuntimeLedgerFrame} from '../adapters';
 import {counterUtterance} from '../../ai/kernel/counterDialogue';
@@ -47,7 +51,11 @@ const repairLoopholes=(runtime:PluginRuntimeSnapshot):PluginRuntimeSnapshot=>{
 /** A host-side cognition layer. Restoring the same private checkpoint never deals a new card or rewinds RNG. */
 function PsychMatchBody(props:Props){
   const debugPreview=useContext(DebugPreviewContext);
+  const stickerSession=useContext(StickerSessionContext),stickerBehind=useRef(false);
   const {matchId,gameId,seed,day,difficulty='pro'}=props;
+  const stickerMain=GAME_CATALOGUE.find(game=>game.id===gameId)?.kind==='main',stickerMatchId=stickerSession.scope==='season'?`${stickerSession.instanceId??props.scopeId??matchId}:${matchId}`:matchId;
+  const stickerBase={matchId:stickerMatchId,gameId,scope:stickerSession.scope,sessionId:stickerSession.instanceId,main:stickerMain,deathMatch:!stickerMain};
+  useEffect(()=>{if(!debugPreview)useStickerStore.getState().observeGame({...stickerBase,stage:'started'});},[matchId,gameId,debugPreview,stickerSession.scope,stickerSession.instanceId]);
   const background={id:backgroundId(props.players),deathMatch:['blackAndWhite','indianPoker','dualCipher','limitedRps','liarsDice','twelveShogi','nineGridFlip','sniperPoker','siegeBlockade','unknownLaw','buckshotRoulette','choiceHoldem','doubleSidedPoker','onePoker','eCard','zeroNim','gradation','roulette24','choicePoker','pointOmok','monorail','wallGo2','threeStoryOmok','cardChess','cardJanggi','rpsChess','airPoker','handkerchief','dotty','blackWhite2'].includes(gameId)};
   const context:PsychMatchContext={...props,players:brainPlayers(preparePsychPlayers(props.players,props.relationships),brainProfile(props.runtime,props.players))};
   const [initial]=useState(()=>props.runtime?attachBrain(evolveMatchRuntime(repairLoopholes(props.runtime),context,props.runtime),context.players):undefined);
@@ -68,6 +76,7 @@ function PsychMatchBody(props:Props){
     if(generationAtRender!==generation.current||raw.matchId!==matchId||raw.pluginId!==gameId)return;
     const previous=live.current,reading=previous?.ui?.mindReading??raw.ui?.mindReading;
     const publicRecap=buildRoundRecap(raw,context.players),publicFrame=universallyPublicFrame(context.players.map(p=>buildRuntimeLedgerFrame(raw,context.players,p.id))),profile=observePublicFrame(brainProfile(previous,context.players),publicFrame,publicRecap,context.players.find(p=>p.isHuman)?.id??'human');
+    if(!debugPreview&&publicRecap){stickerBehind.current ||= publicDeficit(publicRecap);useStickerStore.getState().observeGame({...stickerBase,stage:'round',round:publicRecap.round});}
     publishBrainInspection(gameId,profile);
     const merged=attachBrain({...raw,ui:{...previous?.ui,...raw.ui,...(reading?{mindReading:reading}:{})}},context.players,profile);
     let next=evolveLoopholeReactions(evolveMatchRuntime(repairLoopholes(merged),context,previous),{humanId:context.players.find(p=>p.isHuman)?.id??'human',day,seed,difficulty});
@@ -102,7 +111,7 @@ function PsychMatchBody(props:Props){
   const rules=<Rulebook backgroundId={background.id} gameId={gameId} modifier={modifier} state={book} onChange={value=>{bookRef.current=value;setBook(value);if(live.current)publish(live.current);}}/>;
   const mind=<MindReadingPanel background={background} key={mindTarget} initialTargetId={mindTarget} matchId={matchId} round={round} day={day} gameId={gameId} gameName={GAME_NAMES[gameId]} seed={seed} difficulty={difficulty} actors={actors} runtime={insight} betweenRounds={runtime?betweenPsychRounds(runtime,gameId):false} onChange={change}/>;
   const gameElement=props.children({players,runtime,onRuntimeChange:checkpoint,mountKey:`${matchId}:psyche:${revision}`});
-  const gameView=isValidElement<{onComplete?:(result:unknown)=>void}>(gameElement)&&typeof gameElement.props.onComplete==='function'?cloneElement(gameElement,{onComplete:(result:unknown)=>completeAfterRecap(()=>gameElement.props.onComplete?.(result))}):gameElement;
+  const gameView=isValidElement<{onComplete?:(result:unknown)=>void}>(gameElement)&&typeof gameElement.props.onComplete==='function'?cloneElement(gameElement,{onComplete:(result:unknown)=>completeAfterRecap(()=>{const outcome=publicResult(result,context.players.map(p=>p.id),context.players.find(p=>p.isHuman)?.id??'human');if(outcome&&!debugPreview)useStickerStore.getState().observeGame({...stickerBase,stage:'finished',outcome,underdogWin:outcome==='win'&&(stickerBehind.current||!stickerMain&&context.players.some(p=>p.id===stickerSession.leaderId&&!p.isHuman))});gameElement.props.onComplete?.(result);})}):gameElement;
   return <MindReadingProvider actors={actors} clues={insight.clues} difficulty={difficulty} scopeId={props.scopeId??matchId}>
   <BattleFrame qualityId={background.id} recapSuspended={Array.isArray(tableHighlight)&&tableHighlight.length>0} recapState={recapState} onDismissRecap={acknowledgeRecap} recapTerminal={stage?.status==='FINISHED'||stage?.phase==='FINISHED'} utterances={logs} onLeave={props.onLeave} stage={`${["blackAndWhite","indianPoker","dualCipher","limitedRps","liarsDice","twelveShogi","nineGridFlip","sniperPoker","siegeBlockade","unknownLaw","buckshotRoulette","choiceHoldem","doubleSidedPoker","onePoker","eCard","zeroNim","gradation","roulette24","choicePoker","pointOmok","monorail","wallGo2","threeStoryOmok","cardChess","cardJanggi","rpsChess","airPoker","handkerchief","dotty","blackWhite2"].includes(gameId)?"淘汰赛":"主赛"} · R${stage?.round??1}`} gameId={gameId} gameName={GAME_NAMES[gameId]??gameId} matchId={matchId} scopeId={props.scopeId} day={day} difficulty={DIFFICULTY_LABELS[difficulty]} pieces={players.find(p=>p.isHuman)?.pieces.length??0} modifier={modifier?.name} actors={actors} seats={publicSeats(runtime,players)} insight={insight.insightRemaining} probe={insight.probeRemaining} rules={rules} mind={mind} settings={<AudioSettings embedded/>} onObserve={id=>{setMindTarget(id);const actor=actors.find(a=>a.id===id);if(!actor||!runtime)return;const result=performMindAction(insight,{kind:'INSIGHT',actorId:id,token:`${matchId}:${round}:${id}:INSIGHT`,round,day,gameId,gameName:GAME_NAMES[gameId],seed,background,betweenRounds:betweenPsychRounds(runtime,gameId)},actor);if(result)change(result);}} onProbe={setMindTarget}>
     <MatchAtmosphere runtime={runtime} players={players} id={matchId} gameId={gameId} highPressureCue={actors.some(actor=>physicalCue(actor).intensity==='critical')}/>

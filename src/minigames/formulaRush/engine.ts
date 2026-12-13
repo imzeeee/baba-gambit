@@ -1,3 +1,4 @@
+import {chefInitialResource} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {formulaHand} from '../../v40/publicHelpers/cardFacts';
@@ -58,7 +59,7 @@ function deal(s:FormulaRushState,rng:RandomSource):FormulaRushState {
 export function createFormulaRush(ctx:MainMatchInitContext,rng:RandomSource):FormulaRushState {
   if(!validM3Players(ctx.players,[3,8]))throw new Error('公式竞逐需要3–8名不同参赛者。');
   const players=clone(ctx.players),cash=modifierInitialResource(ctx.initialChips??(ctx.difficulty==='rookie'?35:ctx.difficulty==='god'?27:30),ctx.modifier);
-  return deal({gameId:'formulaRush',mode:'PUBLIC_DRAFT',rulesVersion:2,rngSeed:ctx.rngSeed??1,matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',auctionResolved:false,players,contracts:clone(ctx.contracts),hands:{},ultimates:{},pool:[],draftOrder:[],draftCursor:0,pickHistory:[],target:0,cash:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,cash,ctx.day)])),scores:Object.fromEntries(players.map(p=>[p.id,0])),bids:{},awards:{},expressions:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:clone(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false,...(ctx.modifier?{modifier:clone(ctx.modifier)}:{})},rng);
+  return deal({gameId:'formulaRush',mode:'PUBLIC_DRAFT',rulesVersion:2,rngSeed:ctx.rngSeed??1,matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',auctionResolved:false,players,contracts:clone(ctx.contracts),hands:{},ultimates:{},pool:[],draftOrder:[],draftCursor:0,pickHistory:[],target:0,cash:Object.fromEntries(players.map(p=>[p.id,chefInitialResource(p,backgroundInitialResource(p,cash,ctx.day))])),scores:Object.fromEntries(players.map(p=>[p.id,0])),bids:{},awards:{},expressions:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:clone(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false,...(ctx.modifier?{modifier:clone(ctx.modifier)}:{})},rng);
 }
 export function formulaExpression(hand:readonly FormulaCard[],cardIds:readonly string[]):{text:string;value:number} {
   if(!Array.isArray(cardIds)||!cardIds.length||cardIds.length>7||new Set(cardIds).size!==cardIds.length)throw new Error('须使用1–7张不同的自有牌。');

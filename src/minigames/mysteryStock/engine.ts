@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import type {MainMatchInitContext,PluginRuntimeSnapshot} from '../../v2/pluginTypes';
 import type {MainMatchResult} from '../../types/mainMatch';
@@ -39,7 +40,7 @@ export function stockPrice(formula:StockFormula,price:number,neighbor:number,hol
 }
 export function createMysteryStock(ctx:MainMatchInitContext):StockState{
  if(!validM3Players(ctx.players,[4,8])||ctx.players.filter(p=>p.isHuman).length>1||!Array.isArray(ctx.contracts)||!record(ctx.relationships)||!Array.isArray(ctx.socialSignals))throw Error('神秘股市需4至8人。');const players=copy(ctx.players).map(p=>({...p,tempChips:0})),ids=players.map(p=>p.id),seed=ctx.rngSeed??0;
- return {gameId:'mysteryStock',rulesVersion:1,players,contracts:copy(ctx.contracts),relationships:copy(ctx.relationships),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),round:1,maxRounds:12,status:'TRADING',formulas:shuffle([...FORMULAS],createSeededRng(`${seed}:stock-formulas`)),prices:seven(10000),knownPrices:seven(10000),cash:Object.fromEntries(ids.map(id=>[id,100000])),holdings:Object.fromEntries(ids.map(id=>[id,seven()])),plans:Object.fromEntries(ids.map(id=>[id,seven()])),minimumAssets:Object.fromEntries(ids.map(id=>[id,100000])),secretUntil:seven(-1),secretUsed:Object.fromEntries(ids.map(id=>[id,false])),privateStages:Object.fromEntries(ids.map(id=>[id,seven()])),burnRounds:{},history:[],commands:[]};
+ return {gameId:'mysteryStock',rulesVersion:1,players,contracts:copy(ctx.contracts),relationships:copy(ctx.relationships),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,rngSeed:seed,difficulty:ctx.difficulty??'pro',...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),round:1,maxRounds:12,status:'TRADING',formulas:shuffle([...FORMULAS],createSeededRng(`${seed}:stock-formulas`)),prices:seven(10000),knownPrices:seven(10000),cash:chefResourceMap(players,100000,10000),holdings:Object.fromEntries(ids.map(id=>[id,seven()])),plans:Object.fromEntries(ids.map(id=>[id,seven()])),minimumAssets:chefResourceMap(players,100000,10000),secretUntil:seven(-1),secretUsed:Object.fromEntries(ids.map(id=>[id,false])),privateStages:Object.fromEntries(ids.map(id=>[id,seven()])),burnRounds:{},history:[],commands:[]};
 }
 function trading(s:StockState,id:string){actor(s,id);if(s.status!=='TRADING')throw Error('本轮交易已经封盘。');}
 export function planStockTrade(s:StockState,id:string,index:number,quantity:number):StockState{

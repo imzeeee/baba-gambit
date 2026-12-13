@@ -1,3 +1,4 @@
+import {chefInitialResource} from '../../season/chefModifiers';
 import {selectLegacyUtility} from '../../ai/kernel/legacy';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import {registerGameExtension} from '../../v40/extensions';
@@ -46,7 +47,7 @@ export function createDarkHorse(ctx:MainMatchInitContext,rng:RandomSource):DarkH
   for(const signal of ctx.socialSignals){const source=intel[signal.subjectId]?.[0];if(source&&intel[signal.observerId])intel[signal.observerId]!.push({...source,sourceId:signal.subjectId,...(!signal.truthful?{delta:source.delta===4?-2:source.delta+1}:{})});}
   return {gameId:'darkHorseRace',matchId:ctx.matchId,day:ctx.day,round:1,maxRounds:5,status:'DECLARE',players,contracts:copy(ctx.contracts),relationships:copy(ctx.relationships),events,intel,claims:[],exchanged:false,
     shareModes:Object.fromEntries(players.map(p=>[p.id,ctx.contracts.some(c=>c.members.includes(p.id)&&c.tactical?.type==='horse_intel'&&c.plannedBetrayerIds.includes(p.id))?'LIE':'TRUTH'])),
-    prices:[5,5,5,5],positions:[0,0,0,0],cash:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,initial,ctx.day)])),shares:Object.fromEntries(players.map(p=>[p.id,[0,0,0,0]])),scores:Object.fromEntries(players.map(p=>[p.id,backgroundInitialResource(p,initial,ctx.day)])),orders:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:copy(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false};
+    prices:[5,5,5,5],positions:[0,0,0,0],cash:Object.fromEntries(players.map(p=>[p.id,chefInitialResource(p,backgroundInitialResource(p,initial,ctx.day))])),shares:Object.fromEntries(players.map(p=>[p.id,[0,0,0,0]])),scores:Object.fromEntries(players.map(p=>[p.id,chefInitialResource(p,backgroundInitialResource(p,initial,ctx.day))])),orders:{},history:[],burnRounds:{},breaches:[],keptPacts:[],difficulty:ctx.difficulty??'pro',profileSnapshot:copy(ctx.profileSnapshot??{}),m2Enabled:ctx.m2Enabled??false};
 }
 export function setHorseShareMode(s:DarkHorseState,id:string,mode:'TRUTH'|'LIE'):DarkHorseState {
   if(s.round!==1||s.status!=='DECLARE'||s.exchanged||!s.players.some(p=>p.id===id)||!['TRUTH','LIE'].includes(mode))throw new Error('只能在首轮情报交换前修改共享口径。');

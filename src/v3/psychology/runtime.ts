@@ -23,7 +23,7 @@ const resourceNumber=(v:unknown,fallback:number)=>{
   return num(v,fallback);
 };
 const ids=(v:unknown):string[]=>Array.isArray(v)?v.filter((x):x is string=>typeof x==='string'):[];
-export interface PsychMatchContext {players:readonly Player[];matchId:string;gameId:string;day:number;seed:number;relationships?:RelationshipMatrix}
+export interface PsychMatchContext {players:readonly Player[];matchId:string;gameId:string;day:number;seed:number;relationships?:RelationshipMatrix;chefModifiers?:import('../../season/chefModifiers').ChefModifierId[]}
 export interface PublicPsychFact {round:number;wins:string[];losses:string[];profit:Record<string,number>;heavy:string[];cooperative:string[];scoringHidden?:boolean}
 export interface PsychLog {id:string;actorId:string;round:number;line:string;emotion:string}
 

@@ -1,3 +1,4 @@
+import {chefInitialResource,chefResourceMap} from '../../season/chefModifiers';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
@@ -38,7 +39,7 @@ export function createLifetimeAuction(ctx:MainMatchInitContext):LifetimeState {
   const players=clone(ctx.players).map(p=>({...p,tempChips:0})),ids=players.map(p=>p.id);
   return {gameId:'lifetimeAuction',rulesVersion:1,matchId:ctx.matchId,day:ctx.day,round:1,actionPoints:0,status:'BIDDING',players,
     relationships:clone(ctx.relationships),contracts:clone(ctx.contracts),socialSignals:clone(ctx.socialSignals),m2Enabled:ctx.m2Enabled??false,difficulty:ctx.difficulty??'pro',rngSeed:ctx.rngSeed??1,
-    ...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),balances:Object.fromEntries(ids.map(id=>[id,600])),bids:{},scores:Object.fromEntries(ids.map(id=>[id,0])),history:[],privateRounds:[],peekInfo:{},peekRounds:{},zeroClaims:[],breaches:[],keptPacts:[]};
+    ...(ctx.modifier?{modifier:clone(ctx.modifier)}:{}),balances:chefResourceMap(players,600,10),bids:{},scores:Object.fromEntries(ids.map(id=>[id,0])),history:[],privateRounds:[],peekInfo:{},peekRounds:{},zeroClaims:[],breaches:[],keptPacts:[]};
 }
 export function lifetimePoint(s:LifetimeState):number{return s.round===10&&s.modifier?.doubleFinalRound?2:1;}
 /** Monotonic elapsed time and direct fill share the very same final integer bid. */
@@ -147,7 +148,7 @@ export function getLifetimeResult(s:LifetimeState):MainMatchResult {
   if(s.status!=='FINISHED')throw Error('十轮尚未结束。');const rankingIds=[...s.players].sort((a,b)=>s.scores[b.id]!-s.scores[a.id]!||s.balances[b.id]!-s.balances[a.id]!||a.codename.localeCompare(b.codename,undefined,{numeric:true})||a.id.localeCompare(b.id)).map(p=>p.id),human=s.players.find(p=>p.isHuman),uses=s.loopholes?.uses.filter(u=>u.gameId==='lifetimeAuction'&&u.humanId===human?.id)??[];
   return {gameId:'lifetimeAuction',matchId:s.matchId,rankingIds,winnerIds:[rankingIds[0]!],loserId:rankingIds.at(-1)!,pieceRewards:{},breaches:s.breaches,keptPacts:s.keptPacts,
     playerStatsDelta:{bluffsAttempted:uses.length,bluffsCaught:0,betrayalsCommitted:0,piecesBurned:human?s.peekRounds[human.id]?.length??0:0},
-    profileDelta:human?{timeRounds:10,timeWins:s.history.filter(h=>h.winnerId===human.id).length,timeSecondsSpent:600-s.balances[human.id]!,timeZeroBids:s.privateRounds.filter(h=>h.bids[human.id]===0).length,timePeeks:s.peekRounds[human.id]?.length??0,timeTraps:uses.length}:{},
+    profileDelta:human?{timeRounds:10,timeWins:s.history.filter(h=>h.winnerId===human.id).length,timeSecondsSpent:chefInitialResource(human,600,10)-s.balances[human.id]!,timeZeroBids:s.privateRounds.filter(h=>h.bids[human.id]===0).length,timePeeks:s.peekRounds[human.id]?.length??0,timeTraps:uses.length}:{},
     summaryLog:s.history.map(h=>`寿命拍卖第${h.round}轮：${h.winnerId?`${s.players.find(p=>p.id===h.winnerId)!.name}获${h.points}胜点`:'无人获得胜点'}。`)};
 }
 export function validateLifetimeRuntime(value:unknown,players?:readonly Player[],matchId?:string):value is LifetimeState {
@@ -158,7 +159,7 @@ export function validateLifetimeRuntime(value:unknown,players?:readonly Player[]
   const settled=s.status==='ROUND_RESULT'||s.status==='FINISHED';if(s.history.length!==(settled?s.round:s.round-1)||s.privateRounds.length!==s.history.length||s.status==='FINISHED'&&s.round!==10||s.status==='ROUND_RESULT'&&s.round===10||s.status==='AWAITING_REVEAL'&&!ids.every(id=>s.bids[id]!==undefined)||s.status==='BIDDING'&&ids.every(id=>s.bids[id]!==undefined))return false;
   const spent=Object.fromEntries(ids.map(id=>[id,0])),scores=Object.fromEntries(ids.map(id=>[id,0]));
   for(let i=0;i<s.history.length;i++){const h=s.history[i],p=s.privateRounds[i];if(!record(h)||!record(p)||h.round!==i+1||p.round!==h.round||!map(p.bids)||!ids.every(id=>p.bids[id]!==undefined))return false;const max=Math.max(...Object.values(p.bids)),leaders=ids.filter(id=>p.bids[id]===max),win=max>0&&leaders.length===1?leaders[0]!:null,points=win?(h.round===10&&s.modifier?.doubleFinalRound?2:1):0;if(h.winnerId!==win||h.points!==points)return false;for(const id of ids)spent[id]!+=p.bids[id]!;if(win)scores[win]!+=points;}
-  if(ids.some(id=>s.balances[id]!==600-spent[id]!-(settled?0:s.bids[id]??0)||s.scores[id]!==scores[id]))return false;
+  if(ids.some(id=>s.balances[id]!==chefInitialResource(s.players.find(p=>p.id===id),600,10)-spent[id]!-(settled?0:s.bids[id]??0)||s.scores[id]!==scores[id]))return false;
   if(settled&&ids.some(id=>s.bids[id]!==s.privateRounds.at(-1)!.bids[id]))return false;
   if(!Object.entries(s.peekRounds).every(([id,rounds])=>ids.includes(id)&&Array.isArray(rounds)&&new Set(rounds).size===rounds.length&&rounds.every(r=>integer(r,1,s.round)))||!Object.entries(s.peekInfo).every(([id,p])=>ids.includes(id)&&record(p)&&ids.includes(p.targetId)&&p.targetId!==id&&integer(p.round,1,s.round)&&integer(p.seconds)&&s.peekRounds[id]?.includes(p.round)))return false;
   return Array.isArray(s.contracts)&&s.contracts.every(c=>record(c)&&typeof c.id==='string'&&Array.isArray(c.members)&&c.members.length===2&&new Set(c.members).size===2&&c.members.every(id=>ids.includes(id)||c.dayCreated<s.day&&record(s.relationships[id]))&&integer(c.dayCreated,1,s.day)&&['NO_ATTACK','COOP_VOTE','SHARE_INFO'].includes(c.scope)&&Array.isArray(c.plannedBetrayerIds)&&c.plannedBetrayerIds.every(id=>c.members.includes(id))&&typeof c.isBroken==='boolean'&&validateTacticalTerms(c.tactical))&&Array.isArray(s.breaches)&&Array.isArray(s.keptPacts);

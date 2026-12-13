@@ -1,3 +1,4 @@
+import {chefResourceMap} from '../../season/chefModifiers';
 import {registerEngineRuntime} from '../../v2/engineRuntimeRegistry';
 import type {MainMatchInitContext} from '../../v2/pluginTypes';
 import type {MainMatchResult,ContractBreach} from '../../types/mainMatch';
@@ -49,7 +50,7 @@ export function createSmuggling(ctx:MainMatchInitContext):SmugglingState {
   const schedule:SmugglingPlan[]=Array.from({length:8},(_,i)=>{const k=Math.floor(i/2),odd=i%2===0;return {round:i+1,attackTeam:odd?'A':'B',smugglerId:odd?(k%2===0?human.id:mates[Math.floor(k/2)%mates.length]!):b[k%b.length]!,inspectorId:odd?b[[0,1,1,2][k]!%b.length]!:(k%2===0?human.id:mates[(Math.floor(k/2)+1)%mates.length]!)}});
   const data:MainMatchInitContext={players,contracts:copy(ctx.contracts),relationships:copy(ctx.relationships),socialSignals:copy(ctx.socialSignals),day:ctx.day,matchId:ctx.matchId,difficulty:ctx.difficulty??'pro',rngSeed:ctx.rngSeed??1,m2Enabled:ctx.m2Enabled??false,...(ctx.modifier?{modifier:copy(ctx.modifier)}:{}),...(ctx.profileSnapshot?{profileSnapshot:copy(ctx.profileSnapshot)}:{})};
   const map=(v:number)=>Object.fromEntries(players.map(p=>[p.id,v]));
-  return {...data,gameId:'smuggling',rulesVersion:1,round:1,actionPoints:0,status:'LOAD',teamById,schedule,safe:map(1200),enemy:map(3600),contribution:map(0),privateLoad:null,teamClues:{},scans:{},scanRounds:{},tips:[],history:[],settlement:null,breaches:[],keptPacts:[]};
+  return {...data,gameId:'smuggling',rulesVersion:1,round:1,actionPoints:0,status:'LOAD',teamById,schedule,safe:chefResourceMap(players,1200,600),enemy:chefResourceMap(players,3600,1200),contribution:map(0),privateLoad:null,teamClues:{},scans:{},scanRounds:{},tips:[],history:[],settlement:null,breaches:[],keptPacts:[]};
 }
 /** Every AI consumes exactly this actor-local observation, never the judge's cargo. */
 export function buildSmugglingObservation(s:SmugglingState,id:string){

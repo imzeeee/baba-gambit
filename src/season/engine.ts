@@ -24,6 +24,7 @@ import { createSeededRng, shuffle, type RandomSource } from '../utils/rng';
 import {modifierRewardMultiplier,modifierWinnerBonus} from '../m6/modifiers';
 import {mountCampaignModifier} from '../m6/seasonModifiers';
 import {createSeasonTelemetry} from '../story/seasonEndings';
+import {chefAiDifficulty,chefChallengeSession,chefInitialResource,chefStakeAmount} from './chefModifiers';
 
 export { getSeasonDays, getSeasonActionPoints } from '../v2/season';
 
@@ -43,7 +44,7 @@ function initialMainChips(state: SeasonState): number {
 function difficultyActors(state: SeasonState): Player[] {
   if (!state.config) return state.players;
   return state.players.map((player) => player.isHuman ? player : {...player,
-    personality: difficultyPersonality(player.personality, state.config!.difficulty, state.profileSnapshot)});
+    personality: difficultyPersonality(player.personality, chefAiDifficulty(state.config), state.profileSnapshot)});
 }
 function restorePersonalities(state: SeasonState, players: Player[]): Player[] {
   return players.map((player) => ({...player, personality: state.players.find((source) => source.id === player.id)!.personality}));
@@ -76,9 +77,9 @@ export function createSeason(sessionId = 'season'): SeasonState {
 export function createConfiguredSeason(sessionId: string, input: SeasonConfig): SeasonState {
   const config = createSeasonConfig(input);
   const stream = createTrackedRng(config.rngSeed);
-  const players = createV2SeasonPlayers(config.initialPlayerCount as 6 | 8, stream.next);
+  const players = createV2SeasonPlayers(config.initialPlayerCount as 6 | 8, stream.next).map(player=>config.chefModifiers?.length?{...player,chefModifiers:[...config.chefModifiers]}:player);
   const mainSchedule = fitMainSchedule(drawMainSchedule(config.days, stream.next),Array.from({length:config.days},(_,i)=>config.initialPlayerCount-i));
-  return mountCampaignModifier({...createSeason(sessionId), config, rngSeed: config.rngSeed, rngStep: stream.getStep(), players, mainSchedule,
+  return mountCampaignModifier({...createSeason(chefChallengeSession(config,sessionId)),...(config.seedCodeImported?{runInstanceId:sessionId}:{}), config, rngSeed: config.rngSeed, rngStep: stream.getStep(), players, mainSchedule,
     relationships: createRelationshipMatrix(players), actionPoints: config.mode === 'grand_5d' ? 4 : 3,
     log: [`第 1 天。${players.length} 名债务参赛者已签署黑箱豁免协议，全员 0 匹斯。`],
   });
@@ -145,7 +146,7 @@ export function enterMainMatch(state: SeasonState, rng: RandomSource = determini
   return {
     ...next, phase: 'MAIN_MATCH', actionPoints: 0,
     mainMatchId: `${state.sessionId}-main-${state.day}`, mainBurnCounts: {},
-    players: next.players.map((player) => ({ ...player, tempChips: player.isAlive ? initialMainChips(state) : 0 })),
+    players: next.players.map((player) => ({ ...player, tempChips: player.isAlive ? chefInitialResource(player,initialMainChips(state)) : 0 })),
     log: [...next.log, ...(privateConversations ? ['休息室传来私语，其他参赛者结束了各自的秘密交涉。'] : []),
       state.developerSkipMain ? '密谋期结束。开发者跳过已开启，进入主赛调试面板。' : `密谋期结束。进入正式主赛《${getSeasonMainGameTitle(state)}》。`],
   };
@@ -289,7 +290,7 @@ export function completeMainMatch(state: SeasonState, result: MainMatchResult, m
     const baseReward = getMainMetadata(result.gameId).reward === 'PODIUM'
       ? player.id === winnerId ? 2 : player.id === result.rankingIds[1] ? 1 : 0
       : result.winnerIds.includes(player.id) ? 2 : 0;
-    const reward=Math.floor(baseReward*modifierRewardMultiplier(state.activeModifier))+(result.winnerIds.includes(player.id)?modifierWinnerBonus(state.activeModifier):0);
+    const reward=chefStakeAmount(Math.floor(baseReward*modifierRewardMultiplier(state.activeModifier))+(result.winnerIds.includes(player.id)?modifierWinnerBonus(state.activeModifier):0),state.config);
     return {
       ...player, hasImmunity: protectedIds.has(player.id), isDetained: player.id === detainedId,
       tempChips: 0,
@@ -381,7 +382,7 @@ function nomination(state: SeasonState, rng: RandomSource): string {
       action: target.id,
       utility: 45 + relationship.grudge * loser.personality.vengeance * 0.6 - relationship.trust * 0.3
         + target.pieces.length * 3 + loser.personality.risk * 12
-        + (state.config ? leaderPressure(state.players, target.id, state.config.difficulty) * 12 : 0)
+        + (state.config ? leaderPressure(state.players, target.id, chefAiDifficulty(state.config)) * 12 : 0)
         + (plannedBetrayal ? 25 : promised.length ? -65 * loser.personality.loyalty : 0),
     };
   }), loser.personality.logic, rng);
@@ -419,7 +420,7 @@ export function pickEliminationOpponent(
 /** Candidate selection is a separate phase only when there is an actual choice. */
 export function prepareDeathChoice(state: SeasonState, chooserId: string, poolIds: readonly string[], rng: RandomSource): SeasonState {
   if (state.phase !== 'DEATH_MATCH' || !state.eliminationPair?.includes(chooserId)) throw new Error('缺少合法的淘汰赛被提名者。');
-  const candidates = drawDeathCandidates(poolIds, rng);
+  const candidates = drawDeathCandidates(poolIds, rng,state.config?.chefModifiers);
   if (candidates.length === 1) return {...state, deathGameId: candidates[0], deathCandidates: candidates, deathChooserId: chooserId,
     log: [...state.log, `淘汰赛池仅有一项，本轮直接进入《${getDeathMetadata(candidates[0]!).title}》。`]};
   const human=state.players.find(player=>player.isHuman&&state.eliminationPair!.includes(player.id));
@@ -473,9 +474,10 @@ export function completeSeasonDuel(state: SeasonState, result: MinigameResult, d
   }
   const winner = alivePlayer(state, winnerId);
   const loser = alivePlayer(state, result.loserId);
+  const bounty=modifierWinnerBonus(state.activeModifier),bonus=chefStakeAmount(loser.pieces.length+bounty,state.config)-loser.pieces.length;
   const players = state.players.map((player): Player => {
     if (player.id === loser.id) return { ...player, isAlive: false, hasImmunity: false, isDetained: false, pieces: [], tempChips: 0, emotion: 'tilt' };
-    if (player.id === winner.id) return { ...player, pieces: [...player.pieces, ...loser.pieces,...Array.from({length:modifierWinnerBonus(state.activeModifier)},(_,i):PieceItem=>({id:`${state.sessionId}-duel${duelId}-bounty${i}`,source:'DEATH_MATCH',glyphId:'NONE',rotation:0,isFlipped:false}))], tempChips: 0, emotion: 'smirk' };
+    if (player.id === winner.id) return { ...player, pieces: [...player.pieces, ...loser.pieces,...Array.from({length:Math.max(0,bonus)},(_,i):PieceItem=>({id:`${state.sessionId}-duel${duelId}-bounty${i}`,source:'DEATH_MATCH',glyphId:'NONE',rotation:0,isFlipped:false}))], tempChips: 0, emotion: 'smirk' };
     return player;
   });
   const humanEliminated = players.some((player) => player.isHuman && !player.isAlive);
@@ -486,7 +488,7 @@ export function completeSeasonDuel(state: SeasonState, result: MinigameResult, d
     championId: championship ? winner.id : null,
     endReason: championship ? 'CHAMPION' : humanEliminated ? 'HUMAN_ELIMINATED' : null,
     lastDuelResult: result,
-    log: [...state.log, `${loser.name}被淘汰，${winner.name}收缴其全部剩余 ${loser.pieces.length} 枚匹斯。`,...(modifierWinnerBonus(state.activeModifier)?[`${state.activeModifier!.name}：${winner.name}额外获得${modifierWinnerBonus(state.activeModifier)}枚匹斯。`]:[]),
+    log: [...state.log, `${loser.name}被淘汰，${winner.name}收缴其全部剩余 ${loser.pieces.length} 枚匹斯。`,...(bonus?[`赛季奖池：${winner.name}额外获得${bonus}枚匹斯。`]:[]),
       ...(championship ? [`${winner.name}赢得本届赛季冠军。`] : humanEliminated ? ['你被淘汰，本次赛季结束。'] : ['夜间休整。存活状态与战报已更新。'])],
   };
 }
@@ -539,7 +541,7 @@ export function simulateSeasonDuel(state: SeasonState, rng: RandomSource = deter
   for (let step = 0; step < 10000 && duel.status !== 'FINISHED'; step++) {
     if (duel.status === 'PLAYING') {
       const seat = duel.turn!;
-      const decision = chooseCard(buildAiObservation(duel, seat), actors[seat], state.day, rng, state.config?.difficulty, state.profileSnapshot);
+      const decision = chooseCard(buildAiObservation(duel, seat), actors[seat], state.day, rng, chefAiDifficulty(state.config), state.profileSnapshot);
       duel = lockCard(duel, seat, decision.card);
     } else if (duel.status === 'AWAITING_REVEAL') duel = resolveRound(duel);
     else if (duel.status === 'ROUND_RESULT') duel = advanceRound(duel);

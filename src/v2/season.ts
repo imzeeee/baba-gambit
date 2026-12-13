@@ -2,6 +2,7 @@ import type { SeasonState } from '../types/season';
 import type { MainGameId } from '../types/mainMatch';
 import { listMainMetadata } from '../minigames/catalog';
 import { shuffle, type RandomSource } from '../utils/rng';
+import {hasChefModifier,CHEF_INTENSE_DEATH_GAMES,type ChefModifierId} from '../season/chefModifiers';
 
 export const getSeasonDays = (state: Pick<SeasonState, 'config'>): number => state.config?.days ?? 3;
 export const getSeasonActionPoints = (state: Pick<SeasonState, 'config'>): number => state.config?.mode === 'grand_5d' ? 4 : 3;
@@ -19,10 +20,14 @@ export function drawMainSchedule(days: number, rng: RandomSource, pool: readonly
 }
 
 /** Candidate ids are injected so future registries can grow without changing the season state machine. */
-export function drawDeathCandidates(pool: readonly string[], rng: RandomSource): string[] {
+export function drawDeathCandidates(pool: readonly string[], rng: RandomSource,chefModifiers?:readonly ChefModifierId[]): string[] {
   const unique = [...new Set(pool)];
   if (!unique.length || unique.some((id) => !id.trim())) throw new Error('没有可用的淘汰赛插件。');
-  return shuffle(unique, rng).slice(0, 3);
+  if(!hasChefModifier(chefModifiers,'master_chef_ai'))return shuffle(unique, rng).slice(0, 3);
+  // Weighted sampling without replacement, fixed three draws and no hidden game state.
+  const remaining=[...unique],out:string[]=[];
+  while(out.length<3&&remaining.length){const weight=(id:string)=>(CHEF_INTENSE_DEATH_GAMES as readonly string[]).includes(id)?1.35:1;let draw=rng()*remaining.reduce((n,id)=>n+weight(id),0),index=0;while(index<remaining.length-1&&draw>=weight(remaining[index]!)){draw-=weight(remaining[index]!);index++;}out.push(remaining.splice(index,1)[0]!);}
+  return out;
 }
 
 /** Fit a seeded schedule to known daily seat counts without changing a compatible historical draw. */
