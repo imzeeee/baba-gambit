@@ -4,6 +4,10 @@ import PotatoStoryOverlay from './components/StoryOverlay';
 import {PotatoAppearanceContext} from './story/appearance';
 import FoodPortrait from './story/FoodPortrait';
 import {useColdroomLibrary} from './story/library';
+import {IngredientBanterContext} from './story/BanterContext';
+import IngredientBanterStrip from './story/IngredientBanterStrip';
+import {INGREDIENT_BANTER,type IngredientBanterEntry} from './story/ingredientBanter';
+import './story/collections.css';
 import {activePotatoScene,advancePotatoStory,createPotatoPreview,getColdLightLevel,getPotatoStage,type PotatoStoryState,type PotatoNodeId,type PotatoStage} from './story/potatoStory';
 import './story/coldroom.css';
 import {useRoundRecapPreferences} from './v341/recapPreferences';
@@ -130,8 +134,11 @@ export default function App() {
   const pureUnlocked=useProgressStore(s=>s.pureUnlocked);
   const debugLoopholeCount=useLoopholeRecordStore(state=>Object.keys(state.entries).length);
   const foodPreviewOwnsDebug=useRef(false);
+  const foodPreviewSerial=useRef(0);
   const [potatoPreview,setPotatoPreview]=useState<PotatoStoryState|null>(null);
   const [stagePreview,setStagePreview]=useState<PotatoStage|null>(null);
+  const [liveBanter,setLiveBanter]=useState<{entry:IngredientBanterEntry;sessionId:string;day:number}|null>(null);
+  const [banterPreview,setBanterPreview]=useState<IngredientBanterEntry|null>(null);
   const [screen, setScreen] = useState<Screen>('menu');
   const [pendingConfig,setPendingConfig]=useState<SeasonConfig|null>(null);
   const [titleModal,setTitleModal]=useState<'saves'|'modes'|'archives'|'settings'|null>(null);
@@ -155,7 +162,9 @@ export default function App() {
   const showPotato=Boolean(potatoPreview||screen==='season'&&season.coldroom&&!season.backgroundPending&&season.storyState?.queue.length);
   const beginFoodPreview=()=>{if(foodPreviewOwnsDebug.current)return;const state=useSeasonStore.getState();foodPreviewOwnsDebug.current=!state.debugSession;if(foodPreviewOwnsDebug.current)state.beginStoryPreview();};
   const finishFoodPreview=()=>{if(foodPreviewOwnsDebug.current)useSeasonStore.getState().exitGlobalDebug();foodPreviewOwnsDebug.current=false;};
-  const previewPotato=(node:PotatoNodeId)=>{beginFoodPreview();setStagePreview(null);setPotatoPreview(createPotatoPreview(node,'preview'));closeDebug();};
+  const previewPotato=(node:PotatoNodeId)=>{beginFoodPreview();setBanterPreview(null);setStagePreview(null);setPotatoPreview(createPotatoPreview(node,`preview:${++foodPreviewSerial.current}`));closeDebug();};
+  const previewBanter=()=>{beginFoodPreview();setStagePreview(null);setPotatoPreview(null);setBanterPreview(INGREDIENT_BANTER[0]);closeDebug();};
+  const dismissBanterPreview=()=>{setBanterPreview(null);finishFoodPreview();};
   const advancePotato=(skip=false)=>{if(!potatoScene)return;if(potatoPreview){const next=advancePotatoStory(potatoPreview,potatoScene.id,skip);setPotatoPreview(next.queue.length?next:null);if(!next.queue.length)finishFoodPreview();}else useSeasonStore.getState().advancePotato(potatoScene.id,skip,loadEpoch);};
   const debugUnlocked = debugState.unlocked;
   useEffect(() => {setSoundEnabled(sound);}, [sound]);
@@ -192,7 +201,7 @@ export default function App() {
     return () => {document.body.style.overflow = overflow; document.removeEventListener('keydown', trap); previous?.focus();};
   }, [rulesOpen, piecesOpen, archivesOpen, saveOpen]);
 
-  const goMenu = () => {setPotatoPreview(null);setStagePreview(null);foodPreviewOwnsDebug.current=false;cancelAllReveals();if(useSeasonStore.getState().debugSession)useSeasonStore.getState().exitGlobalDebug();else if(screen === 'season') saveRun(); setPendingConfig(null);setScreen('menu'); setTitleModal(null);setReplay(null);setSaveOpen(false);};
+  const goMenu = () => {setPotatoPreview(null);setStagePreview(null);setLiveBanter(null);setBanterPreview(null);foodPreviewOwnsDebug.current=false;cancelAllReveals();if(useSeasonStore.getState().debugSession)useSeasonStore.getState().exitGlobalDebug();else if(screen === 'season') saveRun(); setPendingConfig(null);setScreen('menu'); setTitleModal(null);setReplay(null);setSaveOpen(false);};
   const closeDebug=()=>setDebugState(state=>reduceGlobalDebug(state,{type:'CLOSE'}));
   const debugMenu=()=>{goMenu();setRulesOpen(false);setPiecesOpen(false);setArchivesOpen(false);setEraseOpen(false);closeDebug();setDebugNotice(null);};
   const hideDebug=()=>{debugMenu();setDebugState(state=>reduceGlobalDebug(state,{type:'HIDE'}));};
@@ -233,7 +242,10 @@ export default function App() {
     ||cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen
     ||(replay||activeMainline&&!archivesOpen&&!titleModal)&&!cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!piecesOpen&&!eraseOpen
     ||screen==='season'&&!season.coldroom&&!season.backgroundPending&&!cinematic&&!activeMainline&&!replay&&!season.config?.skipStory&&season.phase!=='OVERRIDE'&&season.m2?.storyQueue?.[0]&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen);
-  return <DebugPreviewContext.Provider value={debugSession}><PotatoAppearanceContext.Provider value={{stage:potatoStage,qualityId:season?.background?.id}}><div className="app-shell coldroom-shell" style={{'--cold-light-level':lightLevel} as React.CSSProperties} data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
+  const banterAllowed=screen==='season'&&hasRun&&!debugSession&&!debugState.open&&!showPotato&&!cinematic&&!season.backgroundPending&&!season.config?.skipStory&&!titleModal&&!archivesOpen&&!piecesOpen&&!rulesOpen&&!saveOpen&&!eraseOpen&&!replay;
+  useEffect(()=>{if(!banterAllowed)return;let frame=0;const attempt=()=>{frame=0;const slot=document.querySelector('[data-ingredient-banter-slot]');if(!slot?.getClientRects().length||document.querySelector('[role="dialog"][aria-modal="true"]'))return;const entry=useSeasonStore.getState().playIngredientBanter();if(entry)setLiveBanter({entry,sessionId:season.sessionId,day:season.day});};const schedule=()=>{if(!frame)frame=requestAnimationFrame(attempt);};schedule();const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});return()=>{observer.disconnect();cancelAnimationFrame(frame);};},[banterAllowed,season.sessionId,season.day,season.phase,loadEpoch]);
+  const visibleBanter=banterAllowed&&liveBanter?.sessionId===season.sessionId&&liveBanter.day===season.day?liveBanter.entry:null;
+  return <DebugPreviewContext.Provider value={debugSession}><IngredientBanterContext.Provider value={visibleBanter?{banter:visibleBanter,players:season.players,nominatedIds:season.eliminationPair,aiSpeed:presentationSettings.aiSpeed,reducedMotion:presentationSettings.reducedMotion,onDismiss:()=>setLiveBanter(null),onShown:()=>useColdroomLibrary.getState().collectBanter(visibleBanter.id)}:null}><PotatoAppearanceContext.Provider value={{stage:potatoStage,qualityId:season?.background?.id}}><div className="app-shell coldroom-shell" style={{'--cold-light-level':lightLevel} as React.CSSProperties} data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
     if(sound) void unlockAudio();
   }} onKeyDown={(event) => {if(sound) void unlockAudio(); if(event.key === 'Escape') {setRulesOpen(false);setPiecesOpen(false);setArchivesOpen(false);setEraseOpen(false);setSaveOpen(false);}}}>
     <div className="coldroom-light-field" aria-hidden="true"/>
@@ -252,14 +264,14 @@ export default function App() {
       {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}
       {(screen==='endless'||screen==='custom')&&<ModesHub mode={screen} onBack={goMenu}/>}
       {screen !== 'season' && error && <p className="season-error" role="status">{error}</p>}
-      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v4.4.0" data-version-trigger>v4.4.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
+      <footer className="console-footer"><span><span className="live-dot" /> 清算终端 / 记录生效</span><span className="release-version">BLACK BOX PROTOCOL / <button className="version-trigger" aria-label="版本 v4.5.0" data-version-trigger>v4.5.0</button>{debugUnlocked && <small role="status">调试已解锁</small>}</span></footer>
     </main></SkipStoryContext.Provider></>}
     {screen!=='menu'&&<div className="below-console"><span>每一条规则，都有它的代价。</span></div>}
     {screen==='menu'&&<TitleMenu canContinue={Boolean(auto)} continueMeta={auto?{day:auto.day,pieces:auto.playerPieces,background:getSeasonBackgroundPresentation(slots.autosave?.snapshot.season)?.id}:undefined} reducedMotion={presentationSettings.reducedMotion} audio={<AudioSettings withMaster/>} install={<InstallControl compact/>} onContinue={()=>load('autosave')} onNew={()=>start('grand_5d','pro')} onSaves={()=>{setSaveFeedback('');setTitleModal('saves');}} onModes={()=>setTitleModal('modes')} onArchives={()=>setTitleModal('archives')} onSettings={()=>setTitleModal('settings')}/>}
     {((screen==='dossier'&&pendingConfig)||(screen==='season'&&season.backgroundPending))&&<DossierFolder config={pendingConfig??undefined} onConfigChange={setPendingConfig} allowSkipStory onStart={beginDossier} onBack={()=>{setPendingConfig(null);goMenu();}}/>}
     <PresentationDirector potatoStage={screen==='season'?potatoStage:potatoPreview?.potatoStage??0} storyOpen={storyDucked} storySceneId={potatoScene?.sceneId} storyCueId={potatoScene?.id} screen={screen} phase={screen==='season'?season.phase:undefined} event={cinematic} archive={archivesOpen||screen==='collection'} settings={presentationSettings} skipStory={screen==='endless'||screen==='custom'||Boolean(season.config?.skipStory&&screen==='season')}/>
     <RevealCurtain/>
-    <GlobalDebugOverlay unlocked={debugUnlocked} open={debugState.open} debugSession={debugSession} reducedMotion={presentationSettings.reducedMotion} notice={debugNotice} pureUnlocked={pureUnlocked} loopholeCount={debugLoopholeCount} onOpen={()=>setDebugState(state=>reduceGlobalDebug(state,{type:'OPEN'}))} onClose={closeDebug} onHide={hideDebug} onMenu={debugMenu} onAction={runDebug} onStoryDay={previewDay} qualityValue={getSeasonBackgroundPresentation(hasRun?season:slots.autosave?.snapshot.season)?.id} onPotatoStory={previewPotato} onPotatoStage={stage=>{beginFoodPreview();setPotatoPreview(null);setStagePreview(stage);closeDebug();}}/>
+    <GlobalDebugOverlay unlocked={debugUnlocked} open={debugState.open} debugSession={debugSession} reducedMotion={presentationSettings.reducedMotion} notice={debugNotice} pureUnlocked={pureUnlocked} loopholeCount={debugLoopholeCount} onOpen={()=>setDebugState(state=>reduceGlobalDebug(state,{type:'OPEN'}))} onClose={closeDebug} onHide={hideDebug} onMenu={debugMenu} onAction={runDebug} onStoryDay={previewDay} qualityValue={getSeasonBackgroundPresentation(hasRun?season:slots.autosave?.snapshot.season)?.id} onPotatoStory={previewPotato} onBanterPreview={previewBanter} onPotatoStage={stage=>{beginFoodPreview();setBanterPreview(null);setPotatoPreview(null);setStagePreview(stage);closeDebug();}}/>
     {cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen&&<CinematicOverlay key={cinematic.id} event={cinematic} progress={readPrologueProgress(season.prologue,season.presentation?.comic)} onProgressChange={progress=>useSeasonStore.getState().checkpointPrologue(progress,loadEpoch)} story={season.presentation?.comic} onStoryChange={story=>useSeasonStore.getState().checkpointComic(story,loadEpoch)} reducedMotion={presentationSettings.reducedMotion} onComplete={id=>useSeasonStore.getState().finishPresentation(id,loadEpoch)} onCue={cue=>playSfx(cue==='paper'?'card':cue==='collar'?'collar':cue==='impact'?'impact':'alarm')}/>}
     {rulesOpen && <RuleDialog close={() => setRulesOpen(false)} hidden={debugUnlocked || trueEndingUnlocked || season.phase === 'OVERRIDE'} />}
     {piecesOpen && <PieceTrayModal pieces={human.pieces} onClose={() => setPiecesOpen(false)} onPieceChange={(piece) => inspectPiece(piece.id)} />}
@@ -273,5 +285,6 @@ export default function App() {
     {(replay||activeMainline&&!archivesOpen&&!titleModal)&&!cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!piecesOpen&&!eraseOpen&&<MainlineScene key={(replay??activeMainline)!.id} record={(replay??activeMainline)!} onNext={()=>advanceStory()} onSkip={()=>advanceStory(true)} reducedMotion={presentationSettings.reducedMotion}/>}
     {showPotato&&potatoScene&&!debugState.open&&<PotatoStoryOverlay key={potatoScene.sceneId} scene={potatoScene} stage={potatoPreview?.potatoStage??potatoStage} opponentId={season.players.find(p=>p.isAlive&&!p.isHuman)?.id} opponentName={season.players.find(p=>p.isAlive&&!p.isHuman)?.name} reducedMotion={presentationSettings.reducedMotion} onNext={()=>advancePotato()} onSkip={()=>advancePotato(true)}/>}
     {stagePreview!==null&&!debugState.open&&<section className="coldroom-preview" role="dialog" aria-label="土豆阶段预览" style={{'--cold-light-level':lightLevel} as React.CSSProperties}><FoodPortrait actorId="human" stage={stagePreview}/><h2>NO.09 · 阶段 {stagePreview}</h2><p>顶灯强度 {lightLevel}</p><button className="button" onClick={()=>{setStagePreview(null);finishFoodPreview();}}>关闭预览</button></section>}
-  </div></PotatoAppearanceContext.Provider></DebugPreviewContext.Provider>;
+    {banterPreview&&!debugState.open&&<div className="ingredient-banter-preview-dock"><IngredientBanterStrip banter={banterPreview} preview aiSpeed={presentationSettings.aiSpeed} reducedMotion={presentationSettings.reducedMotion} onDismiss={dismissBanterPreview}/></div>}
+  </div></PotatoAppearanceContext.Provider></IngredientBanterContext.Provider></DebugPreviewContext.Provider>;
 }

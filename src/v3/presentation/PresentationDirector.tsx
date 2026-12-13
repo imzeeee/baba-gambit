@@ -12,7 +12,7 @@ export default function PresentationDirector({screen,phase,event,archive,setting
   useEffect(()=>{updateAudioSettings(settings);},[settings.soundEnabled,settings.bgmEnabled,settings.sfxEnabled,settings.bgmVolume,settings.sfxVolume,settings.reducedMotion]);
   useEffect(()=>{configureReveal({fast:skipStory||settings.reducedMotion});},[skipStory,settings.reducedMotion]);
   useEffect(()=>{if(!moment)return;const timer=setAiTimeout(()=>clearAmbientMoment(moment.key),moment.duration,'transition');return()=>clearAiTimeout(timer);},[moment]);
-  useEffect(()=>{const cue=storyOpen&&storySceneId==='ending_solanine'?'reversal':storyOpen&&storySceneId==='ending_eliminated'?'eliminated':null;audioDirector.setStoryContext({stage:potatoStage,ducked:storyOpen,cue,cueId:storyCueId});},[potatoStage,storyOpen,storySceneId,storyCueId]);
+  useEffect(()=>{const cue=!storyOpen?null:storySceneId?.startsWith('ending_uprising_')?'uprising':storySceneId?.startsWith('ending_root_')?'forgotten_root':storySceneId==='ending_speedrun_fries'?'speedrun_fries':storySceneId==='ending_solanine'?'reversal':storySceneId==='ending_eliminated'?'eliminated':null;audioDirector.setStoryContext({stage:potatoStage,ducked:storyOpen,cue,cueId:storyCueId});},[potatoStage,storyOpen,storySceneId,storyCueId]);
   useEffect(()=>{const change=()=>audioDirector.setVisibility(document.visibilityState==='hidden');change();document.addEventListener('visibilitychange',change);return()=>{document.removeEventListener('visibilitychange',change);audioDirector.setVisibility(false);};},[]);
   useEffect(()=>{if(facts?.shock)requestAmbientMoment(`${facts.id}:public-reversal`,'reversal_climax');},[facts?.id,facts?.shock]);
   let scene:AudioSceneId='daily_tension';

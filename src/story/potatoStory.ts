@@ -1,9 +1,14 @@
 /** Authored food-survival narrative. No game engine or private match state enters this module. */
+import {HIDDEN_POTATO_STORY_SCENES} from './hiddenPotatoStory';
+export {HIDDEN_POTATO_STORY_SCENES} from './hiddenPotatoStory';
 export type PotatoStage = 0 | 1 | 2;
-export type PotatoStoryNodeId = 'prologue' | 'first_blood' | 'mid_pressure' | 'final_eve' | 'victory' | 'eliminated';
+export type HiddenPotatoNodeId = 'hidden_uprising' | 'hidden_forgotten_root' | 'hidden_speedrun_fries';
+export type PotatoEndingId = 'ending_solanine' | 'ending_eliminated' | HiddenPotatoNodeId;
+export type PotatoStoryNodeId = 'prologue' | 'first_blood' | 'mid_pressure' | 'final_eve' | 'victory' | 'eliminated' | HiddenPotatoNodeId;
 export type PotatoNodeId = PotatoStoryNodeId;
-export type PotatoSceneId = 'prologue_fall' | 'prologue_coldroom' | 'intermission_first_blood' | 'intermission_mid_pressure' | 'intermission_final_eve' | 'ending_false_victory' | 'ending_michelin' | 'ending_solanine' | 'ending_dealer' | 'ending_eliminated';
-export interface PotatoStoryLine {speaker:'narrator'|'broadcast'|'potato'|'chef'|'direction'|'title';text:string}
+export type HiddenPotatoSceneId = 'ending_uprising_riot' | 'ending_uprising_escape' | 'ending_root_rejected' | 'ending_root_sprout' | 'ending_speedrun_fries';
+export type PotatoSceneId = 'prologue_fall' | 'prologue_coldroom' | 'intermission_first_blood' | 'intermission_mid_pressure' | 'intermission_final_eve' | 'ending_false_victory' | 'ending_michelin' | 'ending_solanine' | 'ending_dealer' | 'ending_eliminated' | HiddenPotatoSceneId;
+export interface PotatoStoryLine {speaker:'narrator'|'broadcast'|'potato'|'chef'|'ingredients'|'direction'|'title';text:string}
 export interface PotatoStoryScene {id:PotatoSceneId;nodeId:PotatoStoryNodeId;title:string;artId:PotatoSceneId;lines:readonly PotatoStoryLine[]}
 export const POTATO_STORY_SCENES: readonly PotatoStoryScene[] = [
   {id:'prologue_fall',nodeId:'prologue',title:'序幕 · 滚落',artId:'prologue_fall',lines:[
@@ -50,7 +55,9 @@ export const POTATO_STORY_SCENES: readonly PotatoStoryScene[] = [
   ]},
 ];
 
-const NODE_ORDER: readonly PotatoStoryNodeId[] = ['prologue','first_blood','mid_pressure','final_eve','victory','eliminated'];
+/** Keep the original ten-scene contract intact; explicit consumers opt into the new endings. */
+export const ALL_POTATO_STORY_SCENES:readonly PotatoStoryScene[]=[...POTATO_STORY_SCENES,...HIDDEN_POTATO_STORY_SCENES];
+const NODE_ORDER: readonly PotatoStoryNodeId[] = ['prologue','first_blood','mid_pressure','final_eve','victory','eliminated','hidden_uprising','hidden_forgotten_root','hidden_speedrun_fries'];
 export interface PotatoStoryCursor {sceneId:PotatoSceneId;line:number}
 export interface PotatoStoryState {
   version:1;sessionId:string;
@@ -62,6 +69,8 @@ export interface PotatoStoryState {
 export interface PotatoStoryContext {
   sessionId:string;initialCount:number;aliveCount:number;humanAlive:boolean;
   scope?:'season'|'pure'|'practice'|'arena'|'endless';skipStory?:boolean;outcome?:'win'|'loss'|null;
+  /** Certified season resolver output; absent on legacy contexts preserves the original ending. */
+  endingId?:PotatoEndingId|null;
 }
 export interface ActivePotatoScene extends Omit<PotatoStoryScene,'id'> {
   /** Includes the session to make a late click from an old overlay harmless. */
@@ -71,9 +80,14 @@ export interface ActivePotatoScene extends Omit<PotatoStoryScene,'id'> {
 const isObject=(raw:unknown):raw is Record<string,unknown>=>!!raw&&typeof raw==='object'&&!Array.isArray(raw);
 const count=(value:number,fallback:number)=>Number.isFinite(value)?Math.max(0,Math.floor(value)):fallback;
 const counts=(alive:number,initial:number)=>{const total=Math.max(2,count(initial,8));return {total,alive:Math.min(total,count(alive,total))};};
-const sceneFor=(id:unknown)=>POTATO_STORY_SCENES.find(scene=>scene.id===id);
-const scenesFor=(node:PotatoStoryNodeId)=>POTATO_STORY_SCENES.filter(scene=>scene.nodeId===node);
-const flagFor=(node:PotatoStoryNodeId):'seenPrologue'|'seenFirstBlood'|'seenMidPressure'|'seenFinalEve'|'seenEnding'=>({prologue:'seenPrologue',first_blood:'seenFirstBlood',mid_pressure:'seenMidPressure',final_eve:'seenFinalEve',victory:'seenEnding',eliminated:'seenEnding'} as const)[node];
+export const getPotatoStoryScene=(id:unknown)=>ALL_POTATO_STORY_SCENES.find(scene=>scene.id===id);
+export const getPotatoStoryScenes=(node:PotatoStoryNodeId)=>ALL_POTATO_STORY_SCENES.filter(scene=>scene.nodeId===node);
+const sceneFor=getPotatoStoryScene,scenesFor=getPotatoStoryScenes;
+const flagFor=(node:PotatoStoryNodeId):'seenPrologue'|'seenFirstBlood'|'seenMidPressure'|'seenFinalEve'|'seenEnding'=>({prologue:'seenPrologue',first_blood:'seenFirstBlood',mid_pressure:'seenMidPressure',final_eve:'seenFinalEve',victory:'seenEnding',eliminated:'seenEnding',hidden_uprising:'seenEnding',hidden_forgotten_root:'seenEnding',hidden_speedrun_fries:'seenEnding'} as const)[node];
+export function potatoEndingNode(endingId:PotatoEndingId|null|undefined,outcome:'win'|'loss'):PotatoStoryNodeId {
+  if(outcome==='loss')return endingId==='hidden_speedrun_fries'?endingId:'eliminated';
+  return endingId==='hidden_uprising'||endingId==='hidden_forgotten_root'?endingId:'victory';
+}
 
 export function getPotatoStage(aliveCount:number,initialCount:number):PotatoStage {
   const {alive,total}=counts(aliveCount,initialCount);
@@ -93,7 +107,7 @@ function legacyProgress(context:PotatoStoryContext):PotatoStoryState {
   if(total-alive-(context.humanAlive?0:1)>0){state.seenFirstBlood=true;state.unlockedStoryNodes.push('first_blood');}
   if(alive<=Math.ceil(total/2)){state.seenMidPressure=true;state.unlockedStoryNodes.push('mid_pressure');}
   if(alive<=2){state.seenFinalEve=true;state.unlockedStoryNodes.push('final_eve');}
-  if(context.outcome||!context.humanAlive||alive<=1){state.seenEnding=true;state.unlockedStoryNodes.push(context.outcome==='loss'||!context.humanAlive?'eliminated':'victory');}
+  if(context.outcome||!context.humanAlive||alive<=1){state.seenEnding=true;state.unlockedStoryNodes.push(potatoEndingNode(context.endingId,context.outcome==='loss'||!context.humanAlive?'loss':'win'));}
   return state;
 }
 
@@ -144,8 +158,8 @@ export function syncPotatoStory(raw:unknown,context:PotatoStoryContext):PotatoSt
     if(alive<=Math.ceil(total/2))enqueue(state,'mid_pressure',skip);
     if(alive<=2)enqueue(state,'final_eve',skip);
   }
-  if(context.outcome==='loss'||!context.humanAlive)enqueue(state,'eliminated',skip);
-  else if(context.outcome==='win')enqueue(state,'victory',skip);
+  if(context.outcome==='loss'||!context.humanAlive)enqueue(state,potatoEndingNode(context.endingId,'loss'),skip);
+  else if(context.outcome==='win')enqueue(state,potatoEndingNode(context.endingId,'win'),skip);
   return isObject(raw)&&JSON.stringify(raw)===JSON.stringify(state)?raw as unknown as PotatoStoryState:state;
 }
 

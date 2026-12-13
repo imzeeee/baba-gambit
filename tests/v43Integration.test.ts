@@ -14,9 +14,9 @@ import {FOOD_NPC_PRESETS} from '../src/story/foodRoster';
 import {activateBackground} from '../src/v32/backgroundCampaign';
 
 test('v4.3 active release badges and documentation agree; spoiler folds stay closed',()=>{
- for(const file of ['package.json','src/App.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/m2/SocialPhase.tsx','src/release/GlobalDebugOverlay.tsx','PRD_BlackBox_v4_4.md','README.md'])assert.ok(readFileSync(file,'utf8').includes('4.4.0'),file);
+ for(const file of ['package.json','src/App.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/m2/SocialPhase.tsx','src/release/GlobalDebugOverlay.tsx','PRD_BlackBox_v4_5.md','README.md'])assert.ok(readFileSync(file,'utf8').includes('4.5.0'),file);
  const readme=readFileSync('README.md','utf8');assert.equal([...readme.matchAll(/<details\b/g)].length,3);assert.doesNotMatch(readme,/<details[^>]*\bopen\b/);assert.match(readme,/https:\/\/imzeeee.github.io\/baba-gambit\//);
- assert.equal(JSON.parse(readFileSync('package-lock.json','utf8')).packages[''].version,'4.4.0');
+ assert.equal(JSON.parse(readFileSync('package-lock.json','utf8')).packages[''].version,'4.5.0');
 });
 
 test('all current and old avatar seeds use the same numbered printed food API',()=>{

@@ -1,4 +1,5 @@
 import {modifierTooltipId} from '../data/tooltips/global';
+import {IngredientBanterSlot} from '../story/BanterContext';
 import QualityIdentity from '../story/QualityIdentity';
 import RuntimeBoundary from '../v40/RuntimeBoundary';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -149,8 +150,9 @@ function SocialPhaseBody({selectedId, onSelect, debugUnlocked}: {selectedId: str
         {season.config?.difficulty === 'rookie' && <p className="v2-rookie-hint">菜鸟提示：先看资源与公开信息，再作决定。密谋可以提前结束；购买豁免仍须保留两名淘汰赛候选。</p>}
       </main>
       <aside className="social-focus-sidebar" aria-label="小队契约与情报">
+        <IngredientBanterSlot/>
         <header className="social-column-heading"><span className="section-label">PACT / INTEL</span><h2>盟约与筹码</h2></header>
-        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v4.4.0">4.4.0</button></nav>
+        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v4.5.0">4.5.0</button></nav>
         <section className="social-recent-records" aria-label="最近行动回执"><header><h2>最近行动</h2><button className="text-button" onClick={() => setDrawer('records')}>完整记录 →</button></header><ol>{season.log.slice(-3).map((line, index) => <li key={`${index}-${line}`}><button data-game-tooltip="social.records" onClick={() => setDrawer('records')}>{line.length > 22 ? `${line.slice(0, 22)}…` : line}</button></li>)}</ol></section>
     <section className="m2-squads" aria-label="本轮临时小队"><h2>本轮临时小队 <small>仅列已掌握小队与对你的公开关系</small></h2>{view.playerSquad ? <article className="m2-squad player"><span className="section-label">OUR PACT / {proposalNames[view.playerSquad.goal]}{view.playerSquad.operator?` · ${view.playerSquad.operator}`:''}{view.playerSquad.trackIndex!==undefined?` · ${view.playerSquad.trackIndex+1}号赛道`:''}</span><div>{view.playerSquad.members.map((id) => {
       const player = season.players.find((entry) => entry.id === id)!;

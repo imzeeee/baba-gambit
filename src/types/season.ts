@@ -21,6 +21,13 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  seasonTelemetry?: import('../story/seasonEndings').SeasonTelemetry;
+  /** False for migrated runs: default zeros cannot prove a hidden ending's historical conditions. */
+  seasonTelemetryComplete?: boolean;
+  seasonTelemetryEventIds?: string[];
+  /** Forced semifinal/final entries are separate from the regular-season avoidance condition. */
+  finalDeathMatchCount?: number;
+  ingredientBanter?: import('../story/ingredientBanter').IngredientBanterProgress;
   /** Opt-in presentation theme; game rules and historic IDs stay unchanged. */
   coldroom?: true;
   storyState?: import('../story/potatoStory').PotatoStoryState;

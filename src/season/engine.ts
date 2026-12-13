@@ -23,6 +23,7 @@ import type { SocialAction } from '../types/social';
 import { createSeededRng, shuffle, type RandomSource } from '../utils/rng';
 import {modifierRewardMultiplier,modifierWinnerBonus} from '../m6/modifiers';
 import {mountCampaignModifier} from '../m6/seasonModifiers';
+import {createSeasonTelemetry} from '../story/seasonEndings';
 
 export { getSeasonDays, getSeasonActionPoints } from '../v2/season';
 
@@ -62,6 +63,8 @@ export function createSeason(sessionId = 'season'): SeasonState {
   const players = createSeasonPlayers();
   return {
     sessionId, day: 1, phase: 'PRE_MATCH_SOCIAL', players,
+    seasonTelemetry:createSeasonTelemetry(),seasonTelemetryComplete:true,seasonTelemetryEventIds:[],finalDeathMatchCount:0,
+    ingredientBanter:{seenIds:[],lastTriggeredRound:null},
     relationships: createRelationshipMatrix(players), contracts: [], actionPoints: 3,
     socialSignals: [], developerSkipMain: false, mainMatchId: '', settledMainMatchIds: [], mainBurnCounts: {},
     mainResult: null, eliminationPair: null, duelId: 0, settledDuelIds: [],
@@ -98,7 +101,7 @@ export function social(state: SeasonState, action: SocialAction, rng: RandomSour
 export function setDeveloperSkipMain(state: SeasonState, enabled: boolean): SeasonState {
   assertPhase(state, 'PRE_MATCH_SOCIAL');
   if (typeof enabled !== 'boolean') throw new Error('开发者跳过开关无效。');
-  return { ...state, developerSkipMain: enabled };
+  return { ...state, developerSkipMain: enabled,...(enabled?{seasonTelemetryComplete:false}:{}) };
 }
 
 export function buyImmunity(state: SeasonState, playerId = 'human'): SeasonState {

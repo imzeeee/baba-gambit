@@ -32,6 +32,8 @@ export default defineConfig({
         if(path.endsWith('/src/art/risoArt.tsx')||path.endsWith('/src/art/foodMood.ts'))return 'riso-contracts';
         if(path.endsWith('/src/art/foodDesigns.tsx'))return 'riso-food-designs';
         if(path.endsWith('/src/art/storyScenes.tsx'))return 'riso-scenes';
+        const hiddenScene=path.match(/\/src\/art\/hidden\/([^/]+)\.tsx$/)?.[1];
+        if(hiddenScene)return `riso-hidden-${hiddenScene}`;
         if(path.endsWith('/src/art/ArtGallery.tsx'))return 'riso-gallery';
         if(path.endsWith('/src/components/GameTooltip.tsx'))return 'tooltip-views';
         if(path.endsWith('/src/components/tooltipState.ts')||path.endsWith('/src/data/tooltipCatalog.ts'))return 'tooltip-contracts';
@@ -46,6 +48,11 @@ export default defineConfig({
         if(path.endsWith('/src/utils/rng.ts'))return 'rng-contracts';
         if(path.endsWith('/src/story/foodRoster.ts'))return 'coldroom-roster';
         if(path.endsWith('/src/story/potatoStory.ts'))return 'coldroom-script';
+        if(path.endsWith('/src/story/hiddenPotatoStory.ts'))return 'coldroom-hidden-script';
+        if(path.endsWith('/src/story/ingredientBanter.ts')||path.endsWith('/src/story/banterTiming.ts'))return 'coldroom-banter-data';
+        if(path.endsWith('/src/story/IngredientBanterStrip.tsx')||path.endsWith('/src/story/BanterContext.tsx'))return 'coldroom-banter-views';
+        if(path.endsWith('/src/story/endingGallery.ts'))return 'coldroom-ending-catalog';
+        if(path.endsWith('/src/story/seasonEndings.ts'))return 'coldroom-telemetry';
         if(path.endsWith('/src/story/QualityBadge.tsx'))return 'quality-art';
         if(path.endsWith('/src/story/QualityIdentity.tsx'))return 'quality-identity';
         if(path.endsWith('/src/v2/collectionDossiers.ts'))return 'quality-archives';

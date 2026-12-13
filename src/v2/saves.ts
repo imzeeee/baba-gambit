@@ -14,6 +14,8 @@ import {getModifier,isCompatibleModifier} from '../m6/modifiers';
 import { listDeathMetadata, listMainMetadata } from '../minigames/catalog';
 import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 import {readPotatoStory} from '../story/potatoStory';
+import {normalizeSeasonTelemetry} from '../story/seasonEndings';
+import {readIngredientBanterProgress} from '../story/ingredientBanter';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
 export const SAVE_SLOT_IDS = ['autosave', 'slot_1', 'slot_2', 'slot_3'] as const;
@@ -108,6 +110,9 @@ function seasonValid(value: unknown): value is SeasonState {
     || !strings(value.settledMainMatchIds) || !Array.isArray(value.settledDuelIds) || !value.settledDuelIds.every((id) => integer(id))
     || !integer(value.duelId) || !strings(value.burnedPlayerIds) || !strings(value.log) || !isRecord(value.mainBurnCounts)
     || !['NONE', 'SEMIFINAL', 'FINAL'].includes(String(value.finalStage))) return false;
+  if(value.seasonTelemetryComplete!==undefined&&typeof value.seasonTelemetryComplete!=='boolean'
+    ||value.finalDeathMatchCount!==undefined&&!integer(value.finalDeathMatchCount)
+    ||value.seasonTelemetryEventIds!==undefined&&!strings(value.seasonTelemetryEventIds))return false;
   const players = value.players as Record<string, unknown>[];
   const ids = players.map((player) => player.id as string);
   if (new Set(ids).size !== ids.length || players.filter((player) => player.isHuman).length !== 1) return false;
@@ -234,6 +239,8 @@ export function isRunSnapshot(value: unknown): value is RunSnapshot {
 export function emptySaveSlots(): SaveSlots { return { autosave: null, slot_1: null, slot_2: null, slot_3: null }; }
 export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
   const next=JSON.parse(JSON.stringify(snapshot)) as RunSnapshot;
+  next.season=normalizeSeasonTelemetry(next.season);
+  next.season.ingredientBanter=readIngredientBanterProgress(next.season.ingredientBanter);
   if(next.season.coldroom||next.season.storyState){const s=next.season;next.season.storyState=readPotatoStory(s.storyState,{sessionId:s.sessionId,initialCount:s.players.length,aliveCount:s.players.filter(p=>p.isAlive).length,humanAlive:s.players.some(p=>p.isHuman&&p.isAlive)});}
   next.runtimeSnapshots=Object.fromEntries(Object.entries(next.runtimeSnapshots).map(([id,runtime])=>[id,upgradeTableRuntime(runtime)]));
   return next;

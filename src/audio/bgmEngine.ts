@@ -1,5 +1,5 @@
 import type {AudioSceneId} from '../v3/presentation/audioTypes';
-import {BGM_LOOKAHEAD_SECONDS,BGM_SCHEDULER_MS,WARM_BPM,bassNote,melodyNote,midiFrequency,swingStepSeconds,type BgmStage,type BgmCue} from './bgmScore';
+import {BGM_LOOKAHEAD_SECONDS,BGM_SCHEDULER_MS,WARM_BPM,ENDING_MUSIC,isHiddenBgmCue,bassNote,melodyNote,midiFrequency,swingStepSeconds,type BgmStage,type BgmCue} from './bgmScore';
 export interface BgmClock {set:(callback:()=>void,delayMs:number)=>unknown;clear:(timer:unknown)=>void}
 const clock:BgmClock={set:(callback,delay)=>{const timer=setTimeout(callback,delay);(timer as unknown as {unref?:()=>void}).unref?.();return timer;},clear:timer=>clearTimeout(timer as ReturnType<typeof setTimeout>)};
 export interface BgmScheduleReceipt {step:number;time:number;stage:BgmStage;melody:number}
@@ -52,6 +52,18 @@ export class BgmEngine {
  cue(cue:BgmCue,id?:string){if(this.stopped||!cue)return;const key=id??cue;if(this.cueIds.has(key))return;this.cueIds.add(key);if(this.cueIds.size>64)this.cueIds.delete(this.cueIds.values().next().value!);
   const now=this.context.currentTime+.025;
   if(cue==='reversal'){this.tone(this.output,49,now,.48,.22,'triangle',32);[60,63,67,66,72].forEach((note,index)=>this.tone(this.output,midiFrequency(note),now+.28+index*.18,.26,.085));}
+  else if(isHiddenBgmCue(cue)){
+   const score=ENDING_MUSIC[cue],eighth=60/score.bpm/2;
+   score.notes.forEach((note,index)=>{
+    const time=now+index*eighth;
+    if(note){this.tone(this.output,midiFrequency(note),time,score.duration,score.volume,score.voice);
+     if(cue==='uprising')this.tone(this.output,midiFrequency(note-12),time,.22,.035,'triangle');
+     if(cue==='speedrun_fries')this.tone(this.output,midiFrequency(note)*2,time,.15,.012,'triangle');
+    }
+    if(index%4===0)this.tone(this.output,midiFrequency(score.bass[index/4]!),time,cue==='forgotten_root'?1.6:.36,.065,'triangle');
+    if(cue==='uprising'&&index%2===1)this.brush(this.output,time,.017);
+   });
+  }
   else [67,64,60,55,48].forEach((note,index)=>this.tone(this.output,midiFrequency(note),now+index*.17,.25,.075,'triangle'));
  }
  stop(fade=.38){if(this.stopped)return;this.stopped=true;this.playing=false;if(this.timer!==undefined)this.clock.clear(this.timer);this.timer=undefined;const now=this.context.currentTime,seconds=Math.max(.015,fade);

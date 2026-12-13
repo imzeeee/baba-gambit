@@ -1,5 +1,7 @@
 import {startColdroom,syncColdroom,migrateColdroom,coldroomFarewells} from '../story/campaign';
 import {advancePotatoStory} from '../story/potatoStory';
+import {syncSeasonTelemetry,observeSeasonMainResult,observeSeasonRuntime,normalizeSeasonTelemetry} from '../story/seasonEndings';
+import {triggerIngredientBanter,type IngredientBanterEntry} from '../story/ingredientBanter';
 import {useColdroomLibrary} from '../story/library';
 import {createSeededRng as deterministicFallback} from '../utils/rng';
 import {brainProfile} from '../ai/kernel/bridge';
@@ -70,6 +72,7 @@ import {
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  playIngredientBanter:()=>IngredientBanterEntry|null;
   beginStoryPreview:()=>void;
   advancePotato:(id:string,skip:boolean,epoch:number)=>void;
   mainlinePreview:boolean;
@@ -177,7 +180,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
   const commit = (previous: SeasonState, raw: SeasonState, action?:CampaignPsychAction) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
-    let next = applySeasonMeta(previous, mountCampaignModifier(raw), meta.imprints.map((piece) => piece.glyphId));
+    let next = applySeasonMeta(previous, mountCampaignModifier(syncSeasonTelemetry(previous,raw,get().debugSession,action)), meta.imprints.map((piece) => piece.glyphId));
     next = applyEndingProgression(previous, next, meta);
     if (next.config) {
       next = syncCampaignPsychology(previous,next,action);
@@ -218,6 +221,15 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    playIngredientBanter:()=>{
+      const state=get().season;
+      if(get().debugSession||!state.coldroom||state.config?.playMode==='pure'||state.developerSkipMain||state.developerOverridePreview||!['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH_SELECT','DEATH_MATCH'].includes(state.phase))return null;
+      const result=triggerIngredientBanter({rngSeed:state.rngSeed??1,round:state.day,aliveIds:state.players.filter(p=>p.isAlive).map(p=>p.id),
+        nominatedIds:['DEATH_MATCH_SELECT','DEATH_MATCH'].includes(state.phase)?state.eliminationPair:undefined},state.ingredientBanter);
+      if(!result.banter)return null;
+      set({season:{...state,ingredientBanter:result.progress}});
+      return result.banter;
+    },
     beginStoryPreview:()=>beginDebug(),
     advancePotato:(id,skip,epoch)=>{const s=get().season;if(epoch!==get().loadEpoch||!s.storyState)return;const storyState=advancePotatoStory(s.storyState,id,skip);if(storyState!==s.storyState)set({season:{...s,storyState}});},
     mainlinePreview:false,
@@ -305,7 +317,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const loaded = useSaveStore.getState().load(slot);
       if (!loaded) { set({error: useSaveStore.getState().notice}); return false; }
       const revision = Math.max(get().saveRevision, loaded.saveRevision, useSaveStore.getState().slots.autosave?.meta.revision ?? 0) + 1;
-      let season = skipCampaignStories(ensureM2(ensureCampaignPsychology(loaded.season)));
+      let season = skipCampaignStories(ensureM2(ensureCampaignPsychology(normalizeSeasonTelemetry(loaded.season))));
       useProgressStore.getState().recordSeasonHonor(season);
       useDossierStore.getState().observe(null, season);
       season=ensureCampaignIntrigue(season,knownWeaknessIds());
@@ -332,7 +344,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       const seenStoryIds = finishedVignettes && Array.isArray(breaches) ? [...new Set([...(state.m2!.seenStoryIds ?? []),
         ...breaches.filter((event) => state.contracts.some((contract) => contract.id === event.contractId))
           .map((event) => `${state.sessionId}:story:betrayal:${event.contractId}`)])] : null;
-      const evolved=syncMainline(state,takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime),runtime);
+      const evolved=observeSeasonRuntime(syncMainline(state,takeRuntimeBook(takeRuntimePsychology(state,runtime),runtime),runtime),runtime,get().debugSession);
       const mental={...evolved,players:evolved.players.map(p=>({...p,aiBrain:{enabled:true as const,profile:brainProfile(runtime,evolved.players)}}))};
       if(!get().debugSession)useCaseLibrary.getState().observe(mental.mainline?.records??[]);
       set({runtimeSnapshots: {...get().runtimeSnapshots, [expected]: runtime},
@@ -416,7 +428,11 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     completeMain: (result, sessionId, matchId) => {
       if (get().season.sessionId !== sessionId) return;
       const before = get().season;
-      transition((state) => refundBackgroundWin(state,settleMinorityControlCampaign(state,settleHedgePieces(state,completeMainMatch(state, result, matchId),get().runtimeSnapshots[matchId]),get().runtimeSnapshots[matchId]),matchId,result.winnerIds,'MAIN_MATCH'));
+      transition((state) => {
+        const settled=completeMainMatch(state,result,matchId);
+        if(settled===state)return state;
+        return observeSeasonMainResult(refundBackgroundWin(state,settleMinorityControlCampaign(state,settleHedgePieces(state,settled,get().runtimeSnapshots[matchId]),get().runtimeSnapshots[matchId]),matchId,result.winnerIds,'MAIN_MATCH'),result,get().debugSession);
+      });
       if (before !== get().season && get().season.settledMainMatchIds.includes(matchId) && result.profileDelta) {
         useMetaStore.getState().recordProfile(result.profileDelta, `${sessionId}-${matchId}-profile`);
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });

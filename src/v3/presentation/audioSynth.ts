@@ -1,6 +1,6 @@
 import type {AudioRenderer,AudioSceneId,AudioVoice} from './audioTypes';
 import {BgmEngine} from '../../audio/bgmEngine';
-import {DEFAULT_BGM_CONTEXT,normalizeBgmContext,type BgmStoryContext} from '../../audio/bgmScore';
+import {DEFAULT_BGM_CONTEXT,normalizeBgmContext,type BgmStoryContext,type BgmCue} from '../../audio/bgmScore';
 /** Browser primitives are created only after unlock(), never during module evaluation or SSR. */
 export class WebAudioRenderer implements AudioRenderer {
   private context?:AudioContext;
@@ -11,6 +11,7 @@ export class WebAudioRenderer implements AudioRenderer {
   private heartTimers=new Set<ReturnType<typeof setTimeout>>();
   private music?:BgmEngine;private cueVoice?:BgmEngine;private story:BgmStoryContext={...DEFAULT_BGM_CONTEXT};private hidden=false;
   private visibilityTimer?:ReturnType<typeof setTimeout>;private cueIds=new Set<string>();
+  private playedCueCount=0;private lastCue:BgmCue=null;private lastCueId?:string;
   constructor(private createContext:()=>AudioContext|undefined=()=>{
     if(typeof window==='undefined')return;
     const Constructor=window.AudioContext??(window as Window&{webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
@@ -26,10 +27,11 @@ export class WebAudioRenderer implements AudioRenderer {
   setLevels(bgm:number,sfx:number,immediate=false){
     this.levels={bgm,sfx};if(sfx===0){for(const timer of this.heartTimers)clearTimeout(timer);this.heartTimers.clear();}if(!this.context)return;
     for(const [node,value]of [[this.bgm,bgm],[this.sfx,sfx]] as const){if(!node)continue;try{const now=this.context.currentTime;node.gain.cancelScheduledValues(now);node.gain.setValueAtTime(node.gain.value,now);node.gain.linearRampToValueAtTime(value,now+(immediate?.006:.16));}catch{/* Suspended or removed audio devices are harmless. */}}
+    this.applyStoryCue();
   }
   setStoryContext(value:BgmStoryContext){this.story=normalizeBgmContext(value);this.music?.setStage(this.story.stage);this.applyStoryCue();}
-  getMusicStatus(){return this.music?.getStatus()??{stage:this.story.stage,running:false,bpm:106};}
-  private applyStoryCue(){const {cue,cueId}=this.story,key=cueId??cue;if(!cue||!key||this.hidden||this.levels.bgm<=0||!this.music||!this.context||!this.bgm||this.cueIds.has(key))return;this.cueIds.add(key);if(this.cueIds.size>64)this.cueIds.delete(this.cueIds.values().next().value!);this.cueVoice??=new BgmEngine(this.context,this.bgm);this.cueVoice.cue(cue,key);}
+  getMusicStatus(){return {...(this.music?.getStatus()??{stage:this.story.stage,running:false,bpm:106}),playedCueCount:this.playedCueCount,lastCue:this.lastCue,lastCueId:this.lastCueId};}
+  private applyStoryCue(){const {cue,cueId}=this.story,key=cueId??cue;if(!cue||!key||this.hidden||this.levels.bgm<=0||!this.music||!this.context||!this.bgm||this.cueIds.has(key))return;this.cueIds.add(key);if(this.cueIds.size>64)this.cueIds.delete(this.cueIds.values().next().value!);this.cueVoice??=new BgmEngine(this.context,this.bgm);this.cueVoice.cue(cue,key);this.playedCueCount++;this.lastCue=cue;this.lastCueId=key;}
   setVisibility(hidden:boolean){this.hidden=hidden;if(this.visibilityTimer!==undefined)clearTimeout(this.visibilityTimer);this.visibilityTimer=undefined;this.music?.setSuspended(hidden);const context=this.context;if(!context)return;
     if(hidden){this.visibilityTimer=setTimeout(()=>{this.visibilityTimer=undefined;if(this.hidden)try{void context.suspend().catch(()=>undefined);}catch{}},190);(this.visibilityTimer as unknown as {unref?:()=>void}).unref?.();}
     else try{void context.resume().then(()=>{if(!this.hidden)this.music?.setSuspended(false);}).catch(()=>undefined);}catch{}

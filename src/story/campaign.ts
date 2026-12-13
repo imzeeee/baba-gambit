@@ -4,12 +4,14 @@ import {createSeededRng} from '../utils/rng';
 import {createRelationshipMatrix} from '../ai/relationships';
 import {createFoodSeasonPlayers,getFoodPreset,FOOD_PROTAGONIST} from './foodRoster';
 import {createPotatoStory,readPotatoStory,syncPotatoStory,type PotatoStoryContext} from './potatoStory';
+import {resolveSeasonEnding} from './seasonEndings';
 
 export function potatoContext(s:SeasonState):PotatoStoryContext {
   const human=s.players.find(p=>p.isHuman),alive=s.players.filter(p=>p.isAlive).length;
   return {sessionId:s.sessionId,initialCount:s.players.length,aliveCount:alive,humanAlive:human?.isAlive??false,
     scope:s.config?.playMode==='pure'?'pure':'season',skipStory:Boolean(s.config?.skipStory),
-    outcome:s.phase==='SEASON_END'?(human?.isAlive&&s.championId===human.id?'win':human?.isAlive?null:'loss'):null};
+    outcome:s.phase==='SEASON_END'?(human?.isAlive&&s.championId===human.id?'win':human?.isAlive?null:'loss'):null,
+    endingId:resolveSeasonEnding(s)??undefined};
 }
 /** A presentation migration never replaces a saved identity, hand, wallet or personality. */
 export function coldroomNames(s:SeasonState):SeasonState {

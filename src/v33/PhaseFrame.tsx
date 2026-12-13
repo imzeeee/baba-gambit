@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {IngredientBanterSlot} from '../story/BanterContext';
 import AudioSettings from '../v3/presentation/AudioSettings';
 import {requestTableNavigation} from '../v31/focusState';
 import './phaseFocus.css';
@@ -37,8 +38,8 @@ export default function PhaseFrame({phase,title,eyebrow,day,finalDay,alive,piece
       <nav className="phase-focus-tools" aria-label="赛季工具"><button onClick={()=>requestTableNavigation('menu')}>主菜单</button><button onClick={()=>requestTableNavigation('save')}>存档</button><button onClick={()=>requestTableNavigation('archives')}>档案</button><AudioSettings withMaster/></nav>
     </header>
     <div className="phase-focus-title"><div><span className="section-label">{eyebrow}</span><h1>{title}</h1></div><ol className="phase-focus-steps" aria-label="每日阶段">{['密谋','主赛','指定','决斗','夜间'].map((label,index)=><li key={label} className={index===(phase==='ELIMINATION_PICK'?2:phase==='NIGHT_SHIFT'?4:3)?'current':''}>{label}</li>)}</ol></div>
-    <div className="phase-focus-body"><section className="phase-focus-action" aria-label="阶段行动" data-core-actions>{children}</section><aside className="phase-focus-aside" aria-label="阶段公开信息">{aside}</aside></div>
-    <footer className="phase-focus-footer"><nav aria-label="记录与资源">{drawers.map(item=><button key={item.id} onClick={()=>setOpen(item.id)} aria-haspopup="dialog" aria-expanded={open===item.id}>{item.label}<span aria-hidden="true">↗</span></button>)}</nav><button className="phase-focus-version" data-version-trigger aria-label="版本 4.4.0">4.4.0</button></footer>
+    <div className="phase-focus-body"><section className="phase-focus-action" aria-label="阶段行动" data-core-actions>{children}</section><aside className="phase-focus-aside" aria-label="阶段公开信息"><IngredientBanterSlot/>{aside}</aside></div>
+    <footer className="phase-focus-footer"><nav aria-label="记录与资源">{drawers.map(item=><button key={item.id} onClick={()=>setOpen(item.id)} aria-haspopup="dialog" aria-expanded={open===item.id}>{item.label}<span aria-hidden="true">↗</span></button>)}</nav><button className="phase-focus-version" data-version-trigger aria-label="版本 4.5.0">4.5.0</button></footer>
     {drawer&&<div className="phase-focus-drawer-backdrop" onClick={()=>setOpen(null)}><section className="phase-focus-drawer" ref={dialog} role="dialog" aria-modal="true" aria-labelledby="phase-drawer-title" onClick={event=>event.stopPropagation()}><header><div><span className="section-label">CLEARING RECORD / 公开记录</span><h2 id="phase-drawer-title">{drawer.label}</h2></div><button onClick={()=>setOpen(null)} aria-label="关闭记录抽屉">关闭 ×</button></header><div className="phase-focus-drawer-content">{drawer.content}</div></section></div>}
     {terminal}
   </section>;
