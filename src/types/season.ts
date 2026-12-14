@@ -21,6 +21,8 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  /** Presentation-only, optional for every historical save. */
+  exploration?: import('../coldroom/exploreState').ColdroomExploreState;
   /** Unique physical run receipt when a shared challenge uses a stable rule-session salt. */
   runInstanceId?:string;
   seasonTelemetry?: import('../story/seasonEndings').SeasonTelemetry;

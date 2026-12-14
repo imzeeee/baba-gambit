@@ -24,6 +24,14 @@ export default defineConfig({
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
         if(path.includes('/node_modules/'))return 'vendor';
+        if(/\/src\/coldroom\/(coldroomMap|exploreState|roomPlacement|preferences|smallTalk|viewSignals)\.ts$/.test(path))return 'explore-contracts';
+        if(/\/src\/coldroom\/(coldroomSecrets|secretStore)\.ts$/.test(path))return 'explore-secret-data';
+        if(/\/src\/coldroom\/(pixelAssets|pixelRendering)\.ts$/.test(path))return 'explore-pixel-assets';
+        if(path.endsWith('/src/coldroom/pixelRooms.ts'))return 'explore-navigation';
+        if(path.endsWith('/src/coldroom/rpgDialogueState.ts'))return 'explore-dialogue-contracts';
+        if(/\/src\/coldroom\/(PixelCanvasRoom|PixelPortrait|PixelMiniMap)\.tsx$/.test(path))return 'explore-pixel-stage';
+        if(path.endsWith('/src/coldroom/formalActions.ts'))return 'explore-formal';
+        if(path.includes('/src/coldroom/')&&path.endsWith('.tsx'))return path.endsWith('/ColdroomSandbox.tsx')?'explore-sandbox':path.endsWith('/ColdroomNpcCard.tsx')?'explore-dialogue':path.endsWith('/ColdroomExploreView.tsx')?'explore-view':'explore-reading';
         if(path.endsWith('/src/season/chefModifiers.ts'))return 'chef-contracts';
         if(/\/src\/season\/(seedCode|seedClipboard)\.ts$/.test(path))return 'seed-contracts';
         if(/\/src\/season\/(ChallengeHud|SeedShare)\.tsx$/.test(path))return 'challenge-hud';

@@ -16,6 +16,7 @@ import {upgradeTableRuntime} from '../v31/runtimeUpgrade';
 import {readPotatoStory} from '../story/potatoStory';
 import {normalizeSeasonTelemetry} from '../story/seasonEndings';
 import {readIngredientBanterProgress} from '../story/ingredientBanter';
+import {readExploreState} from '../coldroom/exploreState';
 import {readChefModifiers,validChefModifiers} from '../season/chefModifiers';
 
 export const SAVE_STORAGE_KEY = 'black-box-protocol-saves-v2';
@@ -245,6 +246,7 @@ export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
   next.season=normalizeSeasonTelemetry(next.season);
   if(next.season.config?.chefModifiers!==undefined)next.season.config={...next.season.config,chefModifiers:readChefModifiers(next.season.config.chefModifiers)};
   next.season.ingredientBanter=readIngredientBanterProgress(next.season.ingredientBanter);
+  if(next.season.exploration!==undefined)next.season.exploration=readExploreState(next.season.exploration,next.season.runInstanceId??next.season.sessionId);
   if(next.season.coldroom||next.season.storyState){const s=next.season;next.season.storyState=readPotatoStory(s.storyState,{sessionId:s.sessionId,initialCount:s.players.length,aliveCount:s.players.filter(p=>p.isAlive).length,humanAlive:s.players.some(p=>p.isHuman&&p.isAlive)});}
   next.runtimeSnapshots=Object.fromEntries(Object.entries(next.runtimeSnapshots).map(([id,runtime])=>[id,upgradeTableRuntime(runtime)]));
   return next;

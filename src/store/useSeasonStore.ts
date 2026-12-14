@@ -1,4 +1,9 @@
+import {readPixelLocation} from '../coldroom/pixelRooms';
+import {getColdroomRoom} from '../coldroom/coldroomMap';
 import {startColdroom,syncColdroom,migrateColdroom,coldroomFarewells} from '../story/campaign';
+import {readExploreState,type ColdroomExploreState} from '../coldroom/exploreState';
+import {withColdroomFormalContext,withColdroomNegotiationResponse,seasonColdroomPlacements,seasonPixelPlacements} from '../coldroom/formalActions';
+import {INGREDIENT_BANTER,readIngredientBanterProgress} from '../story/ingredientBanter';
 import {advancePotatoStory} from '../story/potatoStory';
 import {syncSeasonTelemetry,observeSeasonMainResult,observeSeasonRuntime,normalizeSeasonTelemetry} from '../story/seasonEndings';
 import {triggerIngredientBanter,type IngredientBanterEntry} from '../story/ingredientBanter';
@@ -73,6 +78,13 @@ import {
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  checkpointExplore:(value:ColdroomExploreState,epoch:number)=>void;
+  playNearbyBanter:(id:string,round?:number)=>IngredientBanterEntry|null;
+  roamRoomAct:(action:SocialAction)=>void;
+  roamPropose:(input:ProposeTacticInput)=>void;
+  roamRespond:(response:NegotiationResponse)=>void;
+  roamListen:(targetId:string)=>void;
+  roamPoach:(input:PoachInput)=>void;
   beginPlainBackground:(epoch:number)=>void;
   playIngredientBanter:()=>IngredientBanterEntry|null;
   beginStoryPreview:()=>void;
@@ -223,6 +235,18 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    checkpointExplore:(value,epoch)=>{const current=get();if(epoch!==current.loadEpoch||!current.hasRun||!current.season.coldroom)return;const scope=current.season.runInstanceId??current.season.sessionId;if(value.scope!==scope)return;const exploration=readExploreState(value,scope);if(JSON.stringify(current.season.exploration)!==JSON.stringify(exploration))set({season:{...current.season,exploration}});},
+    playNearbyBanter:(id,round=0)=>{const current=get(),s=current.season;if(current.debugSession||!s.coldroom||s.developerSkipMain||s.developerOverridePreview||s.config?.playMode==='pure'||!['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH'].includes(s.phase))return null;const progress=readIngredientBanterProgress(s.ingredientBanter),entry=INGREDIENT_BANTER.find(e=>e.id===id);if(!entry||progress.seenIds.includes(entry.id)||(progress.lastTriggeredRound??0)>=s.day||!entry.participants.every(id=>s.players.some(p=>p.id===id&&p.isAlive)))return null;const pixel=s.exploration?.pixel?readPixelLocation(s.exploration):null,position=pixel?.position??s.exploration?.position,placed=(pixel?seasonPixelPlacements(s,round):seasonColdroomPlacements(s,round)).filter(p=>entry.participants.some(id=>id===p.id));if(!position||s.exploration?.scope!==(s.runInstanceId??s.sessionId)||(pixel?.roomId??getColdroomRoom(position)?.id)!=='shelf_alcove'||placed.length!==2||placed.some(p=>p.roomId!=='shelf_alcove')||!placed.some(p=>Math.hypot(p.position.x-position.x,p.position.y-position.y)<110))return null;set({season:{...s,ingredientBanter:{seenIds:[...progress.seenIds,entry.id],lastTriggeredRound:s.day}}});return entry;},
+    roamRoomAct:action=>transition((s,rng)=>withColdroomFormalContext(s,action.targetId,located=>{if(located.m2?.pendingNegotiationId)throw new Error('请先回应正在进行的谈判。');const next=social(located,action,rng);return action.kind==='PROBE'?discoverTargetSquads(next,action.targetId):next;}),action),
+    roamPropose:input=>transition(s=>{
+      const next=withColdroomFormalContext(s,input.targetIds[0]??'',located=>proposeTactic(located,input),input.targetIds.slice(1));
+      const pendingId=next.m2?.pendingNegotiationId;
+      return pendingId?{...next,m2:{...next.m2!,roamingNegotiationIds:[...new Set([...(Array.isArray(next.m2!.roamingNegotiationIds)?next.m2!.roamingNegotiationIds:[]),pendingId])]}}:next;
+    }),
+    roamRespond:response=>transition(s=>s.m2?.pendingNegotiationId&&Array.isArray(s.m2.roamingNegotiationIds)&&s.m2.roamingNegotiationIds.includes(s.m2.pendingNegotiationId)
+      ?withColdroomNegotiationResponse(s,located=>respondNegotiation(located,response)):respondNegotiation(s,response)),
+    roamListen:targetId=>transition(s=>withColdroomFormalContext(s,targetId,located=>listenRoom(located))),
+    roamPoach:input=>transition(s=>withColdroomFormalContext(s,input.targetId,located=>poach(located,input))),
     beginPlainBackground:(epoch)=>{const state=get();if(epoch!==state.loadEpoch||!state.season.backgroundPending)return;commit(state.season,syncColdroom({...state.season,backgroundPending:false}));},
     playIngredientBanter:()=>{
       const state=get().season;
@@ -386,7 +410,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       return action.kind === 'PROBE' ? discoverTargetSquads(next, action.targetId) : next;
     },action),
     proposeTactic: (input) => transition((state) => proposeTactic(state, input)),
-    respondNegotiation: (response) => transition((state) => respondNegotiation(state, response)),
+    respondNegotiation: (response) => transition(state=>state.m2?.pendingNegotiationId&&Array.isArray(state.m2.roamingNegotiationIds)&&state.m2.roamingNegotiationIds.includes(state.m2.pendingNegotiationId)
+      ?withColdroomNegotiationResponse(state,located=>respondNegotiation(located,response)):respondNegotiation(state,response)),
     poach: (input) => transition((state) => poach(state, input)),
     recordTableSignal: (feedback, sessionId, matchId, epoch) => {
       const state = get().season;

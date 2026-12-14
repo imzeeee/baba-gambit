@@ -1,0 +1,6 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {pixelStageRect,projectPixelPoint,unprojectPixelPoint,pixelDepthOrder,pixelDustAt,PIXEL_TABLE_BASELINE} from '../src/coldroom/pixelRendering';
+for(const [w,h]of [[1280,650],[1440,820],[1920,1000],[320,720],[390,720]])test(`pixel stage fits ${w}×${h} and inverse projection agrees`,()=>{for(const x of [100,480,870]){const r=pixelStageRect(w,h,x);assert.ok(r.width<=w+.001&&r.height<=h+.001);assert.ok(r.viewX>=0&&r.viewX+r.viewWidth<=960+.001);const p={x,y:414.25},q=unprojectPixelPoint(projectPixelPoint(p,r),r);assert.ok(Math.hypot(q.x-p.x,q.y-p.y)<1e-8);}});
+test('footpoint sorting changes only when walking behind or before the table',()=>{const a=[{id:'table',footY:PIXEL_TABLE_BASELINE},{id:'npc',footY:340},{id:'human',footY:315}];assert.deepEqual(pixelDepthOrder(a),['human','npc','table']);a[2].footY=PIXEL_TABLE_BASELINE+15;assert.deepEqual(pixelDepthOrder(a),['npc','table','human']);assert.equal(a[0].id,'table');});
+test('twenty decorative motes are bounded and reduced motion freezes their positions',()=>{for(let i=0;i<20;i++){const p=pixelDustAt(i,1e5);assert.ok(p.x>=10&&p.x<=950&&p.y>=130&&p.y<=495);assert.deepEqual(pixelDustAt(i,1,true),pixelDustAt(i,200,true));}});

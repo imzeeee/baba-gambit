@@ -1,3 +1,6 @@
+import {lazy,Suspense} from 'react';
+import {useExplorePreferences} from '../../coldroom/preferences';
+const ColdroomExploreView=lazy(()=>import('../../coldroom/ColdroomExploreView'));
 import {chefAiDifficulty} from '../../season/chefModifiers';
 import QualityIdentity from '../../story/QualityIdentity';
 import RuntimeBoundary from '../../v40/RuntimeBoundary';
@@ -75,6 +78,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const { season, error, act, purchaseImmunity, enterMain, simulateMain, nominate, burn, complete, advance, setDeveloperSkipMain, completeMain, burnMain,
     nightAttempts, beginTerminal, failTerminal, claimTerminal, redeemCard, startNightPreview, startEndingPreview,
     runtimeSnapshots, nightRuntimes, checkpointRuntime, checkpointNight, loadEpoch, chooseDeath, recordTableSignal } = useSeasonStore();
+  const exploreView=useExplorePreferences(state=>state.view);
   const overrideCode = useMetaStore((state) => state.overrideCode);
   const [terminalOpen, setTerminalOpen] = useState(false);
   useEffect(() => { setTerminalOpen(false); }, [season.sessionId, season.day, season.phase]);
@@ -116,6 +120,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const mainPlugin=getMainPlugin(mainId);
   const mountedMain=season.phase==='MAIN_MATCH'&&mainContext.modifier&&mainPlugin.onModifierMount?mainPlugin.onModifierMount(mainContext,mainContext.modifier):mainContext;
 
+  if (season.phase === 'PRE_MATCH_SOCIAL' && season.m2 && season.coldroom && exploreView==='roam') return <Suspense fallback={<p>正在推开冷库门…</p>}><ColdroomExploreView key={`${season.sessionId}:${loadEpoch}`}/></Suspense>;
   if (season.phase === 'PRE_MATCH_SOCIAL' && season.m2) return <SocialPhase selectedId={selectedId} onSelect={setSelectedId} debugUnlocked={debugUnlocked} />;
 
   if (isHumanDuel) {

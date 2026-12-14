@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "rooms": {
+    "central_hall": {
+      "path": "art/rooms/central_hall.jpeg",
+      "width": 2720,
+      "height": 1530
+    },
+    "potato_box": {
+      "path": "art/rooms/potato_box.jpeg",
+      "width": 2720,
+      "height": 1530
+    },
+    "shelf_alcove": {
+      "path": "art/rooms/shelf_alcove.jpeg",
+      "width": 2720,
+      "height": 1530
+    },
+    "waiting_room": {
+      "path": "art/rooms/waiting_room.jpeg",
+      "width": 2720,
+      "height": 1530
+    },
+    "kitchen_door": {
+      "path": "art/rooms/kitchen_door.jpeg",
+      "width": 2720,
+      "height": 1530
+    }
+  },
+  "sprites": {
+    "01": {
+      "path": "art/processed/sprites/no01_wagyu.png",
+      "width": 356,
+      "height": 520,
+      "footX": 164.0,
+      "footY": 516
+    },
+    "02": {
+      "path": "art/processed/sprites/no02_truffle.png",
+      "width": 433,
+      "height": 520,
+      "footX": 216.0,
+      "footY": 516
+    },
+    "03": {
+      "path": "art/processed/sprites/no03_onion.png",
+      "width": 408,
+      "height": 520,
+      "footX": 211.5,
+      "footY": 516
+    },
+    "04": {
+      "path": "art/processed/sprites/no04_chili.png",
+      "width": 328,
+      "height": 520,
+      "footX": 159.5,
+      "footY": 516
+    },
+    "05": {
+      "path": "art/processed/sprites/no05_radish.png",
+      "width": 290,
+      "height": 520,
+      "footX": 140.5,
+      "footY": 516
+    },
+    "06": {
+      "path": "art/processed/sprites/no06_ginger.png",
+      "width": 322,
+      "height": 520,
+      "footX": 143.5,
+      "footY": 516
+    },
+    "07": {
+      "path": "art/processed/sprites/no07_egg.png",
+      "width": 369,
+      "height": 520,
+      "footX": 184.0,
+      "footY": 516
+    },
+    "08": {
+      "path": "art/processed/sprites/no08_saury.png",
+      "width": 303,
+      "height": 520,
+      "footX": 193.5,
+      "footY": 516
+    },
+    "09": {
+      "path": "art/processed/sprites/no09_potato.png",
+      "width": 436,
+      "height": 520,
+      "footX": 212.5,
+      "footY": 516
+    },
+    "10": {
+      "path": "art/processed/sprites/no10_lobster.png",
+      "width": 505,
+      "height": 520,
+      "footX": 248.0,
+      "footY": 516
+    },
+    "11": {
+      "path": "art/processed/sprites/no11_bittermelon.png",
+      "width": 310,
+      "height": 520,
+      "footX": 157.0,
+      "footY": 516
+    },
+    "12": {
+      "path": "art/processed/sprites/no12_garlic.png",
+      "width": 432,
+      "height": 520,
+      "footX": 212.5,
+      "footY": 516
+    },
+    "13": {
+      "path": "art/processed/sprites/no13_durian.png",
+      "width": 372,
+      "height": 520,
+      "footX": 185.0,
+      "footY": 516
+    },
+    "14": {
+      "path": "art/processed/sprites/no14_tofu.png",
+      "width": 424,
+      "height": 520,
+      "footX": 211.5,
+      "footY": 516
+    },
+    "15": {
+      "path": "art/processed/sprites/no15_cheese.png",
+      "width": 461,
+      "height": 520,
+      "footX": 233.5,
+      "footY": 516
+    },
+    "16": {
+      "path": "art/processed/sprites/no16_lotus.png",
+      "width": 436,
+      "height": 520,
+      "footX": 217.5,
+      "footY": 516
+    },
+    "17": {
+      "path": "art/processed/sprites/no17_lemon.png",
+      "width": 362,
+      "height": 520,
+      "footX": 184.0,
+      "footY": 516
+    }
+  },
+  "table": {
+    "path": "art/processed/props/main_table.png",
+    "width": 579,
+    "height": 520,
+    "footX": 289.0,
+    "footY": 516
+  }
+}

@@ -1,0 +1,969 @@
+{
+  "sourceFiles": 23,
+  "extraSourceFiles": 1,
+  "mastersUntouched": true,
+  "entries": [
+    {
+      "source": "public/art/sprites/no01_wagyu.png",
+      "sourceSha256": "4df13606a96ff08108432e17af113427ae150786ef23668f79a9a2cec5cd7e58",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          242,
+          240,
+          232,
+          0
+        ],
+        [
+          145,
+          134,
+          133,
+          0
+        ],
+        [
+          168,
+          157,
+          142,
+          0
+        ],
+        [
+          157,
+          145,
+          138,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        490,
+        255,
+        1579,
+        1857
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no01_wagyu.png",
+        "width": 356,
+        "height": 520,
+        "footX": 164.0,
+        "footY": 516
+      },
+      "runtimeBytes": 171842,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no02_truffle.png",
+      "sourceSha256": "147532f80be7c6cf0e3f68adc0ade55af2faeae361b859be471bf5cf3857267b",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          145,
+          144,
+          134,
+          0
+        ],
+        [
+          159,
+          153,
+          137,
+          0
+        ],
+        [
+          182,
+          174,
+          161,
+          0
+        ],
+        [
+          159,
+          147,
+          134,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        554,
+        490,
+        1494,
+        1622
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no02_truffle.png",
+        "width": 433,
+        "height": 520,
+        "footX": 216.0,
+        "footY": 516
+      },
+      "runtimeBytes": 186719,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no03_onion.png",
+      "sourceSha256": "a2bc327889729b969ede3354cd02641ea5fef94b0b2a8a8550d186e7a769baec",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          155,
+          157,
+          148,
+          0
+        ],
+        [
+          159,
+          152,
+          143,
+          0
+        ],
+        [
+          140,
+          133,
+          130,
+          0
+        ],
+        [
+          158,
+          138,
+          132,
+          2
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        468,
+        341,
+        1537,
+        1708
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no03_onion.png",
+        "width": 408,
+        "height": 520,
+        "footX": 211.5,
+        "footY": 516
+      },
+      "runtimeBytes": 154093,
+      "alreadyTransparent": false
+    },
+    {
+      "source": "public/art/sprites/no04_chili.png",
+      "sourceSha256": "6129da8dc486178704c2cbd7b64f14b8ce7e9f9ac8e32e361d3797f235a250a5",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          143,
+          142,
+          135,
+          0
+        ],
+        [
+          154,
+          145,
+          141,
+          0
+        ],
+        [
+          149,
+          139,
+          129,
+          0
+        ],
+        [
+          127,
+          119,
+          114,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        597,
+        341,
+        1451,
+        1708
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no04_chili.png",
+        "width": 328,
+        "height": 520,
+        "footX": 159.5,
+        "footY": 516
+      },
+      "runtimeBytes": 128962,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no05_radish.png",
+      "sourceSha256": "ae93d2c1c9bdfdbfe2a398ccf063173ef4e75bce1f3177a6fede69909cfae05c",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          160,
+          153,
+          150,
+          0
+        ],
+        [
+          161,
+          153,
+          140,
+          0
+        ],
+        [
+          171,
+          148,
+          146,
+          0
+        ],
+        [
+          168,
+          156,
+          148,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        618,
+        277,
+        1430,
+        1750
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no05_radish.png",
+        "width": 290,
+        "height": 520,
+        "footX": 140.5,
+        "footY": 516
+      },
+      "runtimeBytes": 128909,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no06_ginger.png",
+      "sourceSha256": "cd10eb33a6894836e47714588ba54236bebeb03e580684c1cc773b3d48b6816b",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          153,
+          169,
+          132,
+          0
+        ],
+        [
+          166,
+          160,
+          148,
+          0
+        ],
+        [
+          174,
+          153,
+          147,
+          0
+        ],
+        [
+          165,
+          155,
+          147,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        623,
+        335,
+        1489,
+        1745
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no06_ginger.png",
+        "width": 322,
+        "height": 520,
+        "footX": 143.5,
+        "footY": 516
+      },
+      "runtimeBytes": 139985,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no07_egg.png",
+      "sourceSha256": "87e0d6a9373bdc3c2c5350b590e82c5945edc8f795d8d3c645d892d4be0fc56f",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          144,
+          143,
+          142,
+          0
+        ],
+        [
+          179,
+          176,
+          152,
+          0
+        ],
+        [
+          155,
+          140,
+          133,
+          0
+        ],
+        [
+          156,
+          148,
+          131,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        618,
+        469,
+        1430,
+        1622
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no07_egg.png",
+        "width": 369,
+        "height": 520,
+        "footX": 184.0,
+        "footY": 516
+      },
+      "runtimeBytes": 169561,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no08_saury.png",
+      "sourceSha256": "121c448d05ff6e2af1fd785432e094b6f8facfbd8a33390a78952061a0efd003",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          172,
+          165,
+          158,
+          0
+        ],
+        [
+          159,
+          153,
+          143,
+          0
+        ],
+        [
+          156,
+          140,
+          135,
+          0
+        ],
+        [
+          171,
+          160,
+          162,
+          2
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        618,
+        341,
+        1430,
+        1750
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no08_saury.png",
+        "width": 303,
+        "height": 520,
+        "footX": 193.5,
+        "footY": 516
+      },
+      "runtimeBytes": 119460,
+      "alreadyTransparent": false
+    },
+    {
+      "source": "public/art/sprites/no09_potato.png",
+      "sourceSha256": "fec07392d74fa3aec40253a4e43dce673c523fe3ad5cc9507c29cbd584ffa710",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          229,
+          216,
+          198,
+          0
+        ],
+        [
+          161,
+          148,
+          136,
+          0
+        ],
+        [
+          129,
+          118,
+          113,
+          0
+        ],
+        [
+          137,
+          119,
+          112,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        533,
+        469,
+        1515,
+        1643
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no09_potato.png",
+        "width": 436,
+        "height": 520,
+        "footX": 212.5,
+        "footY": 516
+      },
+      "runtimeBytes": 175363,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no10_lobster.png",
+      "sourceSha256": "bcc11b55f98885f99184e013e8d6f8bcb5b269dc3be64675c4e602e2b474755c",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          175,
+          172,
+          163,
+          0
+        ],
+        [
+          140,
+          131,
+          127,
+          0
+        ],
+        [
+          145,
+          126,
+          126,
+          0
+        ],
+        [
+          149,
+          135,
+          131,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        319,
+        319,
+        1729,
+        1772
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no10_lobster.png",
+        "width": 505,
+        "height": 520,
+        "footX": 248.0,
+        "footY": 516
+      },
+      "runtimeBytes": 195682,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no11_bittermelon.png",
+      "sourceSha256": "b31e7c963468c4407bf6f555cc8fa578186f61cf4ab3b7b4cc89d49962499aa3",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          155,
+          157,
+          149,
+          0
+        ],
+        [
+          139,
+          132,
+          124,
+          0
+        ],
+        [
+          133,
+          122,
+          114,
+          0
+        ],
+        [
+          151,
+          135,
+          130,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        511,
+        143,
+        1537,
+        1885
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no11_bittermelon.png",
+        "width": 310,
+        "height": 520,
+        "footX": 157.0,
+        "footY": 516
+      },
+      "runtimeBytes": 117036,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no12_garlic.png",
+      "sourceSha256": "90badccbbafa7b851d29849e214ca50c1c76531517b181f54d9d47384c058b73",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          160,
+          157,
+          143,
+          0
+        ],
+        [
+          151,
+          139,
+          129,
+          0
+        ],
+        [
+          163,
+          157,
+          149,
+          0
+        ],
+        [
+          149,
+          136,
+          130,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        286,
+        143,
+        1762,
+        1926
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no12_garlic.png",
+        "width": 432,
+        "height": 520,
+        "footX": 212.5,
+        "footY": 516
+      },
+      "runtimeBytes": 170645,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no13_durian.png",
+      "sourceSha256": "9f2c7e270a1ab0f74a564eafb67a0923ea52518437e432ec217e28217b468fb5",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          155,
+          156,
+          148,
+          0
+        ],
+        [
+          145,
+          140,
+          133,
+          0
+        ],
+        [
+          150,
+          138,
+          135,
+          0
+        ],
+        [
+          157,
+          150,
+          144,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        426,
+        234,
+        1580,
+        1857
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no13_durian.png",
+        "width": 372,
+        "height": 520,
+        "footX": 185.0,
+        "footY": 516
+      },
+      "runtimeBytes": 159173,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no14_tofu.png",
+      "sourceSha256": "4ec275ee8051ce5e9103c0973dcb0c8f248e2301737388dd1e74a28baf9b9d2e",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          209,
+          209,
+          203,
+          2
+        ],
+        [
+          159,
+          153,
+          146,
+          0
+        ],
+        [
+          153,
+          142,
+          128,
+          0
+        ],
+        [
+          170,
+          161,
+          154,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        491,
+        409,
+        1557,
+        1721
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no14_tofu.png",
+        "width": 424,
+        "height": 520,
+        "footX": 211.5,
+        "footY": 516
+      },
+      "runtimeBytes": 192484,
+      "alreadyTransparent": false
+    },
+    {
+      "source": "public/art/sprites/no15_cheese.png",
+      "sourceSha256": "6275945ddd18b605d11e00489cc44dba786476c7ec322e54e7ba6172b1e4fd4f",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          146,
+          148,
+          140,
+          0
+        ],
+        [
+          164,
+          154,
+          134,
+          0
+        ],
+        [
+          158,
+          145,
+          134,
+          0
+        ],
+        [
+          158,
+          144,
+          139,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        389,
+        348,
+        1639,
+        1762
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no15_cheese.png",
+        "width": 461,
+        "height": 520,
+        "footX": 233.5,
+        "footY": 516
+      },
+      "runtimeBytes": 156985,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/sprites/no16_lotus.png",
+      "sourceSha256": "546b7343d46e66df2594a516cecaff614eae5dc5b3195b5300f4ed269ecf6635",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          203,
+          199,
+          206,
+          2
+        ],
+        [
+          196,
+          187,
+          167,
+          0
+        ],
+        [
+          180,
+          160,
+          159,
+          0
+        ],
+        [
+          112,
+          87,
+          61,
+          6
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        486,
+        429,
+        1562,
+        1716
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no16_lotus.png",
+        "width": 436,
+        "height": 520,
+        "footX": 217.5,
+        "footY": 516
+      },
+      "runtimeBytes": 196018,
+      "alreadyTransparent": false
+    },
+    {
+      "source": "public/art/sprites/no17_lemon.png",
+      "sourceSha256": "a232df2e02197d853d8ffa0f1d54b2ab88c0ad1c11107cb080b13c09783ec0c3",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          146,
+          145,
+          133,
+          0
+        ],
+        [
+          138,
+          123,
+          110,
+          0
+        ],
+        [
+          143,
+          129,
+          123,
+          0
+        ],
+        [
+          145,
+          137,
+          131,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        435,
+        204,
+        1588,
+        1870
+      ],
+      "runtime": {
+        "path": "art/processed/sprites/no17_lemon.png",
+        "width": 362,
+        "height": 520,
+        "footX": 184.0,
+        "footY": 516
+      },
+      "runtimeBytes": 142345,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/props/main_table.png",
+      "sourceSha256": "c3c1eb95e8daf0fdb33f18d2d7852cec268fa1acb2255fe5190ca8db0209eaa0",
+      "size": [
+        2048,
+        2048
+      ],
+      "cornersRGBA": [
+        [
+          126,
+          124,
+          122,
+          0
+        ],
+        [
+          149,
+          142,
+          126,
+          0
+        ],
+        [
+          158,
+          151,
+          136,
+          0
+        ],
+        [
+          169,
+          163,
+          154,
+          0
+        ]
+      ],
+      "exteriorPixelsRemoved": 0,
+      "contentBox": [
+        327,
+        487,
+        1721,
+        1737
+      ],
+      "runtime": {
+        "path": "art/processed/props/main_table.png",
+        "width": 579,
+        "height": 520,
+        "footX": 289.0,
+        "footY": 516
+      },
+      "runtimeBytes": 253241,
+      "alreadyTransparent": true
+    },
+    {
+      "source": "public/art/rooms/central_hall.jpeg",
+      "sourceSha256": "0d62ec4945a13f7e0cbeeb2ca61cf9dbd8b9a84834c8801c67d26ef928e6647a",
+      "size": [
+        2720,
+        1530
+      ],
+      "readable": true,
+      "runtimeUsesOriginal": true
+    },
+    {
+      "source": "public/art/rooms/potato_box.jpeg",
+      "sourceSha256": "6da154619ff9baacf1c49383eb3e6209eaa4617c3df43424b957fdb0b97777c3",
+      "size": [
+        2720,
+        1530
+      ],
+      "readable": true,
+      "runtimeUsesOriginal": true
+    },
+    {
+      "source": "public/art/rooms/shelf_alcove.jpeg",
+      "sourceSha256": "8070ea5a13e0765603e6936a12bf0302abdfea607efd6e090f63aabe1b472225",
+      "size": [
+        2720,
+        1530
+      ],
+      "readable": true,
+      "runtimeUsesOriginal": true
+    },
+    {
+      "source": "public/art/rooms/waiting_room.jpeg",
+      "sourceSha256": "3ee83fd2235ddd5373e2dc494bb1d90ce2d922e04b0509c9e1b51fa1278b67c6",
+      "size": [
+        2720,
+        1530
+      ],
+      "readable": true,
+      "runtimeUsesOriginal": true
+    },
+    {
+      "source": "public/art/rooms/kitchen_door.jpeg",
+      "sourceSha256": "e2a4191a649f4e5295f3d64a802f2aa055f786105454daf623468c3a6257f262",
+      "size": [
+        2720,
+        1530
+      ],
+      "readable": true,
+      "runtimeUsesOriginal": true
+    }
+  ],
+  "extraSources": [
+    {
+      "source": "public/art/props/main_table1.png",
+      "sourceSha256": "9ce59192b1f36be9142f205c9bba5b8c8ec561790c7bce471b16801c55370df4",
+      "size": [
+        2048,
+        2048
+      ],
+      "active": false,
+      "role": "backup"
+    }
+  ]
+}

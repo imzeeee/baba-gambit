@@ -90,6 +90,8 @@ export interface M2State {
   playerSquad: TemporarySquad | null;
   negotiations: NegotiationRecord[];
   pendingNegotiationId: string | null;
+  /** Pending proposals opened in the free-roam room projection, retained across view switches. */
+  roamingNegotiationIds?: string[];
   discoveredSquadIds: string[];
   listenedRoomIds: RoomId[];
   poachedIds: string[];

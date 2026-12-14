@@ -7,6 +7,13 @@ export type SfxName = 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryC
 let context: AudioContext | undefined;
 let master: GainNode | undefined;
 let lastHeartbeatAt = Number.NEGATIVE_INFINITY;
+let lastPaperStepAt=Number.NEGATIVE_INFINITY;
+/** Sparse, quiet paper steps use the existing SFX bus; no timer or game randomness. */
+export function playPaperStep():boolean {
+ if(!currentOutput()||!context||audioDirector.getStatus().silenced)return false;
+ const now=context.currentTime;if(now-lastPaperStepAt<.18)return false;
+ try{tone(185,.065,.016,'triangle',0,95);lastPaperStepAt=now;return true;}catch{return false;}
+}
 function currentOutput():boolean {const output=audioDirector.getSfxOutput();context=output?.context;master=output?.bus;return Boolean(context&&master&&context.state==='running');}
 
 /** Browsers may block audio until the first click. Unsupported audio is harmless. */

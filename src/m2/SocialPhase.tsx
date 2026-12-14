@@ -1,3 +1,4 @@
+import {useExplorePreferences} from '../coldroom/preferences';
 import {ChefBadges,SeasonSeedShare} from '../season/ChallengeHud';
 import {modifierTooltipId} from '../data/tooltips/global';
 import {IngredientBanterSlot} from '../story/BanterContext';
@@ -108,7 +109,7 @@ function SocialPhaseBody({selectedId, onSelect, debugUnlocked}: {selectedId: str
       <div className="social-focus-identity"><span className="section-label">DAY {season.day} / 赛前社交</span><h1>赛前密谋 <small>《{plugin.name}》</small></h1></div>
       <div className="social-focus-balances"><ChefBadges/><QualityIdentity value={season.background??human.background} compact/><span data-game-tooltip="hud.ap" tabIndex={0} aria-label={`行动点 ${season.actionPoints}`}><b>AP {season.actionPoints}</b></span><button data-game-tooltip="hud.pieces" onClick={() => requestTableNavigation('pieces')} aria-label="查看匹斯"><b>◇{human.pieces.length}</b></button><span className="social-modifier" data-game-tooltip={modifierTooltipId(season.activeModifier?.id)} tabIndex={0}>{season.activeModifier?.name ?? '标准规则'}</span></div>
       <button className="button primary social-enter-main" data-social-enter-main disabled={Boolean(pending)} onClick={enterMain}>{mainTitle}</button>
-      <nav className="social-focus-tools" aria-label="赛前社交工具">
+      <nav className="social-focus-tools" aria-label="赛前社交工具">{season.coldroom&&<button data-coldroom-switch onClick={()=>useExplorePreferences.getState().setView('roam')}>漫游冷库</button>}
         <button data-game-tooltip="hud.quicklook" onClick={() => setDrawer('quicklook')}>10秒速览</button>
         <Rulebook gameId={plugin.id} backgroundId={backgroundId(season.players)} modifier={season.activeModifier} state={season.intrigue?.book} onChange={book => useSeasonStore.getState().markRulebook(book, loadEpoch)}/>
         <button data-game-tooltip="hud.ledger" onClick={() => setDrawer('ledger')}>行为履历</button><button onClick={() => requestTableNavigation('archives')}>黑箱档案</button><button onClick={() => setDrawer('records')}>行动记录</button>
@@ -153,7 +154,7 @@ function SocialPhaseBody({selectedId, onSelect, debugUnlocked}: {selectedId: str
       <aside className="social-focus-sidebar" aria-label="小队契约与情报">
         <IngredientBanterSlot/>
         <header className="social-column-heading"><span className="section-label">PACT / INTEL</span><h2>盟约与筹码</h2></header>
-        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v4.6.0">4.6.0</button></nav>
+        <nav className="social-focus-utilities" aria-label="赛季管理"><button onClick={() => setDrawer('settings')}>音效/设置</button><button onClick={() => requestTableNavigation('save')}>存档</button><button onClick={() => requestTableNavigation('menu')}>主菜单</button><button className="version-trigger social-version" data-version-trigger aria-label="版本 v4.7.0">4.7.0</button></nav>
         <section className="social-recent-records" aria-label="最近行动回执"><header><h2>最近行动</h2><button className="text-button" onClick={() => setDrawer('records')}>完整记录 →</button></header><ol>{season.log.slice(-3).map((line, index) => <li key={`${index}-${line}`}><button data-game-tooltip="social.records" onClick={() => setDrawer('records')}>{line.length > 22 ? `${line.slice(0, 22)}…` : line}</button></li>)}</ol></section>
     <section className="m2-squads" aria-label="本轮临时小队"><h2>本轮临时小队 <small>仅列已掌握小队与对你的公开关系</small></h2>{view.playerSquad ? <article className="m2-squad player"><span className="section-label">OUR PACT / {proposalNames[view.playerSquad.goal]}{view.playerSquad.operator?` · ${view.playerSquad.operator}`:''}{view.playerSquad.trackIndex!==undefined?` · ${view.playerSquad.trackIndex+1}号赛道`:''}</span><div>{view.playerSquad.members.map((id) => {
       const player = season.players.find((entry) => entry.id === id)!;

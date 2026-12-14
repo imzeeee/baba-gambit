@@ -15,3 +15,7 @@ Thumbs.db
 !.env.example
 # Local QA reports, screenshots and isolated headless-browser profiles.
 artifacts/
+# Python asset-preparation caches are local build byproducts.
+__pycache__/
+*.py[cod]
+.pytest_cache/
