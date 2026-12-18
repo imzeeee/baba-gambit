@@ -2,7 +2,7 @@ import {createSeededRng as deterministicFallback} from './rng';
 const sfxNoise=deterministicFallback('sfx:noise');
 import {audioDirector} from '../v3/presentation/audioDirector';
 /** Retro sound effects synthesized locally. Audio is unlocked only by a user gesture. */
-export type SfxName = 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryClink' | 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
+export type SfxName = 'ceramicChip' | 'tableStamp' | 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryClink' | 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
 
 let context: AudioContext | undefined;
 let master: GainNode | undefined;
@@ -137,6 +137,10 @@ export function playSfx(name: SfxName): void {
       case 'click':
         tone(740, 0.045, 0.14, 'square', 0, 520);
         break;
+      case 'ceramicChip':
+        tone(1780,.075,.095,'triangle',0,1420);tone(2540,.045,.055,'sine',.025,2230);break;
+      case 'tableStamp':
+        noise(.025);tone(135,.07,.12,'triangle',0,62);tone(280,.025,.045,'sine');break;
       case 'chip':
         tone(1520, 0.08, 0.23, 'triangle');
         tone(2250, 0.06, 0.13, 'sine', 0.04);

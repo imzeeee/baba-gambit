@@ -1,0 +1,39 @@
+/* Pixel plates keep the existing focus frame and controls, with an opaque paper reading column. */
+.v33-title-screen>.v33-title-art[data-pixel-ready=true]{inset:0;width:100%;height:100%;max-height:none;border:0;border-radius:0;box-shadow:none;background:#35271f}
+.v33-title-art>.v48-title-pixel{position:absolute;inset:0;width:100%;height:100%;max-width:none!important;object-fit:cover!important;image-rendering:pixelated;opacity:0!important;transition:opacity .24s ease-out}
+.v33-title-art[data-pixel-ready=true]>.v48-title-pixel{opacity:1!important}
+.v33-title-art[data-pixel-ready=true]>svg{visibility:hidden}
+.v33-title-art[data-pixel-ready=true]::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(43,30,22,.37),rgba(43,30,22,.03) 64%,rgba(43,30,22,.2))}
+.v48-title-hero{position:absolute;left:66%;bottom:14%;width:clamp(90px,9vw,150px);height:clamp(140px,13vw,200px);transform:translateX(-50%);z-index:1}
+.v48-title-hero>i{position:absolute;bottom:-1px;left:8%;width:84%;height:9%;border-radius:50%;background:rgba(43,30,22,.45);transform:skewX(-12deg)}
+.v48-title-hero>.pixel-portrait{position:relative;width:100%;height:100%;display:block}
+.v48-title-hero img{display:block;width:100%;height:100%;object-fit:contain;object-position:50% 100%;image-rendering:pixelated}
+.v33-title-screen:has([data-pixel-ready=true])>.v33-title-content{background:linear-gradient(90deg,rgba(245,237,224,.98) 0%,rgba(245,237,224,.96) 88%,rgba(245,237,224,.92) 100%);border-right:1px solid rgba(43,36,30,.3)}
+.v48-story-pixel{image-rendering:pixelated;opacity:0;transition:opacity .2s ease-out}
+.v48-story-pixel[data-pixel-ready=true]{opacity:1}
+.v48-pixel-sticker{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;max-width:100%;aspect-ratio:1;padding:7px 8px 20px;background:#423226;border:2px solid #2b241e;box-shadow:2px 2px 0 #a97d4e;image-rendering:pixelated;isolation:isolate;clip-path:polygon(0 5px,5px 5px,5px 0,calc(100% - 5px) 0,calc(100% - 5px) 5px,100% 5px,100% calc(100% - 5px),calc(100% - 5px) calc(100% - 5px),calc(100% - 5px) 100%,5px 100%,5px calc(100% - 5px),0 calc(100% - 5px))}
+.v48-pixel-sticker::before{content:'';position:absolute;inset:5px;border:1px solid #9e7854;pointer-events:none}
+.v48-pixel-sticker>.pixel-portrait{display:block;position:relative;width:100%;height:100%;min-height:0;overflow:visible;isolation:isolate}
+.v48-pixel-sticker .pixel-portrait img{width:100%;height:100%;display:block;object-fit:contain;object-position:50% 100%;image-rendering:pixelated}
+.v48-pixel-sticker[data-locked=true]{background:#dcccb1;border-color:#7b664c;box-shadow:2px 2px 0 #b4a286}
+.v48-pixel-sticker[data-locked=true] .pixel-portrait{filter:brightness(0) saturate(0);opacity:.78}
+.v48-pixel-sticker-number{position:absolute;bottom:3px;left:50%;transform:translateX(-50%);padding:1px 4px;border:1px solid #b67d50;background:#f0d5ad;color:#422d21;font:700 10px/1.2 var(--font-mono,monospace);white-space:nowrap;letter-spacing:.04em}
+.v48-pixel-sticker-question{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font:900 28px/1 var(--font-mono,monospace);padding:1px 5px;background:#d7ba85;color:#2b241e;border:2px solid #2b241e;box-shadow:2px 2px 0 #9b7952}
+.sticker-card>.v48-pixel-sticker{rotate:var(--sticker-tilt,0deg)}
+.sticker-detail>.v48-pixel-sticker,.sticker-toast>.v48-pixel-sticker{flex:none}
+.sticker-toast>.v48-pixel-sticker{padding:3px 3px 9px;box-shadow:1px 1px 0 #a97d4e}
+.sticker-toast .v48-pixel-sticker-number{font-size:6px;bottom:0;padding:0 2px}
+.coldroom-food-card.riso-food-study>.pixel-portrait{display:block;width:100%;height:150px;max-width:100%;position:relative}
+.riso-art-character>.pixel-portrait{display:block;position:relative;width:126px;max-width:52%;height:146px;flex-shrink:0}
+.riso-food-study>.pixel-portrait img,.riso-art-character>.pixel-portrait img{display:block;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+.riso-food-study .pixel-portrait-sprout{position:absolute;top:5%;left:52%;width:4px;height:10px;background:#86a34b;box-shadow:4px -3px 0 #aac96c,-4px -5px 0 #799d4e}
+.riso-food-study .pixel-portrait-sprout.stage-1{width:16px;height:7px;top:25%;left:36%;opacity:.28;box-shadow:none}
+.riso-food-study .pixel-portrait-sweat{position:absolute;top:30%;right:31%;height:9px;width:5px;background:#a4c6c0;box-shadow:2px 2px 0 #5c8c88}
+.riso-food-study .pixel-portrait-smug{position:absolute;top:8%;right:31%;width:4px;height:4px;background:#e2bd66;box-shadow:4px 4px 0 #e2bd66}
+.riso-food-study .pixel-portrait-out{position:absolute;top:50%;left:29%;rotate:-8deg;background:#934b32;color:#f4dcc0;border:2px solid #c77b4f;padding:2px 8px;font:700 16px var(--font-mono)}
+.riso-food-study .pixel-quality-mark{position:absolute;top:63%;left:55%;width:13px;height:8px;background:#8f432e}
+.riso-food-study .pixel-quality-mark.quality-forensic_auditor{background:#5e492d;width:8px;height:5px;box-shadow:-18px -7px 0 #5e492d,5px 9px 0 #5e492d}
+.riso-food-study .pixel-quality-mark.quality-insolvency_risk{background:#ceb68b;border:1px solid #8e7551}
+@media(max-width:999px){.v33-title-screen:has([data-pixel-ready=true])>.v33-title-content{height:100%;padding-bottom:58px;padding-top:64px;background:rgba(245,237,224,.93);width:min(100%,470px);border-right:0}.v33-title-art[data-pixel-ready=true]>.v48-title-pixel{object-position:65% 50%}.v48-pixel-sticker{max-width:100%}.v48-title-hero{display:none}}
+@media(prefers-reduced-motion:reduce){.v48-title-pixel,.v48-story-pixel{transition:none!important}}
+.v33-title-screen[data-reduced-motion=true] .v48-title-pixel{transition:none!important}

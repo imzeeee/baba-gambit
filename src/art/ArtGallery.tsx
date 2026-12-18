@@ -1,12 +1,13 @@
 import {lazy,Suspense,useState} from 'react';
 import FoodPortrait from '../story/FoodPortrait';
+import PixelPortrait from '../coldroom/PixelPortrait';
 import QualityIdentity from '../story/QualityIdentity';
 import {FOOD_NPC_PRESETS,FOOD_PROTAGONIST} from '../story/foodRoster';
 import {BACKGROUND_IDS,BACKGROUNDS,getBackgroundPresentation,type BackgroundId} from '../v32/backgrounds';
 import type {StoryArtId} from '../story/StorySceneArt';
 import type {FoodMood} from './foodMood';
 
-if(typeof document!=='undefined')void import('./gallery.css');
+if(typeof document!=='undefined'){void import('./gallery.css');void import('../v48/art.css');}
 const StorySceneArt=lazy(()=>import('../story/StorySceneArt'));
 export const ART_MOODS=[['idle','常态'],['smug','得意'],['panic','恐慌'],['eliminated','淘汰']] as const;
 export const ART_STAGES=[['0','沾泥常态'],['1','微绿高压'],['2','发芽毒化']] as const;
@@ -26,7 +27,7 @@ export function PotatoStudyControls({stage,quality,onStage,onQuality}:{stage:Sta
 
 export function FoodStudyCard({food,appearances,eliminations,qualityValue}:{food:{id:string;number:string;name:string;archetype:string;description?:string};appearances:number;eliminations:number;qualityValue?:unknown}){
  const [mood,setMood]=useState<FoodMood>('idle'),[stage,setStage]=useState<Stage>(0),[quality,setQuality]=useState<BackgroundId>(()=>getBackgroundPresentation(qualityValue)?.id??'forensic_auditor');
- return <article className="coldroom-food-card riso-food-study" data-food-record={food.id} data-art-food={food.id}><FoodPortrait actorId={food.id} mood={mood} stage={stage} qualityId={food.id==='human'?quality:undefined}/><small>NO.{food.number}</small><h3>{food.name}</h3>{food.id==='human'?<QualityIdentity value={qualityValue}/>:<p>{food.archetype}</p>}<MoodSwatches value={mood} onChange={setMood}/>{food.id==='human'&&<PotatoStudyControls stage={stage} quality={quality} onStage={setStage} onQuality={setQuality}/>}<p>{food.description??'一颗想回到泥土里的黄皮土豆。'}</p><small>出场 {appearances} · 风味处理 {eliminations}</small><p className="riso-proof-caption">翻看表情校样，留存记录不变。</p></article>;
+ return <article className="coldroom-food-card riso-food-study" data-food-record={food.id} data-art-food={food.id}><PixelPortrait actorId={food.id} mood={mood} stage={stage} qualityId={food.id==='human'?quality:undefined}/><small>NO.{food.number}</small><h3>{food.name}</h3>{food.id==='human'?<QualityIdentity value={qualityValue}/>:<p>{food.archetype}</p>}<MoodSwatches value={mood} onChange={setMood}/>{food.id==='human'&&<PotatoStudyControls stage={stage} quality={quality} onStage={setStage} onQuality={setQuality}/>}<p>{food.description??'一颗想回到泥土里的黄皮土豆。'}</p><small>出场 {appearances} · 风味处理 {eliminations}</small><p className="riso-proof-caption">翻看表情校样，留存记录不变。</p></article>;
 }
 
 /** Art proof sheets are component-local. They never dispatch a game or write a save. */

@@ -3,7 +3,7 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {resolve,relative,sep} from 'node:path';
 import type {Plugin} from 'vite';
 
-export const PWA_VERSION='4.7.0';
+export const PWA_VERSION='4.8.0';
 export function serviceWorkerSource(version:string,digest:string,files:readonly string[]):string{
  if(!/^\d+\.\d+\.\d+$/.test(version)||!/^[a-f0-9]{12,64}$/.test(digest))throw Error('Invalid offline release identity');
  if(files.some(file=>!file||file.startsWith('/')||file.split('/').includes('..')||/[?#\\]/.test(file)))throw Error('Offline assets must remain within the app scope');
@@ -66,7 +66,10 @@ self.addEventListener('fetch',event=>{
 `;
 }
 
-/** Runs after Vite has copied public/ and written every lazy chunk. */
+/** Runs after Vite has copied public/ and written every lazy chunk.
+ * Includes existing ./art/title/ and ./art/story/ files; reserved but absent art
+ * never becomes a speculative cache request that could reject installation.
+ */
 export function offlineBuildPlugin():Plugin{
  let outDir='dist',enabled=false;
  return {name:'baba-offline-build',apply:'build',configResolved(config){outDir=resolve(config.root,config.build.outDir);enabled=!config.build.ssr;},closeBundle(){

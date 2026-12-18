@@ -2,13 +2,18 @@ import {useEffect,useId,useState} from 'react';
 import {FoodGlyph} from '../story/FoodPortrait';
 import {INK,PAPER,STOCK,YELLOW,BLUE,TINT,RisoShape,RisoLine,RisoHatch,RisoSticker} from '../art/risoArt';
 import {TITLE_ART_OVERRIDES} from './menuData';
+import {resolvePublicArtPath,TITLE_PIXEL_PATHS} from '../v48/artAssets';
+import PixelPortrait from '../coldroom/PixelPortrait';
+if(typeof document!=='undefined')void import('../v48/art.css');
 
 /** A complete right-hand book plate. Its surrounding stock matches the SVG paper. */
 export default function TitleArt(){
- const unique=useId().replaceAll(':',''),source=TITLE_ART_OVERRIDES.cover,[failed,setFailed]=useState(false);
- useEffect(()=>setFailed(false),[source]);
+ const unique=useId().replaceAll(':',''),source=TITLE_ART_OVERRIDES.cover,pixelSource=resolvePublicArtPath(TITLE_PIXEL_PATHS),[failed,setFailed]=useState(false),[pixelFailed,setPixelFailed]=useState(false),[pixelReady,setPixelReady]=useState(false);
+ useEffect(()=>{setFailed(false);setPixelFailed(false);setPixelReady(false);},[source,pixelSource]);
  if(source&&!failed)return <div className="v33-title-art" aria-hidden="true" data-title-art="cover"><img src={source} alt="" onError={()=>setFailed(true)}/></div>;
- return <div className="v33-title-art" aria-hidden="true" data-title-art="drawn"><svg viewBox="0 0 800 680" preserveAspectRatio="xMidYMid meet" focusable="false">
+ return <div className="v33-title-art" aria-hidden="true" data-title-art={pixelReady?'pixel':'drawn'} data-pixel-ready={pixelReady}>
+  {pixelSource&&!pixelFailed&&<img className="v48-title-pixel" src={pixelSource} alt="" draggable={false} onLoad={()=>setPixelReady(true)} onError={()=>{setPixelFailed(true);setPixelReady(false);}}/>}
+  <svg viewBox="0 0 800 680" preserveAspectRatio="xMidYMid meet" focusable="false">
   <defs><RisoHatch id={`${unique}-ground`}/></defs>
   <rect data-title-paper width="800" height="680" fill={STOCK}/>
   <g data-title-room="wall">
@@ -55,5 +60,5 @@ export default function TitleArt(){
   </g>
   <g data-title-sticker="protagonist" transform="translate(355 609) scale(1.2)"><RisoSticker number={9} x={0} y={0}/></g>
   <RisoLine d="M43 49Q39 45 45 41M754 42Q761 44 756 51M44 627Q39 635 47 635M752 635Q759 637 758 628" stroke="var(--ink-muted)"/>
- </svg></div>;
+ </svg>{pixelReady&&<div className="v48-title-hero" data-title-pixel-hero><i aria-hidden="true"/><PixelPortrait actorId="human" mood="idle" stage={0}/></div>}</div>;
 }

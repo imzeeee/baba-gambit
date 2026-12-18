@@ -34,7 +34,7 @@ test('title repair keeps five menu actions, settings and version debug trigger w
  assert.deepEqual([...html.matchAll(/data-title-action="([^"]+)"/g)].map(m=>m[1]),['continue','new','saves','modes','archives']);
  assert.doesNotMatch(html,/<button[^>]*data-title-action="continue"[^>]*disabled/);
  assert.match(html,/aria-label="设置"/);
- assert.match(html,/data-version-trigger="true"[^>]*aria-label="版本 v4\.7\.0"/);
+ assert.match(html,/data-version-trigger="true"[^>]*aria-label="版本 v4\.8\.0"/);
  const unavailable=renderToStaticMarkup(createElement(TitleMenu,{...props,canContinue:false}));
  assert.match(unavailable,/<button[^>]*data-title-action="continue"[^>]*disabled=""/);
  for(const path of ['src/v33/TitleArt.tsx','src/art/risoArt.tsx'])assert.doesNotMatch(readFileSync(path,'utf8'),/localStorage|sessionStorage|useSeasonStore|Math\.random|fetch\(/,path);
