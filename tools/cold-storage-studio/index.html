@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>冷库建筑工作室 · 巴巴博弈</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./studio.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round">
+    <path d="m3 11 17-9 17 9v18l-17 9-17-9zM3 11l17 9 17-9M20 20v18M12 7l17 9v10l-4 2V18L8 9M7 24l8 4m-8-8 5 2.5"/></svg>
+    <div><h1>冷库建筑工作室</h1><small>COLD STORAGE STUDIO</small></div>
+  </div>
+  <div class="project"><i></i>巴巴博弈 <span>/</span> 地下一层 <b>B1</b></div>
+  <div class="grow"></div>
+  <div class="history"><button id="undo" data-icon="undo" title="撤销 Ctrl+Z" aria-label="撤销"></button><button id="redo" data-icon="redo" title="重做 Ctrl+Y" aria-label="重做"></button></div>
+  <button id="load" data-icon="open">打开布局</button><input id="file" type="file" accept=".json,application/json" hidden>
+  <button id="save" data-icon="save">导出布局</button>
+</header>
+<main>
+  <article>
+    <nav>
+      <div class="tabs"><button id="plan" data-icon="plan" aria-pressed="true">俯视蓝图</button><button id="perspective" data-icon="cube">透视取景</button></div>
+      <div class="choice" id="planVariant" role="group" aria-label="蓝图版本"><button id="engineering" aria-pressed="true">工程完整版</button><button id="compact" aria-pressed="false">游戏精简版</button></div>
+      <div class="grow"></div>
+      <div class="zoom"><button id="less" data-icon="minus" aria-label="缩小"></button><output id="zoomLabel">100%</output><button id="more" data-icon="plus" aria-label="放大"></button></div>
+      <button id="fit" data-icon="fit">复位</button>
+    </nav>
+    <div id="viewport">
+      <div id="frame"><div id="drawing"></div><canvas hidden></canvas></div>
+      <div id="hud" hidden><strong></strong><span></span></div>
+      <div id="toast" role="status" hidden></div>
+    </div>
+    <div class="status"><span data-icon="mouse"></span><span id="hint"></span><span class="grow"></span><output id="readout"></output></div>
+    <footer>
+      <div class="route"><b id="route">A</b><div><strong id="routeTitle">地图蓝图包</strong><small id="format">2 SVG + JSON</small></div></div>
+      <div class="grow"></div>
+      <button id="glb" data-icon="cube">导出 GLB</button>
+      <button id="download" class="primary" data-icon="download">导出蓝图包</button>
+    </footer>
+  </article>
+  <aside>
+    <section id="cameraPanel" hidden>
+      <h2 data-icon="camera">取景机位 <small>CAMERA</small></h2>
+      <div class="row"><select id="camera" aria-label="预设机位"></select><button id="newCam" data-icon="plus" title="将当前视角存为新机位" aria-label="保存新机位"></button></div>
+      <div class="row"><label for="fov">视场角</label><input id="fov" type="range" min="18" max="105"><output id="fovValue"></output></div>
+      <div class="row"><label>画幅</label><div class="choice"><button id="wide">16:9</button><button id="cine">2:1</button></div></div>
+      <div class="row"><label>着色</label><div class="choice"><button id="ink">线稿</button><button id="bayer">四色网点</button></div></div>
+    </section>
+    <section>
+      <h2 data-icon="layers">建筑分区 <small id="zoneCount"></small></h2>
+      <div id="roomList"></div>
+      <div class="row"><label for="room">当前房间</label><select id="room"></select></div>
+      <div class="row switches"><label><input id="roof" type="checkbox">房间屋顶</label><label title="从全馆上方查看 1.25 m 切面"><input id="cut" type="checkbox">楼层剖面</label></div>
+    </section>
+    <section>
+      <h2 data-icon="box">道具编辑 <small id="propCount"></small></h2>
+      <div class="row"><select id="prop" aria-label="选取道具"></select><button id="remove" title="删除选中道具" aria-label="删除道具" data-icon="trash"></button></div>
+      <div id="transform">
+       <div class="pair"><label>X <input id="x" type="number" step="0.1"></label><label>Z <input id="z" type="number" step="0.1"></label></div>
+       <div class="pair"><label>Y <input id="y" type="number" step="0.1"></label><label>角度 <input id="rot" type="number" step="5"></label></div>
+       <div class="row" id="lightPanel" hidden><label for="power">光强</label><input type="range" id="power" min="0" max="30" step="0.5"><output id="lightValue"></output></div>
+      </div>
+      <div class="row"><select id="module" aria-label="道具类型"></select><button id="add" data-icon="plus">添加</button></div>
+    </section>
+    <section id="doorsPanel">
+      <h2 data-icon="door">连通门 <small>PORTALS</small></h2>
+      <div class="row"><select id="door" aria-label="选择门洞"></select><button id="openDoor"></button></div>
+      <div class="row" id="shutterRow" hidden><label for="shutter">升起</label><input id="shutter" type="range" min="0" max="100" step="5"><output id="clearance" for="shutter"></output></div>
+    </section>
+    <div class="signature"><i></i><span>本地工作区</span><small>METRES · Y UP</small></div>
+  </aside>
+</main>
+<dialog id="cameraDialog"><form method="dialog">
+<h2>保存当前机位</h2>
+<input id="camName" placeholder="机位名称" aria-label="机位名称" maxlength="32" required>
+<div class="row"><button value="cancel" formnovalidate>取消</button><button class="primary" value="ok">保存机位</button></div></form></dialog>
+<script type="module" src="./studio.mjs"></script>
+</body></html>
