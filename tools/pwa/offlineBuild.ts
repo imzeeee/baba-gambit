@@ -3,7 +3,7 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {resolve,relative,sep} from 'node:path';
 import type {Plugin} from 'vite';
 
-export const PWA_VERSION='4.8.0';
+export const PWA_VERSION='4.9.0';
 export function serviceWorkerSource(version:string,digest:string,files:readonly string[]):string{
  if(!/^\d+\.\d+\.\d+$/.test(version)||!/^[a-f0-9]{12,64}$/.test(digest))throw Error('Invalid offline release identity');
  if(files.some(file=>!file||file.startsWith('/')||file.split('/').includes('..')||/[?#\\]/.test(file)))throw Error('Offline assets must remain within the app scope');

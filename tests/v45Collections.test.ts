@@ -48,9 +48,9 @@ test('banter slot is inert without presentation context and renders public data 
  for(const file of ['src/v31/BattleFrame.tsx','src/v33/PhaseFrame.tsx','src/m2/SocialPhase.tsx'])assert.match(readFileSync(file,'utf8'),/<IngredientBanterSlot\/>/);
 });
 test('v4.5 release, PWA and five badges are consistent and all hidden art imports stay dynamic',()=>{
- for(const file of ['package.json','package-lock.json'])assert.equal(JSON.parse(readFileSync(file,'utf8')).version,'4.8.0');assert.equal(PWA_VERSION,'4.8.0');
- const sw=serviceWorkerSource(PWA_VERSION,'0123456789abcdef',['index.html']);assert.match(sw,/VERSION="4\.8\.0"/);assert.ok(sw.includes("CACHE=PREFIX+'v'+VERSION"));
- for(const file of ['src/App.tsx','src/m2/SocialPhase.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/release/GlobalDebugOverlay.tsx'])assert.ok(readFileSync(file,'utf8').includes('4.8.0'),file);
+ for(const file of ['package.json','package-lock.json'])assert.equal(JSON.parse(readFileSync(file,'utf8')).version,'4.9.0');assert.equal(PWA_VERSION,'4.9.0');
+ const sw=serviceWorkerSource(PWA_VERSION,'0123456789abcdef',['index.html']);assert.match(sw,/VERSION="4\.9\.0"/);assert.ok(sw.includes("CACHE=PREFIX+'v'+VERSION"));
+ for(const file of ['src/App.tsx','src/m2/SocialPhase.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/release/GlobalDebugOverlay.tsx'])assert.ok(readFileSync(file,'utf8').includes('4.9.0'),file);
  const source=readFileSync('src/story/StorySceneArt.tsx','utf8');for(const name of ['UprisingRiot','UprisingEscape','RootRejected','RootSprout','SpeedrunFries'])assert.ok(source.includes(`lazy(()=>import('../art/hidden/${name}'))`));
  assert.match(readFileSync('.gitignore','utf8'),/^artifacts\/$/m);assert.match(readFileSync('vite.config.ts','utf8'),/base: '\.\/'/);
 });

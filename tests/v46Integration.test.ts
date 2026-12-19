@@ -46,7 +46,7 @@ test('legacy aggregate counter evidence covers all sixty IDs, never future sched
  assert.deepEqual(legacyPlayedGameIds({auctionsPlayed:2,cardsPlayed:0,mainSchedule:['airPoker'],airRounds:-1}),['blindAuction']);assert.deepEqual(legacyPlayedGameIds(null),[]);
 });
 test('v4.6 release, production cache, public README and safe URL entry remain aligned',()=>{
- for(const f of ['package.json','package-lock.json'])assert.equal(JSON.parse(readFileSync(f,'utf8')).version,'4.8.0');assert.equal(PWA_VERSION,'4.8.0');assert.match(serviceWorkerSource(PWA_VERSION,'0123456789abcdef',['index.html']),/VERSION="4\.8\.0"/);
+ for(const f of ['package.json','package-lock.json'])assert.equal(JSON.parse(readFileSync(f,'utf8')).version,'4.9.0');assert.equal(PWA_VERSION,'4.9.0');assert.match(serviceWorkerSource(PWA_VERSION,'0123456789abcdef',['index.html']),/VERSION="4\.9\.0"/);
  const readme=readFileSync('README.md','utf8'),publicText=readme.replace(/<details>[\s\S]*?<\/details>/g,'');assert.equal((readme.match(/<details>/g)??[]).length,3);assert.doesNotMatch(readme,/<details[^>]* open/);assert.match(publicText,/主厨特调/);assert.doesNotMatch(publicText.replaceAll('主厨特调',''),/龙葵素|米其林主厨|主厨餐桌|起义|墙角生根|极速薯条/);
  const app=readFileSync('src/App.tsx','utf8');assert.match(app,/data-title-seed-challenge/);assert.match(app,/onStickerPreview/);assert.match(readFileSync('src/store/useSeasonStore.ts','utf8'),/config.seedCodeImported\?EMPTY_PLAYER_PROFILE/);
 });

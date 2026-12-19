@@ -5,10 +5,10 @@ import {offlineBuildPlugin} from './tools/pwa/offlineBuild';
 
 export default defineConfig({
   // Optional art is probed at build time, never by issuing missing-image requests.
-  define:{__PIXEL_PUBLIC_ART__:JSON.stringify(['title','story'].flatMap(folder=>{
+  define:{__PIXEL_PUBLIC_ART__:JSON.stringify([...['cover.jpg','cover.jpeg'].filter(file=>existsSync(`public/art/${file}`)).map(file=>`art/${file}`),...['title','story','origins'].flatMap(folder=>{
     const directory=`public/art/${folder}`;
     return existsSync(directory)?readdirSync(directory,{withFileTypes:true}).filter(entry=>entry.isFile()&&/\.(?:jpe?g|png)$/i.test(entry.name)).map(entry=>`art/${folder}/${entry.name}`):[];
-  }))},
+  })])},
   plugins: [react(),offlineBuildPlugin(),{name:'qa-chunk-audit',generateBundle(_options,bundle){
     // The release budget is enforced for future registrations, not merely hidden by a warning limit.
     for(const asset of Object.values(bundle))if(asset.type==='asset'&&asset.fileName.endsWith('.css')&&Buffer.byteLength(asset.source)>=500_000)this.error(`CSS ${asset.fileName} reached the 500 kB release budget.`);
@@ -28,6 +28,7 @@ export default defineConfig({
     rollupOptions: {
       output: { onlyExplicitManualChunks: true, manualChunks(id) {
         const path=id.replaceAll('\\','/');
+        if(path.includes('/src/v49/'))return 'intake-visuals';
         if(path.includes('/node_modules/'))return 'vendor';
         if(path.endsWith('/src/v48/artAssets.ts'))return 'pixel-public-art';
         if(path.endsWith('/src/v48/storyArtLayout.ts'))return 'pixel-story-layout';

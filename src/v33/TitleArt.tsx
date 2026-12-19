@@ -11,7 +11,7 @@ export default function TitleArt(){
  const unique=useId().replaceAll(':',''),source=TITLE_ART_OVERRIDES.cover,pixelSource=resolvePublicArtPath(TITLE_PIXEL_PATHS),[failed,setFailed]=useState(false),[pixelFailed,setPixelFailed]=useState(false),[pixelReady,setPixelReady]=useState(false);
  useEffect(()=>{setFailed(false);setPixelFailed(false);setPixelReady(false);},[source,pixelSource]);
  if(source&&!failed)return <div className="v33-title-art" aria-hidden="true" data-title-art="cover"><img src={source} alt="" onError={()=>setFailed(true)}/></div>;
- return <div className="v33-title-art" aria-hidden="true" data-title-art={pixelReady?'pixel':'drawn'} data-pixel-ready={pixelReady}>
+ return <div className="v33-title-art" aria-hidden="true" data-title-art={pixelReady?'pixel':'drawn'} data-pixel-ready={pixelReady} data-full-cover={pixelSource?.includes('/cover.')}>
   {pixelSource&&!pixelFailed&&<img className="v48-title-pixel" src={pixelSource} alt="" draggable={false} onLoad={()=>setPixelReady(true)} onError={()=>{setPixelFailed(true);setPixelReady(false);}}/>}
   <svg viewBox="0 0 800 680" preserveAspectRatio="xMidYMid meet" focusable="false">
   <defs><RisoHatch id={`${unique}-ground`}/></defs>

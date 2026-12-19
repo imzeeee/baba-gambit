@@ -230,10 +230,10 @@ test('roaming cannot admit a classic counterproposal third member who failed the
   }
 });
 
-test('package, lockfile and all visible release triggers agree on 4.8.0', () => {
+test('package, lockfile and all visible release triggers agree on 4.9.0', () => {
   const read = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
   const manifest = JSON.parse(read('package.json')), lock = JSON.parse(read('package-lock.json'));
-  assert.equal(manifest.version, '4.8.0'); assert.equal(lock.version, manifest.version); assert.equal(lock.packages[''].version, manifest.version);
+  assert.equal(manifest.version, '4.9.0'); assert.equal(lock.version, manifest.version); assert.equal(lock.packages[''].version, manifest.version);
   for (const file of ['src/App.tsx', 'src/coldroom/ColdroomExploreView.tsx', 'src/release/GlobalDebugOverlay.tsx']) {
     const triggers = [...read(file).matchAll(/aria-label="版本 v([\d.]+)"/g)].map(match => match[1]);
     assert.ok(triggers.length, file); assert.ok(triggers.every(version => version === manifest.version), file);

@@ -19,6 +19,7 @@ import './v341/recap.css';
 import './v40/hall.css';
 import './components/gameTooltip.css';
 import './theme/tokens.css';
+import './v49/visual.css';
 import PaperGrain from './theme/PaperGrain';
 import {registerPwa} from './pwa/register';
 

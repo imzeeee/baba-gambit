@@ -81,7 +81,7 @@ export default function ColdroomExploreView({onClose,round=0,preview=false,stage
  {s.background?.clues?.find(c=>c.day===s.day)&&<button className="pixel-auditor-note" data-auditor-clue onClick={()=>setNotice(s.background!.clues!.find(c=>c.day===s.day)!.text)}>异常流水 · 留意聚集</button>}
  {notice&&<div className="pixel-walk-notice" role="status"><span>{notice}</span><button aria-label="收起提示" onClick={()=>setNotice('')}>×</button></div>}
  </div>
- <footer className="coldroom-explore-footer"><span>WASD / 方向键 · 点击寻路 · E / 空格搭话</span><span>{error??'闲聊与漫游不花 AP。正式交涉沿用本轮限额。'}</span><button data-version-trigger aria-label="版本 v4.8.0">4.8.0</button></footer>
+ <footer className="coldroom-explore-footer"><span>WASD / 方向键 · 点击寻路 · E / 空格搭话</span><span>{error??'闲聊与漫游不花 AP。正式交涉沿用本轮限额。'}</span><button data-version-trigger aria-label="版本 v4.9.0">4.9.0</button></footer>
  {target&&<ColdroomNpcCard preview={preview} targetId={target} round={round} onClose={()=>setTarget(null)}/>}
  {secret&&<SecretCard presentation="rpg" secretId={secret} context={{...context,stage:secret==='egg_box_mirror'?stage:light}} preview={preview} onClose={()=>setSecret(null)}/>}
  {banter&&<RpgBanterDialogue banter={banter} players={s.players} aiSpeed={pref.aiSpeed} reducedMotion={pref.reducedMotion} preview={preview||banterReplay} onShown={()=>useColdroomLibrary.getState().collectBanter(banter.id,preview||banterReplay)} onDismiss={()=>setBanter(null)}/>}

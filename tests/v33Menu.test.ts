@@ -14,7 +14,7 @@ test('cold-store title keeps only five primary actions and the quiet global vers
   const markup=renderToStaticMarkup(createElement(TitleMenu,{canContinue:false,...callbacks}));
   for(const label of ['继续筛选','开始新局','读取存档','纯玩模式','冷库档案'])assert.ok(markup.includes(label),label);
   for(const action of TITLE_ACTIONS)assert.equal((markup.match(new RegExp(`data-title-action="${action}"`,'g'))??[]).length,1);
-  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.8.0'));
+  assert.ok(markup.includes('aria-label="主菜单"'));assert.ok(markup.includes('data-version-trigger="true"'));assert.ok(markup.includes('4.9.0'));
   assert.equal(markup.includes('v2-save-slots'),false);assert.equal(markup.includes('v2-practice-games'),false);assert.equal(markup.includes('m6-pure-menu'),false);
 });
 
@@ -65,7 +65,7 @@ test('new dossier includes both lengths, three difficulties, rules and opt-in st
   const config=createSeasonConfig({mode:'compact_3d',difficulty:'god',rngSeed:330,skipStory:true,modifierMode:'random'});
   const markup=renderToStaticMarkup(createElement(DossierFolder,{config,allowSkipStory:true,onStart:()=>{}}));
   for(const text of ['赛制与难度','5日 8人大赛季','3日 6人小赛季','菜鸟级','高手级','赌神级','附加规则词条','跳过剧情演出','铁人协议'])assert.ok(markup.includes(text),text);
-  assert.match(markup,/<option value="compact_3d" selected="">/);assert.match(markup,/<option value="god" selected="">/);
+  assert.match(markup,/<button type="button" aria-pressed="true">3日 6人小赛季<\/button>/);assert.match(markup,/<button type="button" aria-pressed="true">赌神级<\/button>/);
 });
 
 test('draft options are not a hidden route to skip a locked story setting',()=>{

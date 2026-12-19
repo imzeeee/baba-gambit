@@ -9,11 +9,11 @@ import {parseSaveSlots,serializeSaveSlots,emptySaveSlots} from '../src/v2/saves'
 const read=(file:string)=>readFileSync(file,'utf8');
 test('v4.8 release keeps every visible version trigger, lock and PWA namespace in sync',()=>{
  const version=JSON.parse(read('package.json')).version,lock=JSON.parse(read('package-lock.json'));
- assert.equal(version,'4.8.0');assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);assert.equal(PWA_VERSION,version);
+ assert.equal(version,'4.9.0');assert.equal(lock.version,version);assert.equal(lock.packages[''].version,version);assert.equal(PWA_VERSION,version);
  for(const file of ['src/App.tsx','src/v33/TitleMenu.tsx','src/v33/PhaseFrame.tsx','src/m2/SocialPhase.tsx','src/coldroom/ColdroomExploreView.tsx','src/release/GlobalDebugOverlay.tsx']){
   const triggers=[...read(file).matchAll(/aria-label="版本 v?([\d.]+)"/g)];assert.ok(triggers.length,file);assert.ok(triggers.every(m=>m[1]===version),file);
  }
- assert.match(read('README.md'),/BLACKBOX PROTOCOL · v4\.8\.0/);assert.match(read('PRD_BlackBox_v4_8.md'),/^# v4\.8\.0/m);
+ assert.match(read('README.md'),/BLACKBOX PROTOCOL · v4\.9\.0/);assert.match(read('PRD_BlackBox_v4_9.md'),/^# v4\.9\.0/m);
 });
 test('v4.8 README retains the public URL and three closed spoiler boundaries',()=>{
  const readme=read('README.md');assert.match(readme,/https:\/\/imzeeee.github.io\/baba-gambit\//);
@@ -22,7 +22,7 @@ test('v4.8 README retains the public URL and three closed spoiler boundaries',()
  assert.doesNotMatch(visible,/米其林主厨|龙葵素|被遗忘的真梦|极速薯条优等生|The End\?/);
 });
 test('v4.8 art remains deployment-relative and the optional asset whitelist is independent of game state',()=>{
- const vite=read('vite.config.ts');assert.match(vite,/base: '\.\/'/);assert.match(vite,/__PIXEL_PUBLIC_ART__/);assert.match(vite,/\['title','story'\]/);
+ const vite=read('vite.config.ts');assert.match(vite,/base: '\.\/'/);assert.match(vite,/__PIXEL_PUBLIC_ART__/);assert.match(vite,/\['title','story','origins'\]/);
  assert.match(read('tools/pwa/offlineBuild.ts'),/\.\/art\/title\//);assert.match(read('tools/pwa/offlineBuild.ts'),/\.\/art\/story\//);
  assert.match(read('.gitignore'),/^artifacts\/$/m);assert.match(read('.github/workflows/deploy.yml'),/npm ci/);
  const entries=readdirSync('public/art/title');assert.ok(entries.some(name=>/^title_bg\.jpe?g$/.test(name)));
@@ -30,7 +30,7 @@ test('v4.8 art remains deployment-relative and the optional asset whitelist is i
 test('PWA precaches only supplied title and story files and preserves repository scope',()=>{
  const files=['index.html','manifest.webmanifest','art/title/title_bg.jpeg','art/story/story_01.jpg'];
  const worker=serviceWorkerSource(PWA_VERSION,'0123456789abcdef',files);
- assert.match(worker,/VERSION="4\.8\.0"/);assert.ok(worker.includes('"./art/title/title_bg.jpeg"'));assert.ok(worker.includes('"./art/story/story_01.jpg"'));
+ assert.match(worker,/VERSION="4\.9\.0"/);assert.ok(worker.includes('"./art/title/title_bg.jpeg"'));assert.ok(worker.includes('"./art/story/story_01.jpg"'));
  assert.ok(!worker.includes('story_02.jpg'));assert.match(worker,/self\.registration\.scope/);assert.doesNotMatch(worker,/skipWaiting\s*\(|localStorage|Math\.random/);
  assert.equal(worker,serviceWorkerSource(PWA_VERSION,'0123456789abcdef',files));
 });

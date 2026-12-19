@@ -2,10 +2,10 @@
 declare const __PIXEL_PUBLIC_ART__: readonly string[];
 export const PIXEL_PUBLIC_ART:readonly string[]=typeof __PIXEL_PUBLIC_ART__==='undefined'?[]:__PIXEL_PUBLIC_ART__;
 export function resolvePublicArtPath(candidates:readonly string[],available:readonly string[]=PIXEL_PUBLIC_ART,base=import.meta.env?.BASE_URL??'./'):string|undefined {
- const found=candidates.find(path=>/^art\/(?:title|story)\/[a-zA-Z0-9_-]+\.(?:jpg|jpeg|png)$/.test(path)&&available.includes(path));
+ const found=candidates.find(path=>/^art\/(?:cover|(?:title|story|origins)\/[a-zA-Z0-9_-]+)\.(?:jpg|jpeg|png)$/.test(path)&&available.includes(path));
  return found?`${base.endsWith('/')?base:`${base}/`}${found}`:undefined;
 }
-export const TITLE_PIXEL_PATHS=['art/title/title_bg.jpg','art/title/title_bg.jpeg','art/title/title_bg.png'] as const;
+export const TITLE_PIXEL_PATHS=['art/cover.jpg','art/cover.jpeg','art/title/title_bg.jpg','art/title/title_bg.jpeg','art/title/title_bg.png'] as const;
 /** Numbered hand-off contract. Titles and summaries are descriptive art notes, not new script. */
 export const PIXEL_STORY_SLOTS=[
  {id:'prologue_fall',path:'art/story/story_01.jpg',title:'序幕 · 滚落',summary:'雨夜路灯下，破塑料袋里的黄皮土豆滚过积水，落向冒冷气的铁格栅。'},
@@ -23,3 +23,6 @@ export function pixelStorySource(sceneId:string,available:readonly string[]=PIXE
  const slot=PIXEL_STORY_SLOTS.find(item=>item.id===sceneId);
  return slot?resolvePublicArtPath([slot.path,slot.path.replace(/\.jpg$/,'.jpeg')],available,base):undefined;
 }
+
+export const ORIGIN_PIXEL_PATHS={forensic_auditor:['art/origins/origin_01.jpg','art/origins/origin_01.jpeg'],debt_broker:['art/origins/origin_02.jpg','art/origins/origin_02.jpeg'],insolvency_risk:['art/origins/origin_03.jpg','art/origins/origin_03.jpeg']} as const;
+export function originPixelSource(id:string){return id in ORIGIN_PIXEL_PATHS?resolvePublicArtPath(ORIGIN_PIXEL_PATHS[id as keyof typeof ORIGIN_PIXEL_PATHS]):undefined;}
