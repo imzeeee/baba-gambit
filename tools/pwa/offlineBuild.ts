@@ -3,7 +3,19 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {resolve,relative,sep} from 'node:path';
 import type {Plugin} from 'vite';
 
-export const PWA_VERSION='4.9.0';
+export const PWA_VERSION='5.0.0';
+
+// An incomplete map would otherwise look like a successful, offline-ready release.
+export function assertOfflineEntries(entries: readonly { file: string; bytes: Uint8Array }[]) {
+ const present = new Set(entries.filter(entry => entry.bytes.length > 0).map(entry => entry.file));
+ for (const file of [
+  'index.html', 'manifest.webmanifest', 'art/map/map-hotspots.json',
+  'art/map/cold-storage-blueprint.svg', 'art/map/cold-storage-blueprint-compact.svg',
+ ]) {
+  if (!present.has(file)) throw Error(`Offline asset missing or empty: ${file}`);
+ }
+}
+
 export function serviceWorkerSource(version:string,digest:string,files:readonly string[]):string{
  if(!/^\d+\.\d+\.\d+$/.test(version)||!/^[a-f0-9]{12,64}$/.test(digest))throw Error('Invalid offline release identity');
  if(files.some(file=>!file||file.startsWith('/')||file.split('/').includes('..')||/[?#\\]/.test(file)))throw Error('Offline assets must remain within the app scope');
@@ -79,7 +91,7 @@ export function offlineBuildPlugin():Plugin{
   const entries=absolute.map(file=>({file:relative(outDir,file).split(sep).join('/'),bytes:readFileSync(file)})).sort((a,b)=>a.file.localeCompare(b.file,'en'));
   const version=JSON.parse(readFileSync(resolve('package.json'),'utf8')).version as string;
   if(version!==PWA_VERSION)throw Error(`Offline release expects ${PWA_VERSION}, found ${version}`);
-  if(!entries.some(e=>e.file==='index.html')||!entries.some(e=>e.file==='manifest.webmanifest'))throw Error('Offline entry documents missing');
+  assertOfflineEntries(entries);
   const digest=createHash('sha256');for(const entry of entries){digest.update(entry.file+'\0'+entry.bytes.length+'\0');digest.update(entry.bytes);}const build=digest.digest('hex').slice(0,16);
   writeFileSync(resolve(outDir,'sw.js'),serviceWorkerSource(version,build,entries.map(e=>e.file)));
   writeFileSync(resolve(outDir,'pwa-build.json'),JSON.stringify({version,build,cache:`baba-gambit-v${version}-${build}`,files:entries.map(e=>({file:e.file,bytes:e.bytes.length})),totalBytes:entries.reduce((n,e)=>n+e.bytes.length,0),update:'network-first navigation; complete waiting release; natural activation only'},null,2));

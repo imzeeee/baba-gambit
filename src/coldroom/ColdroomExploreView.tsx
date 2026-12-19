@@ -2,6 +2,7 @@ import {lazy,Suspense,useEffect,useMemo,useRef,useState} from 'react';
 import {useSeasonStore} from '../store/useSeasonStore';
 import {usePreferencesStore} from '../store/usePreferencesStore';
 import {useExplorePreferences} from './preferences';
+import {SeasonLocation} from '../v50/SeasonLocation';
 import {COLDROOM_ROOMS,type Point,type ColdroomRoomId} from './coldroomMap';
 import {readExploreState,type ColdroomExploreState} from './exploreState';
 import {seasonPixelPlacements} from './formalActions';
@@ -32,6 +33,7 @@ export interface ExploreProps {onClose?:()=>void;round?:number;preview?:boolean;
 export default function ColdroomExploreView({onClose,round=0,preview=false,stageOverride,teleport,previewSecret,previewSerial}:ExploreProps){
  const s=useSeasonStore(x=>x.season),epoch=useSeasonStore(x=>x.loadEpoch),error=useSeasonStore(x=>x.error),pref=usePreferencesStore();
  const scope=s.runInstanceId??s.sessionId;
+ const [mapOpen,setMapOpen]=useState(false);
  const initial={...readExploreState(s.exploration,scope),placementDay:s.day,placementSeenIds:s.exploration?.placementDay===s.day?s.exploration.placementSeenIds:s.ingredientBanter?.seenIds??[]};
  const [explore,setExplore]=useState(()=>withPixelLocation(initial,readPixelLocation(initial))),live=useRef(explore),pixel=useRef(readPixelLocation(explore));
  const [target,setTarget]=useState<string|null>(null),[secret,setSecret]=useState<SecretId|null>(null),[journal,setJournal]=useState(false),[stickers,setStickers]=useState(false),[settings,setSettings]=useState(false);
@@ -53,7 +55,7 @@ export default function ColdroomExploreView({onClose,round=0,preview=false,stage
  saveRef.current=value=>{if(!preview)useSeasonStore.getState().checkpointExplore(value,epochRef.current);};
  const stop=()=>{path.current=[];intent.current=null;keys.current.clear();setWalkTarget(null);};
  const update=(value:PixelLocation)=>{pixel.current=value;const next=withPixelLocation(live.current,value);live.current=next;setExplore(next);clearTimeout(stopSave.current);stopSave.current=setTimeout(()=>saveRef.current(next),200);};
- blocked.current=Boolean(target||secret||journal||stickers||settings||banter||transitioning);
+ blocked.current=Boolean(target||secret||journal||stickers||settings||banter||transitioning||mapOpen);
  travelRef.current=id=>{if(transitioning||id===pixel.current.roomId)return;stop();setMoving(false);setTransitioning(true);const from=pixel.current.roomId;playSfx('card');clearTimeout(transitionTimer.current);transitionTimer.current=setTimeout(()=>{update({roomId:id,position:pixelArrival(from,id)});saveRef.current(live.current);doorCooldown.current=performance.now()+500;setTransitioning(false);},180);};
  const listenToPair=(id:string)=>{saveRef.current(live.current);const entry=preview?INGREDIENT_BANTER.find(e=>e.id===id):useSeasonStore.getState().playNearbyBanter(id,round);if(entry){stop();setBanterReplay(preview);setBanter(entry);return;}if(s.ingredientBanter?.seenIds.some(seen=>seen===id)){const old=INGREDIENT_BANTER.find(e=>e.id===id);if(old){stop();setBanterReplay(true);setBanter(old);}}};
  actionRef.current=i=>{saveRef.current(live.current);stop();if(i.kind==='door'&&i.targetRoom)travelRef.current(i.targetRoom);else if(i.kind==='npc')setTarget(i.id);else if(i.kind==='secret')setSecret(i.id as SecretId);else if(i.kind==='stickers')setStickers(true);else if(i.kind==='banter')listenToPair(i.id);else if(onClose)onClose();else if(!preview)useSeasonStore.getState().enterMain();};
@@ -75,13 +77,15 @@ export default function ColdroomExploreView({onClose,round=0,preview=false,stage
   };window.addEventListener('keydown',down);window.addEventListener('keyup',up);window.addEventListener('blur',blur);frame=requestAnimationFrame(tick);return()=>{cancelAnimationFrame(frame);window.removeEventListener('keydown',down);window.removeEventListener('keyup',up);window.removeEventListener('blur',blur);};
  },[scope]);
  return <section className="coldroom-explore pixel-explore" data-coldroom-explore data-pixel-explore data-coldroom-preview={preview||undefined} data-room={roomId} data-x={location.position.x.toFixed(2)} data-y={location.position.y.toFixed(2)} data-stage={light} data-reduced-motion={pref.reducedMotion}>
- <header className="coldroom-explore-hud"><div><small>NO.09 · DAY {s.day}</small><b>{room.name}</b></div><span className="pixel-hud-resources">{onClose?`牌桌暂歇 R${round||1}`:`${alive.length}席 · AP ${s.actionPoints} · ◇${human.pieces.length}`} · 见闻 {known.length}/12</span><ChefBadges/><nav><button data-coldroom-switch disabled={preview} onClick={()=>{saveRef.current(live.current);if(onClose)onClose();else useExplorePreferences.getState().setView('classic');}}>经典大厅</button><button onClick={()=>setJournal(true)}>见闻录</button><button disabled={preview} onClick={()=>setSettings(true)}>设置</button><button data-coldroom-start className="primary" disabled={!onClose&&(preview||Boolean(s.m2?.pendingNegotiationId))} onClick={()=>{saveRef.current(live.current);if(onClose)onClose();else useSeasonStore.getState().enterMain();}}>{onClose?'返回牌桌':'直接开赛'}</button></nav></header>
+ <header className="coldroom-explore-hud"><div><small>NO.09 · DAY {s.day}</small><b>{room.name}</b></div><span className="pixel-hud-resources">{onClose?`牌桌暂歇 R${round||1}`:`${alive.length}席 · AP ${s.actionPoints} · ◇${human.pieces.length}`} · 见闻 {known.length}/12</span><ChefBadges/>
+ {!preview&&!onClose&&<SeasonLocation season={s} onOpenChange={open=>{keys.current.clear();setMapOpen(open);}}/>}
+ <nav><button data-coldroom-switch disabled={preview} onClick={()=>{saveRef.current(live.current);if(onClose)onClose();else useExplorePreferences.getState().setView('classic');}}>经典大厅</button><button onClick={()=>setJournal(true)}>见闻录</button><button disabled={preview} onClick={()=>setSettings(true)}>设置</button><button data-coldroom-start className="primary" disabled={!onClose&&(preview||Boolean(s.m2?.pendingNegotiationId))} onClick={()=>{saveRef.current(live.current);if(onClose)onClose();else useSeasonStore.getState().enterMain();}}>{onClose?'返回牌桌':'直接开赛'}</button></nav></header>
  <div className="pixel-scene-wrap"><PixelCanvasRoom roomId={roomId} position={location.position} actors={actors.filter(p=>p.roomId===roomId)} targets={targets} stage={light} potatoStage={stage} qualityId={s.background?.id} moving={moving} facing={facing} nearId={blocked.current?undefined:near?.id} walkTarget={walkTarget} reducedMotion={pref.reducedMotion} transitioning={transitioning} onFloor={point=>walk(point)} onTarget={item=>walk(item.approach,item)}/>
  <PixelMiniMap roomId={roomId} placements={actors} context={context} seenBanterIds={s.ingredientBanter?.seenIds??[]} onTravel={id=>{if(!blocked.current)travelRef.current(id);}}/>
  {s.background?.clues?.find(c=>c.day===s.day)&&<button className="pixel-auditor-note" data-auditor-clue onClick={()=>setNotice(s.background!.clues!.find(c=>c.day===s.day)!.text)}>异常流水 · 留意聚集</button>}
  {notice&&<div className="pixel-walk-notice" role="status"><span>{notice}</span><button aria-label="收起提示" onClick={()=>setNotice('')}>×</button></div>}
  </div>
- <footer className="coldroom-explore-footer"><span>WASD / 方向键 · 点击寻路 · E / 空格搭话</span><span>{error??'闲聊与漫游不花 AP。正式交涉沿用本轮限额。'}</span><button data-version-trigger aria-label="版本 v4.9.0">4.9.0</button></footer>
+ <footer className="coldroom-explore-footer"><span>WASD / 方向键 · 点击寻路 · E / 空格搭话</span><span>{error??'闲聊与漫游不花 AP。正式交涉沿用本轮限额。'}</span><button data-version-trigger aria-label="版本 v5.0.0">5.0.0</button></footer>
  {target&&<ColdroomNpcCard preview={preview} targetId={target} round={round} onClose={()=>setTarget(null)}/>}
  {secret&&<SecretCard presentation="rpg" secretId={secret} context={{...context,stage:secret==='egg_box_mirror'?stage:light}} preview={preview} onClose={()=>setSecret(null)}/>}
  {banter&&<RpgBanterDialogue banter={banter} players={s.players} aiSpeed={pref.aiSpeed} reducedMotion={pref.reducedMotion} preview={preview||banterReplay} onShown={()=>useColdroomLibrary.getState().collectBanter(banter.id,preview||banterReplay)} onDismiss={()=>setBanter(null)}/>}

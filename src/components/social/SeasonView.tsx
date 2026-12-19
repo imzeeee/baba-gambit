@@ -31,6 +31,7 @@ import Rulebook from '../../v3/intrigue/RulebookPanel';
 import {scheduleReveal} from '../../v3/presentation/reveal';
 import {backgroundId} from '../../v32/backgrounds';
 import PhaseFrame from '../../v33/PhaseFrame';
+import {SeasonLocation} from '../../v50/SeasonLocation';
 import DeathGameSelection from './DeathGameSelection';
 import './season.css';
 import '../../minigames/mainMatch.css';
@@ -108,7 +109,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const canRedeem = ['PRE_MATCH_SOCIAL', 'ELIMINATION_PICK', 'NIGHT_SHIFT'].includes(season.phase) && human.isAlive;
 
   if (season.phase === 'OVERRIDE') return <OverrideFlow />;
-  if (season.phase === 'SEASON_END') return <section className="release-ending-frame"><SeasonEnding /><details className="release-ending-records"><summary>公开履历与战场回看</summary><div><BehaviorLedger /><SeasonReview season={season} runtimes={runtimeSnapshots}/></div></details></section>;
+  if (season.phase === 'SEASON_END') return <section className="release-ending-frame"><SeasonLocation season={season}/><SeasonEnding /><details className="release-ending-records"><summary>公开履历与战场回看</summary><div><BehaviorLedger /><SeasonReview season={season} runtimes={runtimeSnapshots}/></div></details></section>;
   const mainId = getSeasonMainGameId(season);
   const MainMatch = getMainPlugin(mainId).View;
   const DeathMatch = getDeathPlugin(season.deathGameId ?? 'blackAndWhite').View;
@@ -157,6 +158,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
     const phaseNames = {ELIMINATION_PICK:'NOMINATION / 主赛结算',DEATH_MATCH_SELECT:'GAME SELECTION / 淘汰赛钦点',NIGHT_SHIFT:'NIGHT SHIFT / 休整记录',DEATH_MATCH:'DEATH MATCH / 旁观席'};
     const pair = season.eliminationPair?.map(id=>season.players.find(player=>player.id===id)!).filter(Boolean)??[];
     return <PhaseFrame phase={season.phase} title={title} eyebrow={phaseNames[season.phase as keyof typeof phaseNames]} day={season.day} finalDay={finalDay} alive={alive.length} pieces={human.pieces.length} ap={season.actionPoints} detained={isNight&&human.isDetained}
+      location={<SeasonLocation season={season}/>}
       aside={<>
         {season.phase==='ELIMINATION_PICK'?<><span className="section-label">MAIN MATCH / 原始排名</span>{season.mainResult && <div className="ranking-list">{season.mainResult.rankingIds.map((id, index) => {const player = season.players.find((entry) => entry.id === id)!; return <div key={id}><span>{index + 1}</span><b>{player.name}</b><small data-game-tooltip={player.hasImmunity?'hud.immunity':id===bottom?.id?'hud.elimination':player.isDetained?'hud.detained':'hud.alive'} tabIndex={0}>{player.hasImmunity ? '豁免' : id === bottom?.id ? '强制淘汰赛' : player.isDetained ? '隔离候选' : '安全'}</small><span className="gold">◇{player.pieces.length}</span></div>;})}</div>}</>:isNight?<>{nightMonitor}<p className="phase-focus-rule-note" data-game-tooltip={human.isDetained?'hud.detained':'night.signal'} tabIndex={0}>{human.isDetained?'隔离候选 · 次日行动点减少 1。':'夜间休整 · 匹斯与档案保留至次日。'}</p></>:<><span className="section-label">DUEL SUBJECTS / 淘汰赛名单</span><div className="phase-focus-player-list">{pair.map(player=><div key={player.id}><PixelAvatar seed={player.avatarSeed} emotion={player.emotion} name={player.name} isNominated/><b>{player.name}<small> #{player.isHuman?'09':player.codename}</small></b><span>◇ {player.pieces.length}</span></div>)}</div><p className="phase-focus-rule-note">{season.phase==='DEATH_MATCH_SELECT'?`本轮列示 ${season.deathCandidates?.length??0} 款候选。NO.09 参战可自行选局，安全免战时由双方自行决定。`:'本场对手已经锁定。使用完整规则与各自的判断进行裁决。'}</p></>}
         {season.background?.active&&<p className="season-copy social-quality-label" aria-label="入库履历"><QualityIdentity value={season.background}/>NO.09 黄皮土豆｜争取免烹金牌，别被送上传送带。</p>}
@@ -198,6 +200,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
     </aside>
 
     <section className="season-workspace" ref={workspaceRef}>
+      {season.phase==='PRE_MATCH_SOCIAL'&&<SeasonLocation season={season}/>}
       <div className="season-heading"><div><span className="section-label">SEASON / {finalDay === 5 ? '五日债务生存' : '三日经典赛季'}</span><h1>{season.phase === 'PRE_MATCH_SOCIAL' ? '赛前密谋' : season.phase === 'MAIN_MATCH' ? season.developerSkipMain ? '主赛调试舱' : '正式主赛' : season.phase === 'ELIMINATION_PICK' ? '指定淘汰赛对手' : season.phase === 'DEATH_MATCH_SELECT' ? '钦点淘汰赛项目' : season.phase === 'DEATH_MATCH' ? '淘汰赛' : season.phase === 'NIGHT_SHIFT' ? '夜间战报' : '赛季结束'}</h1></div><span className="ap-counter">AP <b>{season.actionPoints}</b> 可用</span></div>
       <div className="season-phase-steps" aria-label="每日阶段">{(['PRE_MATCH_SOCIAL', 'MAIN_MATCH', 'ELIMINATION_PICK', 'DEATH_MATCH', 'NIGHT_SHIFT'] as const).map((phase, index) => <span key={phase} className={season.phase === phase ? 'current' : ''}>{['密谋', '主赛', '指定', '决斗', '夜间'][index]}</span>)}</div>
       {error && <p className="season-error" role="alert">{error}</p>}

@@ -1,4 +1,5 @@
 import {create} from 'zustand';
+import {isHumanChampion} from '../m6/progression';
 import type {SeasonState} from '../types/season';
 import {readPotatoStory,type PotatoNodeId} from './potatoStory';
 import {collectBanterIds,normalizeBanterIds,type IngredientBanterId} from './ingredientBanter';
@@ -6,7 +7,8 @@ import {ENDING_GALLERY,type GalleryEndingId} from './endingGallery';
 
 export const COLDROOM_LIBRARY_KEY='black-box-coldroom-library-v1';
 export interface FoodStatistic {appearances:number;eliminations:number}
-export interface ColdroomLibrary {nodes:PotatoNodeId[];roster:Record<string,FoodStatistic>;receipts:string[];unlockedBanterIds:IngredientBanterId[];unlockedEndingIds:GalleryEndingId[]}
+export interface ScreeningOutcome {run:string;day:number;won:boolean}
+export interface ColdroomLibrary {nodes:PotatoNodeId[];roster:Record<string,FoodStatistic>;receipts:string[];unlockedBanterIds:IngredientBanterId[];unlockedEndingIds:GalleryEndingId[];outcomes?:ScreeningOutcome[]}
 const empty=():ColdroomLibrary=>({nodes:[],roster:{},receipts:[],unlockedBanterIds:[],unlockedEndingIds:[]});
 const validNodes=['prologue','first_blood','mid_pressure','final_eve','victory','eliminated','hidden_uprising','hidden_forgotten_root','hidden_speedrun_fries'];
 export function readColdroomLibrary(raw:unknown):ColdroomLibrary {
@@ -15,12 +17,20 @@ export function readColdroomLibrary(raw:unknown):ColdroomLibrary {
   for(const [id,r] of Object.entries(v.roster??{}))if(r&&Number.isSafeInteger(r.appearances)&&r.appearances>=0&&Number.isSafeInteger(r.eliminations)&&r.eliminations>=0)roster[id]={appearances:r.appearances,eliminations:r.eliminations};
   const nodes:Array<PotatoNodeId>=Array.isArray(v.nodes)?[...new Set(v.nodes.filter(n=>validNodes.includes(n)))]:[];
   const unlockedEndingIds=ENDING_GALLERY.filter(ending=>nodes.includes(ending.nodeId)||Array.isArray(v.unlockedEndingIds)&&v.unlockedEndingIds.includes(ending.id)).map(ending=>ending.id);
-  return {nodes,roster,receipts:Array.isArray(v.receipts)?v.receipts.filter(r=>typeof r==='string').slice(-10000):[],unlockedBanterIds:normalizeBanterIds(v.unlockedBanterIds),unlockedEndingIds};
+  const outcomes=Array.isArray(v.outcomes)?v.outcomes.filter(r=>r&&typeof r.run==='string'&&r.run.length>0&&Number.isSafeInteger(r.day)&&r.day>0&&typeof r.won==='boolean').slice(-5000):[];
+  return {nodes,roster,receipts:Array.isArray(v.receipts)?v.receipts.filter(r=>typeof r==='string').slice(-10000):[],unlockedBanterIds:normalizeBanterIds(v.unlockedBanterIds),unlockedEndingIds,...(outcomes.length?{outcomes}:{})};
 }
 function load(){try{return readColdroomLibrary(JSON.parse(localStorage.getItem(COLDROOM_LIBRARY_KEY)??'null'));}catch{return empty();}}
 export function observeColdroom(library:ColdroomLibrary,season:SeasonState):ColdroomLibrary {
   if(!season.coldroom)return library;
   const next=readColdroomLibrary(library),seen=new Set(next.receipts);
+  // An entry with no exit can also be an abandoned run. Only count explicit results.
+  if(season.phase==='SEASON_END'&&season.config?.playMode!=='pure'){
+    const run=season.runInstanceId??season.sessionId;
+    if(run&&!next.outcomes?.some(r=>r.run===run)){
+      next.outcomes=[...(next.outcomes??[]),{run,day:season.day,won:isHumanChampion(season)}].slice(-5000);
+    }
+  }
   next.nodes=[...new Set([...next.nodes,...readPotatoStory(season.storyState).unlockedStoryNodes])];
   next.unlockedEndingIds=ENDING_GALLERY.filter(ending=>next.nodes.includes(ending.nodeId)||next.unlockedEndingIds.includes(ending.id)).map(ending=>ending.id);
   for(const p of season.players){

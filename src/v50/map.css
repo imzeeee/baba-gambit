@@ -1,0 +1,15 @@
+.b1-map{position:relative;isolation:isolate;display:grid;place-items:center;width:100%;aspect-ratio:1200/740;container-type:inline-size;color:var(--v49-ink);background:var(--v49-paper)}
+.b1-map picture,.b1-map img,.b1-map .b1-trace{position:absolute;inset:0;display:block;width:100%;height:100%;max-width:none;pointer-events:none;user-select:none}
+.b1-map .b1-trace{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.b1-map .b1-retry{min-height:44px;padding:8px;background:var(--v49-paper);border:2px solid var(--v49-ink)}
+body .b1-map button[data-zone]{display:block;position:absolute;cursor:pointer;padding:0;margin:0;min-width:0;min-height:0;border:none;background:transparent;box-shadow:none;transform:none;outline:none;transition:background-color .12s;touch-action:manipulation}
+body .b1-map button[data-zone]:is(:hover,:focus-visible,[aria-pressed=true]){
+  background:rgb(217 155 56 / .16);box-shadow:inset 0 0 0 max(2px,.53cqw) var(--v49-ochre)}
+body .b1-map button[data-zone]:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--v49-red),inset 0 0 0 6px var(--v49-ochre)}
+.b1-map button[data-zone]:is(:hover,:focus-visible,[aria-pressed=true])::before{content:'';position:absolute;top:0;left:0;border:clamp(7px,1.4cqw,18px) solid transparent;border-top-color:var(--v49-red);border-left-color:var(--v49-red)}
+.b1-map button[data-zone][aria-pressed=true]::after{content:'';position:absolute;bottom:0;right:0;width:3.1cqw;height:3.1cqw;border:solid var(--v49-red);border-width:0 max(3px,.6cqw) max(3px,.6cqw) 0}
+.b1-map .b1-seal{position:absolute;top:13%;right:10%;padding:.26em .32em;font-size:clamp(10px,2cqw,19px);line-height:1.1;white-space:nowrap;color:var(--v49-red);border:2px solid currentColor;background:var(--v49-paper);transform:rotate(-7deg);box-shadow:1px 1px 0 var(--v49-ink)}
+.b1-map .b1-pulse{display:none}
+@media(prefers-reduced-motion:no-preference){[data-b1-dialog]:not([data-reduced-motion=true]) .b1-pulse{display:block;animation:b1-signal 1.9s ease-out infinite}}
+@keyframes b1-signal{0%{r:27px;opacity:1}90%,100%{r:55px;opacity:0}}
+@container(max-width:370px){.b1-map .b1-seal{padding:2px 1px;right:7%;top:15%;border-width:1px}}
