@@ -8,6 +8,10 @@ export interface IsmctsAdapter<Obs,SimState,Action> {
  determinize:(obs:Obs,rng:IsmctsPrng)=>SimState;
  currentActor:(state:SimState)=>string;
  getLegalActions:(state:SimState,actorId:string)=>Action[];
+ /** Opt in only when all root moves depend solely on the observation, never the sampled world. */
+ fixedRootLegalSet?:true;
+ /** Unique, bounded action keys by construction. Rollouts can use the move list directly. */
+ uniqueLegalActions?:true;
  step:(state:SimState,action:Action,rng:IsmctsPrng)=>SimState;
  evaluate:(state:SimState,actorId:string)=>number;
  actionKey:(action:Action)=>string;

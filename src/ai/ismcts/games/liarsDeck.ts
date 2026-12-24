@@ -10,7 +10,14 @@ const shapes=new Map<string,number[][]>();
 /** Rule-only subset indices carry no card identity. Preserve the original mask order. */
 function movesFor(hand:LiarCard[]):LiarAction[]{let devilMask=0;for(let i=0;i<hand.length;i++)if(hand[i]!.devil)devilMask|=1<<i;
  const key=`${hand.length}:${devilMask}`;let indices=shapes.get(key);if(!indices){indices=[];for(let mask=1;mask<1<<hand.length;mask++){const row:number[]=[];for(let i=0;i<hand.length;i++)if(mask&(1<<i))row.push(i);if(row.length<=3&&(!(mask&devilMask)||row.length===1))indices.push(row);}shapes.set(key,indices);}
- return indices.map(row=>({kind:'PLAY',cardIds:row.map(i=>hand[i]!.id)}));
+ const actions:LiarAction[]=[];
+ for(const row of indices){
+  const ids=[hand[row[0]!]!.id];
+  if(row.length>1)ids.push(hand[row[1]!]!.id);
+  if(row.length>2)ids.push(hand[row[2]!]!.id);
+  actions.push({kind:'PLAY',cardIds:ids});
+ }
+ return actions;
 }
 const decks=new Map<number,readonly LiarCard[]>();
 /** The twenty public deck slots depend only on the round. Each world owns copies. */
@@ -19,6 +26,9 @@ function deckFor(round:number){let cards=decks.get(round);if(!cards){const fresh
 function legal(s:LiarWorld,id:string):LiarAction[]{if(s.done||id!==s.turn)return [];const rows:LiarAction[]=s.pile&&s.pile.actorId!==id?[{kind:'CHALLENGE'}]:[];if(compulsory(s))return rows;
  return rows.concat(movesFor(s.hands[id]!));}
 export const liarIsmctsAdapter:IsmctsAdapter<LiarObservation,LiarWorld,LiarAction>={
+ // Each mask identifies one subset of distinct cards. Held cards, the last
+ // speaker and opponents' remaining card counts are known at the root.
+ fixedRootLegalSet:true,uniqueLegalActions:true,
  determinize(o,rng){
   const deck=deckFor(o.round),ownPlayed=o.ownPlayed??[];
   for(const c of [...o.ownHand,...ownPlayed]){const at=deck.findIndex(d=>d.id===c.id);if(at>=0)deck.splice(at,1);}
@@ -39,14 +49,18 @@ export const liarIsmctsAdapter:IsmctsAdapter<LiarObservation,LiarWorld,LiarActio
   const ids=o.actors.filter(p=>p.active).map(p=>p.id),pulls=Object.fromEntries(o.actors.map(p=>[p.id,p.pulls])),scores=Object.fromEntries(o.actors.map(p=>[p.id,p.score]));
   return {root:o.actorId,turn:o.actorId,table:o.tableRank,ids,hands,pile,pulls,bullets:Object.fromEntries(ids.map(id=>[id,pulls[id]!+Math.floor(rng()*(6-pulls[id]!))])),scores,initial:{...scores},dead:[],done:false,peek:o.peek?.hasFake??null};
  },currentActor:s=>s.turn,getLegalActions:legal,
- // PLAY replaces only the acting hand; all unchanged hand arrays remain read-only.
- step(state,a){const s:LiarWorld={...state,hands:{...state.hands},pulls:{...state.pulls},scores:{...state.scores},dead:[...state.dead]},id=s.turn;
+ // Copy only the fields written by this branch of the simulation.
+ step(state,a){const s:LiarWorld={...state},id=s.turn;
   if(a.kind==='CHALLENGE'){
+   s.pulls={...state.pulls};s.scores={...state.scores};s.dead=[...state.dead];
    const pile=s.pile!,truePile=pile.cards.every(c=>truth(c,s.table)),devil=pile.cards.length===1&&pile.cards[0]!.devil;
    const targets=devil?holdings(s).filter(n=>n!==pile.actorId):[truePile?id:pile.actorId];
    for(const target of targets){if(s.pulls[target]===s.bullets[target])s.dead.push(target);s.pulls[target]!++;}
    s.scores[devil||truePile?pile.actorId:id]!++;s.done=true;
-  }else{const cards=s.hands[id]!.filter(c=>a.cardIds.includes(c.id));s.hands[id]=s.hands[id]!.filter(c=>!a.cardIds.includes(c.id));s.pile={actorId:id,cards};s.peek=null;
+  }else{
+   const cards:LiarCard[]=[],held:LiarCard[]=[];
+   for(const card of state.hands[id]!)(a.cardIds.includes(card.id)?cards:held).push(card);
+   s.hands={...state.hands,[id]:held};s.pile={actorId:id,cards};s.peek=null;
    const index=s.ids.indexOf(id);for(let d=1;d<=s.ids.length;d++){const n=s.ids[(index+d)%s.ids.length]!;if(n!==id&&s.hands[n]!.length){s.turn=n;break;}}
    if(s.turn===id)s.turn=s.ids.find(n=>n!==id)??id;
   }return s;
@@ -54,10 +68,27 @@ export const liarIsmctsAdapter:IsmctsAdapter<LiarObservation,LiarWorld,LiarActio
  evaluate(s,id){if(s.dead.includes(id))return 0;const rivalDeaths=s.dead.length/(s.ids.length-1),score=s.scores[id]!-s.initial[id]!,risk=1/(6-s.pulls[id]!);
   return Math.max(.01,Math.min(.99,.5+score*.2+rivalDeaths*.25+(5-s.hands[id]!.length)*.018-(s.done?0:risk*.04)));},
  opponentPolicy(s,actions,rng,root,profile){const bluffRate=profile?readProfileMetrics(profile).bluffRate:.5,id=s.turn,challenge=actions.find(a=>a.kind==='CHALLENGE'),pile=s.pile;
-  let ownTrue=0;const values:Record<string,number>={};for(const c of s.hands[id]!){const real=truth(c,s.table);if(real)ownTrue++;values[c.id]=c.devil?3:real?1:-1.5;}const prior=.18+(pile?.cards.length??0)*.10+ownTrue*.03+(pile?.actorId===root?(bluffRate-.5)*.5:0),risk=1/(6-s.pulls[id]!);
+  const hand=s.hands[id]!;
+  let ownTrue=0;
+  for(const c of hand)if(truth(c,s.table))ownTrue++;
+  const prior=.18+(pile?.cards.length??0)*.10+ownTrue*.03+(pile?.actorId===root?(bluffRate-.5)*.5:0),risk=1/(6-s.pulls[id]!);
   if(challenge&&(compulsory(s)||rng()<prior-risk*.15))return challenge;
-  const plays=actions.filter((a):a is Extract<LiarAction,{kind:'PLAY'}>=>a.kind==='PLAY');if(!plays.length)return challenge!;
-  const ranked=plays.map(a=>({a,v:a.cardIds.length*2+a.cardIds.reduce((v,key)=>v+values[key]!,0)+rng()*2})).sort((a,b)=>b.v-a.v);return ranked[0]!.a;
+  // Identical draw order and stable first-on-tie semantics, without sorting
+  // every rollout or creating an object shape for each private hand.
+  let best=actions[0]!,max=-Infinity;
+  for(const action of actions){
+   if(action.kind!=='PLAY')continue;
+   let value=0;
+   for(const key of action.cardIds){
+    for(const card of hand)if(card.id===key){
+     value+=card.devil?3:truth(card,s.table)?1:-1.5;
+     break;
+    }
+   }
+   const score=action.cardIds.length*2+value+rng()*2;
+   if(score>max){max=score;best=action;}
+  }
+  return best;
  },actionKey:a=>a.kind==='CHALLENGE'?'CHALLENGE':a.cardIds.length===1?`P:${a.cardIds[0]}`:a.cardIds.length===2?`P:${a.cardIds[0]},${a.cardIds[1]}`:a.cardIds.length===3?`P:${a.cardIds[0]},${a.cardIds[1]},${a.cardIds[2]}`:`P:${a.cardIds.join(',')}`,actionTags:a=>a.kind==='CHALLENGE'?['callBluff']:['bluff','offense'],isTerminal:s=>s.done,
  informationKey:(s,root)=>JSON.stringify([s.turn,s.hands[root],s.ids.map(id=>s.hands[id]!.length),s.pile?.actorId,s.pile?.cards.length,s.pulls,s.scores,s.dead]),worldKey:s=>JSON.stringify([s.hands,s.pile,s.bullets])
 };

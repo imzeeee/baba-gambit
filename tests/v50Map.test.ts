@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {archiveProgress,INGREDIENTS,selectZone} from '../src/v50/archiveData';
-import {hotspotStyle,onPlate,parseFloorPlan,tracePassage,ZONE_IDS,ZONE_NAMES,zoneCode} from '../src/v50/mapData';
+import {hotspotStyle,onPlate,parseFloorPlan,storyMarker,ZONE_IDS,ZONE_NAMES,zoneCode} from '../src/v50/mapData';
 import {readColdroomLibrary,observeColdroom} from '../src/story/library';
 import {createConfiguredSeason} from '../src/season/engine';
 import {createSeasonConfig} from '../src/v2/types';
@@ -26,11 +26,23 @@ for(const [index,id] of ZONE_IDS.entries()){
     assert.equal(selectZone(id,'ArrowLeft'),ZONE_IDS[(index+6)%7]);
     assert.equal(archiveProgress(empty).cards[id].action,['stories','start','modes','challenge','receipts','stickers','sealed'][index]);
     for(const other of r.neighbors){
-      const path=tracePassage(plan,[id,other]);
-      assert.equal(path.length,3);
-      assert.deepEqual(path[0],onPlate(r.label));
-      assert.deepEqual(path[1],onPlate(plan.doors.find(d=>d.rooms.includes(id)&&d.rooms.includes(other))!.center));
+      const door=plan.doors.find(d=>d.rooms.includes(id)&&d.rooms.includes(other))!;
+      assert.ok(door&&!door.exterior);
+      assert.ok(plan.rooms.find(room=>room.id===other)!.neighbors.includes(id));
+      for(const {bbox} of plan.rooms.filter(room=>door.rooms.includes(room.id))){
+        const [x,y]=door.center;
+        assert.ok(x>=bbox.x-1e-7&&x<=bbox.x+bbox.width+1e-7);
+        assert.ok(y>=bbox.y-1e-7&&y<=bbox.y+bbox.height+1e-7);
+      }
     }
+  });
+  test('B1 single story pin stays within '+id+' and clear of its printed number',()=>{
+    const {bbox,label}=plan.rooms.find(room=>room.id===id)!;
+    const [x,y]=storyMarker(plan,id);
+    const [cx,cy]=onPlate(label);
+    assert.equal(x,cx);
+    assert.ok(x-24>bbox.x*1200&&x+24<(bbox.x+bbox.width)*1200);
+    assert.ok(y-24>bbox.y*740&&y+24<cy-22);
   });
 }
 for(const [index,corrupt] of [
@@ -39,12 +51,10 @@ for(const [index,corrupt] of [
   {rooms:raw.rooms.map((r:object,i:number)=>i?r:{...r,polygon:[[0,0],[0,1],[1,1]]})}
 ].entries())test('B1 rejects malformed map '+index,()=>assert.throws(()=>parseFloorPlan({...raw,...corrupt})));
 
-test('B1 route reaches the dock through tasting and never through the exterior shutter',()=>{
-  const path=tracePassage(plan,['Z04_duel','Z07_dock','Z07_dock']);
-  assert.equal(path.length,7);
-  assert.deepEqual(path.at(-1),onPlate(plan.rooms[6]!.label));
-  assert.deepEqual(path.at(-3),onPlate(plan.rooms[5]!.label));
-  assert.ok(!path.some(p=>p[0]===onPlate(plan.doors[7]!.center)[0]));
+test('B1 dock has one neighbor through tasting, exterior shutter is not a destination',()=>{
+  const dock=plan.rooms.find(room=>room.id==='Z07_dock')!;
+  assert.deepEqual(dock.neighbors,['Z06_tasting']);
+  assert.deepEqual(plan.doors.filter(d=>d.exterior).map(d=>d.rooms),[['Z07_dock']]);
 });
 test('B1 archive mirrors save day, five chef modifiers and true ending without granting it',()=>{
   const library=readColdroomLibrary({nodes:['prologue','eliminated','hidden_forgotten_root']});

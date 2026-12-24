@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {seasonLocation} from '../src/v50/location';
+import {storyZone} from '../src/v50/location';
 import {createPotatoStory,type PotatoSceneId} from '../src/story/potatoStory';
 import type {ZoneId} from '../src/v50/mapData';
 
@@ -16,17 +16,18 @@ for(const sceneId of Object.keys(locations) as PotatoSceneId[])test('B1 only the
   const storyState=createPotatoStory('test');
   storyState.queue=[{sceneId,line:0},{sceneId:'ending_dealer',line:0}];
   const before=JSON.stringify(storyState);
-  const location=seasonLocation({...initial,storyState});
-  assert.equal(location.zone,locations[sceneId]);
-  assert.equal(location.route.at(-1),location.zone);
-  if(location.zone!=='Z07_dock')assert.ok(!location.route.includes('Z07_dock'));
+  assert.equal(storyZone({...initial,storyState}),locations[sceneId]);
   assert.equal(JSON.stringify(storyState),before);
 });
-test('B1 normal and short seasons use public checkpoints only',()=>{
-  assert.deepEqual(seasonLocation(initial).route,['Z01_alley','Z02_screening']);
-  assert.deepEqual(seasonLocation({...initial,day:2}).route,['Z01_alley','Z02_screening','Z03_prep','Z02_screening']);
-  assert.equal(seasonLocation({...initial,finalStage:'FINAL'}).zone,'Z04_duel');
-  assert.equal(seasonLocation({...initial,phase:'SEASON_END',endReason:'HUMAN_ELIMINATED'}).zone,'Z05_fryer');
-  assert.equal(seasonLocation({...initial,phase:'SEASON_END',endReason:'CHAMPION'}).zone,'Z06_tasting');
-  assert.deepEqual(seasonLocation({...initial,phase:'SEASON_END',ending:'TRUE'}).route,['Z01_alley','Z02_screening','Z06_tasting','Z07_dock']);
+test('B1 classic lobby and endings identify only the current story zone',()=>{
+  assert.equal(storyZone(initial),'Z02_screening');
+  assert.equal(storyZone({...initial,finalStage:'FINAL'}),'Z04_duel');
+  assert.equal(storyZone({...initial,phase:'SEASON_END',endReason:'HUMAN_ELIMINATED'}),'Z05_fryer');
+  assert.equal(storyZone({...initial,phase:'SEASON_END',endReason:'CHAMPION'}),'Z06_tasting');
+  assert.equal(storyZone({...initial,phase:'SEASON_END',ending:'TRUE'}),'Z07_dock');
+});
+test('B1 days, prior events and pixel room coordinates never reconstruct a story route',()=>{
+  const storyState={...createPotatoStory('seen'),seenFirstBlood:true,seenMidPressure:true,seenFinalEve:true};
+  const later={...initial,day:5,storyState,exploration:{pixel:{roomId:'waiting_room',position:{x:480,y:340}}}};
+  assert.equal(storyZone(later),'Z02_screening');
 });

@@ -26,17 +26,30 @@ export const PIXEL_DOORS:Record<ColdroomRoomId,readonly PixelDoor[]>={
 };
 export function getPixelRoom(roomId:ColdroomRoomId){const top=roomId==='central_hall'?254:300,bottom=roomId==='central_hall'?438:PIXEL_FLOOR_BOTTOM;return {id:roomId,doors:PIXEL_DOORS[roomId],walkbounds:{x:100,y:top,width:770,height:bottom-top}};}
 const finite=(p:Point)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y);
+// One source for collision, path segment checks and the live plan. Bounds run
+// to the image edges. The two bottom door beams include their inner edges.
+type Cutout = readonly [left:number, top:number, right:number, bottom:number];
+export const PIXEL_CUTOUTS: Record<ColdroomRoomId, readonly Cutout[]> = {
+ central_hall:[[0,0,240,295],[0,382,225,540],[780,368,960,540]],
+ potato_box:[[0,0,280,350],[0,410,200,540],[820,415,960,540]],
+ shelf_alcove:[[700,0,960,330],[0,405,145,540],[810,410,960,540],[408,370,552,540]],
+ waiting_room:[[0,0,260,335],[0,410,190,540],[800,410,960,540],[420,382,540,540]],
+ kitchen_door:[[0,410,190,540],[790,410,960,540]]
+};
+export const TABLE_CLEARANCE = { ...PIXEL_TABLE.center, rx:PIXEL_TABLE.rx+16, ry:PIXEL_TABLE.ry+12 };
+
 export function pixelIsWalkable(roomId:ColdroomRoomId,p:Point):boolean {
  const b=getPixelRoom(roomId).walkbounds;
  if(!finite(p)||p.x<b.x||p.x>b.x+b.width||p.y<b.y||p.y>b.y+b.height)return false;
  if(roomId==='central_hall'){
-  if(((p.x-PIXEL_TABLE.center.x)/(PIXEL_TABLE.rx+16))**2+((p.y-PIXEL_TABLE.center.y)/(PIXEL_TABLE.ry+12))**2<1)return false;
-  if(p.x<240&&p.y<295||p.x<225&&p.y>382||p.x>780&&p.y>368)return false;
+  const {x,y,rx,ry}=TABLE_CLEARANCE;
+  if(((p.x-x)/rx)**2+((p.y-y)/ry)**2<1)return false;
  }
- if(roomId==='potato_box'&&(p.x<280&&p.y<350||p.x<200&&p.y>410||p.x>820&&p.y>415))return false;
- if(roomId==='shelf_alcove'&&(p.x>700&&p.y<330||p.x<145&&p.y>405||p.x>810&&p.y>410||p.x>=408&&p.x<=552&&p.y>=370))return false;
- if(roomId==='waiting_room'&&(p.x<260&&p.y<335||p.x<190&&p.y>410||p.x>800&&p.y>410||p.x>=420&&p.x<=540&&p.y>=382))return false;
- if(roomId==='kitchen_door'&&(p.x<190&&p.y>410||p.x>790&&p.y>410))return false;
+ for(const [left,top,right,bottom] of PIXEL_CUTOUTS[roomId]){
+  const beam=left>0 && right<PIXEL_ROOM_WIDTH;
+  if(beam ? p.x>=left&&p.x<=right&&p.y>=top&&p.y<=bottom
+          : p.x>left&&p.x<right&&p.y>top&&p.y<bottom)return false;
+ }
  return true;
 }
 export function nearestPixelWalkable(room:ColdroomRoomId,p:Point):Point {
@@ -47,9 +60,8 @@ export function movePixelWithCollision(room:ColdroomRoomId,position:Point,dx:num
 /** Analytic segment tests avoid sub-pixel corner cuts between navigation samples. */
 function lineClear(room:ColdroomRoomId,a:Point,b:Point){
  if(!pixelIsWalkable(room,a)||!pixelIsWalkable(room,b))return false;
- if(room==='central_hall'){const rx=PIXEL_TABLE.rx+16,ry=PIXEL_TABLE.ry+12,x=(a.x-480)/rx,y=(a.y-355)/ry,dx=(b.x-a.x)/rx,dy=(b.y-a.y)/ry,t=Math.max(0,Math.min(1,-(x*dx+y*dy)/(dx*dx+dy*dy||1)));if((x+dx*t)**2+(y+dy*t)**2<1-1e-10)return false;}
- const rects:Record<ColdroomRoomId,number[][]>={central_hall:[[0,0,240,295],[0,382,225,540],[780,368,960,540]],potato_box:[[0,0,280,350],[0,410,200,540],[820,415,960,540]],shelf_alcove:[[700,0,960,330],[0,405,145,540],[810,410,960,540],[408,370,552,540]],waiting_room:[[0,0,260,335],[0,410,190,540],[800,410,960,540],[420,382,540,540]],kitchen_door:[[0,410,190,540],[790,410,960,540]]};
- for(const[left,top,right,bottom]of rects[room]){let enter=0,leave=1,possible=true;for(const[p,d,min,max]of[[a.x,b.x-a.x,left,right],[a.y,b.y-a.y,top,bottom]]){if(Math.abs(d)<1e-12){if(p<=min||p>=max){possible=false;break;}}else{const t1=(min-p)/d,t2=(max-p)/d;enter=Math.max(enter,Math.min(t1,t2));leave=Math.min(leave,Math.max(t1,t2));if(enter>=leave-1e-12){possible=false;break;}}}if(possible&&enter<leave-1e-12){const t=(enter+leave)/2,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;if(x>left&&x<right&&y>top&&y<bottom)return false;}}
+ if(room==='central_hall'){const {rx,ry}=TABLE_CLEARANCE,x=(a.x-TABLE_CLEARANCE.x)/rx,y=(a.y-TABLE_CLEARANCE.y)/ry,dx=(b.x-a.x)/rx,dy=(b.y-a.y)/ry,t=Math.max(0,Math.min(1,-(x*dx+y*dy)/(dx*dx+dy*dy||1)));if((x+dx*t)**2+(y+dy*t)**2<1-1e-10)return false;}
+ for(const[left,top,right,bottom]of PIXEL_CUTOUTS[room]){let enter=0,leave=1,possible=true;for(const[p,d,min,max]of[[a.x,b.x-a.x,left,right],[a.y,b.y-a.y,top,bottom]]){if(Math.abs(d)<1e-12){if(p<=min||p>=max){possible=false;break;}}else{const t1=(min-p)/d,t2=(max-p)/d;enter=Math.max(enter,Math.min(t1,t2));leave=Math.min(leave,Math.max(t1,t2));if(enter>=leave-1e-12){possible=false;break;}}}if(possible&&enter<leave-1e-12){const t=(enter+leave)/2,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;if(x>left&&x<right&&y>top&&y<bottom)return false;}}
  return true;
 }
 export function findPixelPath(room:ColdroomRoomId,from:Point,to:Point):Point[]{

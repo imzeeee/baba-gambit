@@ -47,28 +47,8 @@ export function hotspotStyle({bbox:{x,y,width,height},polygon}:Room) {
 }
 export function onPlate([x,y]:Point):Point {return [x*1200,y*740];}
 
-// Join recorded stops through real thresholds. A pass-through does not unlock a stop.
-export function tracePassage(plan:FloorPlan,stops:readonly ZoneId[]):Point[] {
-  const room=(id:ZoneId)=>plan.rooms.find(r=>r.id===id)!;
-  const points:Point[]=[];
-  let last:ZoneId|undefined;
-  for(const stop of stops) {
-    if(!last)points.push(onPlate(room(stop).label));
-    else if(last!==stop) {
-      const paths:ZoneId[][]=[[last]],seen=new Set([last]);
-      for(const path of paths) {
-        const end=path[path.length-1]!;
-        if(end===stop) {
-          for(let i=1;i<path.length;i++) {
-            const door=plan.doors.find(d=>d.rooms.includes(path[i-1]!)&&d.rooms.includes(path[i]!))!;
-            points.push(onPlate(door.center),onPlate(room(path[i]!).label));
-          }
-          break;
-        }
-        for(const id of room(end).neighbors)if(!seen.has(id)){seen.add(id);paths.push([...path,id]);}
-      }
-    }
-    last=stop;
-  }
-  return points;
+/** Keep the marker clear of the printed room number on both plates. */
+export function storyMarker(plan:FloorPlan, selected:ZoneId):Point {
+  const [x,y]=onPlate(plan.rooms.find(room=>room.id===selected)!.label);
+  return [x,y-56];
 }

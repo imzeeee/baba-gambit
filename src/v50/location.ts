@@ -21,9 +21,10 @@ export const SCENE_ZONE: Record<PotatoSceneId, ZoneId> = {
   ending_speedrun_fries: 'Z05_fryer',
 };
 
-type Progress = Pick<SeasonState, 'day' | 'phase' | 'finalStage' | 'endReason' | 'ending' | 'storyState'>;
+type Progress = Pick<SeasonState, 'phase' | 'finalStage' | 'endReason' | 'ending' | 'storyState'>;
 
-function currentZone(season: Progress):ZoneId {
+/** The story marks one building zone. Roaming positions live in the five pixel rooms. */
+export function storyZone(season: Progress):ZoneId {
   const story = season.storyState;
   const current = story?.queue[0]?.sceneId;
   if (current) return SCENE_ZONE[current];
@@ -36,21 +37,4 @@ function currentZone(season: Progress):ZoneId {
   }
   if (season.finalStage === 'FINAL' || season.phase === 'OVERRIDE' || season.phase === 'DAY6_OVERRIDE') return 'Z04_duel';
   return 'Z02_screening';
-}
-
-/** Reconstruct the route from public, run-scoped story flags, never account-wide unlocks or a new save field. */
-export function seasonLocation(season: Progress): {zone: ZoneId; route: ZoneId[]} {
-  const story = season.storyState;
-  const zone = currentZone(season);
-  const route:ZoneId[] = ['Z01_alley'];
-  const stop = (id:ZoneId) => {if (route.at(-1) !== id) route.push(id);};
-  if (zone === 'Z01_alley') return {zone, route};
-  stop('Z02_screening');
-  if (story?.queue[0]?.sceneId === 'prologue_coldroom') return {zone, route};
-  if (zone === 'Z03_prep' || (story?.seenFirstBlood ?? season.day > 1)) stop('Z03_prep');
-  if (zone === 'Z03_prep') return {zone, route};
-  if (story?.seenMidPressure || story?.seenFinalEve) stop('Z04_duel');
-  if (zone === 'Z07_dock') stop('Z06_tasting');
-  stop(zone);
-  return {zone, route};
 }

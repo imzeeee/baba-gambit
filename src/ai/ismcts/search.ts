@@ -16,11 +16,17 @@ export function searchIsmcts<Obs,State,Action>(obs:Obs,adapter:IsmctsAdapter<Obs
  if(!options.actorId||!Number.isSafeInteger(iterations)||iterations<1||iterations>10000||!Number.isSafeInteger(maxDepth)||maxDepth<1||maxDepth>32||!Number.isFinite(exploration)||exploration<0)throw Error('Search requires a bounded fixed iteration/depth budget and a root actor.');
  const tree=node<Action>('',null),informationSets=new Map<string,Node<Action>>(),roots=new Map<string,Action>(),worldFingerprints:string[]=[],profile=tier==='rookie'?undefined:options.profile;let digest=2166136261,nodes=1;
  if(options.rootActions)for(const action of options.rootActions){const key=adapter.actionKey(action);if(!key)throw Error('Immediate legal actions need stable keys.');roots.set(key,action);}
+ let fixedRoot:Map<string,Action>|undefined;
  for(let iteration=0;iteration<iterations;iteration++){
   let state=adapter.determinize(obs,options.rng),current=tree,depth=0,expanded=false;const path=[tree];
   const signature=adapter.worldKey?adapter.worldKey(state):JSON.stringify(state);if(typeof signature!=='string')throw Error('Generated worlds need deterministic signatures.');const fingerprint=hex(hash(signature));digest=hash(fingerprint,digest);if(options.collectWorlds)worldFingerprints.push(fingerprint);
   if(adapter.currentActor(state)!==options.actorId)throw Error('An ISMCTS observation must describe the acting seat.');
-  const firstLegal=legalMap(adapter,state,options.actorId);if(iteration===0&&!options.rootActions)for(const [key,action]of firstLegal)roots.set(key,action);
+  const firstLegal=fixedRoot??legalMap(adapter,state,options.actorId);
+  if(iteration===0&&!options.rootActions)for(const [key,action]of firstLegal)roots.set(key,action);
+  if(!fixedRoot){
+   for(const key of firstLegal.keys())if(!roots.has(key))firstLegal.delete(key);
+   if(adapter.fixedRootLegalSet)fixedRoot=firstLegal;
+  }
   while(depth<maxDepth&&!(adapter.isTerminal?.(state)??false)){
    if(depth>0&&adapter.informationKey){
     const observerKey=adapter.informationKey(state,options.actorId);if(typeof observerKey!=='string'||observerKey.length>2000)throw Error('Observer information keys must be bounded strings.');
@@ -30,7 +36,6 @@ export function searchIsmcts<Obs,State,Action>(obs:Obs,adapter:IsmctsAdapter<Obs
     const key=JSON.stringify([depth,adapter.currentActor(state),observerKey]);let information=informationSets.get(key);if(!information){information=node<Action>(key,null);informationSets.set(key,information);nodes++;}current=information;path.push(current);
    }
    const actor=adapter.currentActor(state),legal=depth===0?firstLegal:legalMap(adapter,state,actor);
-   if(depth===0)for(const key of legal.keys())if(!roots.has(key))legal.delete(key);
    if(!legal.size)break;
    const available:Node<Action>[]=[],unexpanded:{key:string;action:Action}[]=[];
    for(const [key,action]of legal){const child=current.children.get(key);if(child){child.availability++;available.push(child);}else unexpanded.push({key,action});}
@@ -45,9 +50,14 @@ export function searchIsmcts<Obs,State,Action>(obs:Obs,adapter:IsmctsAdapter<Obs
    if(expanded)break;
   }
   while(depth<maxDepth&&!(adapter.isTerminal?.(state)??false)){
-   const actor=adapter.currentActor(state),actions=[...legalMap(adapter,state,actor).values()];if(!actions.length)break;
+   const actor=adapter.currentActor(state);
+   const actions=adapter.uniqueLegalActions?adapter.getLegalActions(state,actor):[...legalMap(adapter,state,actor).values()];
+   if(!actions.length)break;
    const action=actor!==options.actorId&&adapter.opponentPolicy?adapter.opponentPolicy(state,actions,options.rng,options.actorId,profile):rolloutAction(actions,options.rng,options.difficulty,adapter.actionTags,profile,actor!==options.actorId);
-   const key=adapter.actionKey(action);if(!actions.some(a=>adapter.actionKey(a)===key))throw Error('Rollout policy returned an unavailable action.');
+   if(!actions.includes(action)){
+    const key=adapter.actionKey(action);
+    if(!actions.some(a=>adapter.actionKey(a)===key))throw Error('Rollout policy returned an unavailable action.');
+   }
    state=adapter.step(state,action,options.rng);depth++;
   }
   const value=reward(adapter.evaluate(state,options.actorId));for(const visited of path){visited.visits++;visited.totalReward+=value;}
