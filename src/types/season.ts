@@ -21,6 +21,9 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  /** Private campaign evidence. Never spread into a match actor or AI observation. */
+  judas?: import('../narrative/judasCase').JudasCase;
+  mystery?: import('../narrative/coldroomMystery').ColdroomMystery;
   /** Presentation-only, optional for every historical save. */
   exploration?: import('../coldroom/exploreState').ColdroomExploreState;
   /** Unique physical run receipt when a shared challenge uses a stable rule-session salt. */

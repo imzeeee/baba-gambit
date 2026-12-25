@@ -11,7 +11,7 @@ const j=JSON.stringify;
 const plan=JSON.parse(readFileSync(new URL('../../public/art/map/map-hotspots.json',import.meta.url),'utf8'));
 const files=[plan.image,plan.compactImage,'map-hotspots.json'].map(name=>'art/map/'+name);
 const viewports=[[1440,900],[1280,720],[1280,800],[390,844],[320,844]];
-const report={version:'5.0.0',production:true,checks:[],screenshots:[],consoleErrors:[]};
+const report={version:'5.1.0',production:true,checks:[],screenshots:[],consoleErrors:[]};
 let browser,server,base,context='准备';
 function check(name,ok,details) {
   report.checks.push({context,name,ok,...(details!==undefined?{details}:{})});
@@ -400,7 +400,7 @@ const rows=viewports.map(([w,h])=>{
   return `| ${w} × ${h} | ${w<768?'精简':'工程'} | ${Math.min(...targets.map(n=>n.height)).toFixed(2)} px | ${Math.max(...targets.map(n=>n.error)).toFixed(3)} px | ${walk.count} | ${error.toFixed(4)} px | ${checks.length} |`;
 });
 const summary=[
-  '# v5.0.0 · 五房实时定位与 B1 档案验收','',
+  '# v5.1.0 · 五房实时定位与 B1 档案验收','',
   `隔离 Chrome 无头巡检通过 ${report.checks.length} 项断言，控制台错误 ${report.consoleErrors.length} 条。使用 dist/ 生产构建，模拟 GitHub Pages 的 /baba-gambit/ 子路径。最大 JS 分包 ${(report.maxJs.bytes/1000).toFixed(2)} kB。`,'',
   '| 视口 | 蓝图 | 最小热区高度 | 蓝图热区最大偏差 | 连续移动采样帧 | 红点最大偏差 | 断言 |','|---|---|---:|---:|---:|---:|---:|',...rows,'',
   '- 通过首页入口点击七区，实测方向键、1–7、Enter、空格、Esc、四个快捷标签及旧版手账。核对空档、已有存档、封存与通关档案的不同去向。',

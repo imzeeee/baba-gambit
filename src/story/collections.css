@@ -6,3 +6,8 @@
 .ingredient-banter-rail{min-width:0;margin:0 0 10px}.ingredient-banter-rail .ingredient-banter{max-height:min(310px,43dvh)}.ingredient-banter-rail .ingredient-banter-pair{grid-template-columns:minmax(0,1fr)}.ingredient-banter-rail .ingredient-banter-line+.ingredient-banter-line{border-left:0;border-top:1px dashed var(--ink-line);padding:6px 0 1px}
 .ingredient-banter-preview-dock{position:fixed;z-index:19000;left:50%;top:50%;transform:translate(-50%,-50%);width:min(760px,calc(100vw - 32px));padding:10px;background:var(--paper-canvas);border:2px solid var(--ink);border-radius:8px;box-shadow:3px 4px 0 var(--ink-line)}
 @media(max-width:600px){.coldroom-banter-portraits svg,.coldroom-unseen-food{height:90px}.ingredient-banter-preview-dock{width:calc(100vw - 16px)}.ingredient-banter-rail .ingredient-banter{max-height:290px}}
+.mystery-collection [data-mystery-slot]{min-width:0;padding:12px;border:2px solid #161210;border-radius:2px;background:#ebe0ca;color:#161210;display:grid;gap:10px;align-content:start}
+.mystery-collection [data-mystery-slot] b{font:16px/1.4 var(--font-display);border-left:5px solid #d99b38;padding-left:7px}
+.mystery-collection [data-mystery-slot][data-unlocked=true] b{border-color:#c94a38}
+.mystery-collection [data-mystery-slot] div{display:flex;gap:6px;flex-wrap:wrap}
+.mystery-collection [data-mystery-slot] button{min-height:44px}

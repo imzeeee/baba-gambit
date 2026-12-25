@@ -1,3 +1,5 @@
+import {isFinalEve,isMysteryRun} from '../../narrative/coldroomMystery';
+import {withJudasTactics} from '../../narrative/judasAi';
 import {lazy,Suspense} from 'react';
 import {useExplorePreferences} from '../../coldroom/preferences';
 const ColdroomExploreView=lazy(()=>import('../../coldroom/ColdroomExploreView'));
@@ -78,11 +80,12 @@ function NpcDuel(){const id=useSeasonStore(s=>s.season.deathGameId??'blackAndWhi
 export default function SeasonView({ debugUnlocked = false }: { onRestart?: () => void; debugUnlocked?: boolean }) {
   const { season, error, act, purchaseImmunity, enterMain, simulateMain, nominate, burn, complete, advance, setDeveloperSkipMain, completeMain, burnMain,
     nightAttempts, beginTerminal, failTerminal, claimTerminal, redeemCard, startNightPreview, startEndingPreview,
-    runtimeSnapshots, nightRuntimes, checkpointRuntime, checkpointNight, loadEpoch, chooseDeath, recordTableSignal } = useSeasonStore();
+    runtimeSnapshots, nightRuntimes, checkpointRuntime, checkpointNight, loadEpoch, chooseDeath, recordTableSignal, debugSession } = useSeasonStore();
   const exploreView=useExplorePreferences(state=>state.view);
   const overrideCode = useMetaStore((state) => state.overrideCode);
+  const [nightWalk,setNightWalk]=useState(false);
   const [terminalOpen, setTerminalOpen] = useState(false);
-  useEffect(() => { setTerminalOpen(false); }, [season.sessionId, season.day, season.phase]);
+  useEffect(() => { setTerminalOpen(false);setNightWalk(false); }, [season.sessionId, season.day, season.phase]);
   const [selectedId, setSelectedId] = useState('lin-mo');
   const [scope, setScope] = useState<AllianceContract['scope']>('NO_ATTACK');
   const [rumorId, setRumorId] = useState('su-wan');
@@ -108,6 +111,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const cards = season.blackBoxCards ?? [];
   const canRedeem = ['PRE_MATCH_SOCIAL', 'ELIMINATION_PICK', 'NIGHT_SHIFT'].includes(season.phase) && human.isAlive;
 
+  if(isNight&&nightWalk&&isMysteryRun(season))return <Suspense fallback={<p>正在推开冷库门…</p>}><ColdroomExploreView key={loadEpoch} onClose={()=>setNightWalk(false)}/></Suspense>;
   if (season.phase === 'OVERRIDE') return <OverrideFlow />;
   if (season.phase === 'SEASON_END') return <section className="release-ending-frame"><SeasonLocation season={season}/><SeasonEnding /><details className="release-ending-records"><summary>公开履历与战场回看</summary><div><BehaviorLedger /><SeasonReview season={season} runtimes={runtimeSnapshots}/></div></details></section>;
   const mainId = getSeasonMainGameId(season);
@@ -117,7 +121,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const mainTitle = getSeasonMainGameTitle(season);
   const duelToken = `${season.sessionId}-duel-${season.duelId}`;
   const currentEpoch = () => useSeasonStore.getState().loadEpoch === loadEpoch;
-  const mainContext:MainMatchInitContext={players:alive,contracts:season.contracts,relationships:season.relationships,socialSignals:season.socialSignals,day:season.day,matchId:season.mainMatchId,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`main-${season.day}`),modifier:season.activeModifier,profileSnapshot:season.profileSnapshot,m2Enabled:Boolean(season.m2)};
+  const mainContext:MainMatchInitContext={players:withJudasTactics(season,alive,debugSession),contracts:season.contracts,relationships:season.relationships,socialSignals:season.socialSignals,day:season.day,matchId:season.mainMatchId,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`main-${season.day}`),modifier:season.activeModifier,profileSnapshot:season.profileSnapshot,m2Enabled:Boolean(season.m2)};
   const mainPlugin=getMainPlugin(mainId);
   const mountedMain=season.phase==='MAIN_MATCH'&&mainContext.modifier&&mainPlugin.onModifierMount?mainPlugin.onModifierMount(mainContext,mainContext.modifier):mainContext;
 
@@ -126,7 +130,8 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
 
   if (isHumanDuel) {
     const plugin=getDeathPlugin(season.deathGameId??'blackAndWhite');
-    const context:DeathMatchInitContext={players:season.players.filter(p=>season.eliminationPair!.includes(p.id)),contracts:visibleContracts,day:season.day,matchId:duelToken,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`death-${season.duelId}`),profileSnapshot:season.profileSnapshot,modifier:season.activeModifier};
+    const pair=season.players.filter(p=>season.eliminationPair!.includes(p.id));
+    const context:DeathMatchInitContext={players:withJudasTactics(season,pair,debugSession),contracts:visibleContracts,day:season.day,matchId:duelToken,difficulty:chefAiDifficulty(season.config),rngSeed:deriveRngSeed(season.rngSeed??1,`death-${season.duelId}`),profileSnapshot:season.profileSnapshot,modifier:season.activeModifier};
     const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;
     return <><ModifierBanner modifier={mounted.modifier}/><PsychMatchHost key={`${duelToken}-${loadEpoch}`} gameId={plugin.id} matchId={duelToken} scopeId={season.sessionId} players={mounted.players} day={season.day} seed={mounted.rngSeed??1} difficulty={chefAiDifficulty(season.config)} relationships={season.relationships} modifier={season.activeModifier} book={season.intrigue?.book} runtime={runtimeSnapshots[duelToken]} onCheckpoint={runtime=>checkpointRuntime(runtime,loadEpoch)}>{binding=><DeathMatch
       key={binding.mountKey}
@@ -182,7 +187,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
       {season.phase === 'DEATH_MATCH' && <NpcDuel key={`${season.sessionId}-${season.duelId}`} />}
       {season.phase === 'DEATH_MATCH_SELECT' && <DeathGameSelection key={`${season.sessionId}:${season.duelId}:${loadEpoch}`} season={season} onChoose={chooseDeath}/>}
 
-      {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.slice(-1).map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></section>}
+      {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.slice(-1).map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><div className="mystery-night-actions">{isMysteryRun(season)&&<button type="button" className="button" data-night-roam onClick={()=>setNightWalk(true)}>{isFinalEve(season)?"终局前夜 · 回冷库复查":"夜巡冷库"}</button>}<button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></div></section>}
 
     </PhaseFrame>;
   }

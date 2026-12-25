@@ -1,0 +1,32 @@
+.mystery-social {
+  border: 2px solid #161210;
+  margin: 6px 0 12px;
+  padding: 7px;
+  color: #ebe0ca;
+  background: #161210;
+  font: 14px/1.4 var(--font-display, monospace);
+}
+.mystery-social > header { color: #d99b38; margin-bottom: 5px; }
+.mystery-social > header small { margin-left: 6px; color: #ebe0ca; }
+.mystery-social-actions { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
+.mystery-social .mystery-social-actions > button {
+  min-height: 44px;
+  min-width: 0;
+  border: 2px solid #ebe0ca;
+  border-left: 5px solid #c94a38;
+  border-radius: 1px;
+  background: #ebe0ca;
+  color: #161210;
+  font: inherit;
+  padding: 5px 7px;
+  text-align: left;
+  white-space: normal;
+}
+.mystery-social .mystery-social-actions > button:disabled { opacity: .75; }
+.mystery-social .mystery-social-actions > button:is(:hover, :focus-visible):enabled { border-color: #d99b38; }
+.mystery-social-actions small, .mystery-social > output {
+  display: block;
+  margin-top: 3px;
+  color: inherit;
+  font: 12px/1.5 var(--font-body, sans-serif);
+}

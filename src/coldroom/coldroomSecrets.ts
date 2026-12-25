@@ -9,18 +9,18 @@ export interface SecretContext {stage:SecretStage;qualityId?:BackgroundId;elimin
 export const SECRET_ROOM_NAMES:Readonly<Record<SecretRoomId,string>>={central_hall:'中央筛选大厅',shelf_alcove:'货架暗角',waiting_room:'死斗候场小黑屋',kitchen_door:'后厨磨砂玻璃门',potato_box:'NO.09 的储物纸箱'};
 export type SecretIconId='scale'|'soil'|'mirror'|'photos'|'poster'|'vent'|'napkin'|'scratches'|'toothpick'|'menu'|'claw'|'memo';
 export const COLDROOM_SECRETS=[
-  {id:'egg_market_scale',roomId:'potato_box',title:'偏心菜场老秤',hint:'纸箱旁，有个不肯挪窝的指针。',minStage:0,icon:'scale',body:'称重指针永远停在“特价 1.8 元/斤”，底座贴着“嫌轻的请自带泥巴”。'},
-  {id:'egg_damp_soil',roomId:'potato_box',title:'箱底半撮湿泥',hint:'箱底还藏着一点雨后的气味。',minStage:0,icon:'soil',body:'从破塑料袋带进来的最后一点泥土，闻起来像雨夜马路边的自由。'},
-  {id:'egg_box_mirror',roomId:'potato_box',title:'缺角化妆小镜',hint:'角落有一道不完整的反光。',minStage:0,icon:'mirror',body:''},
-  {id:'egg_photo_wall',roomId:'central_hall',title:'历届淘汰照片墙',hint:'墙上整整齐齐，空位也很体面。',minStage:0,icon:'photos',body:''},
-  {id:'egg_rule_poster',roomId:'central_hall',title:'泛黄入库须知',hint:'红墨遮住了须知的后半句。',minStage:0,icon:'poster',body:'印着“严禁在顶灯下超过 72 小时”，但后半句“否则可能产生不可食用的……”被红墨水涂掉了。'},
-  {id:'egg_vent_draft',roomId:'shelf_alcove',title:'嗡嗡冷风口',hint:'顺着低低的节拍，找一片枯叶。',minStage:0,icon:'vent',body:'贴耳能听见微弱的冷库压缩机节拍，风口铁网上卡着一根前任卷心菜留下的枯叶。'},
-  {id:'egg_alliance_napkin',roomId:'shelf_alcove',title:'揉皱的盟约餐巾纸',hint:'长椅底下，有张番茄酱笔迹的纸。',minStage:0,icon:'napkin',body:'上面用番茄酱歪歪扭扭写着“本轮绝不互相点名”，落款处被人划掉了三个名字。'},
-  {id:'egg_wall_scratches',roomId:'waiting_room',title:'墙角正字抓痕',hint:'低处的墙面，似乎有人认真数过。',minStage:0,icon:'scratches',body:'密密麻麻划了六个“正”字，最底下留着一行小字：“别信紫皮洋葱的眼泪，也别信嫩豆腐说自己不会玩。”'},
-  {id:'egg_lucky_toothpick',roomId:'waiting_room',title:'折断的幸运牙签',hint:'灯下那根小木棍，曾被当作好运。',minStage:0,icon:'toothpick',body:'不知道哪届选手落下的护身符，旁边写着“抽死斗前拜一拜，至少不会抽到轮盘”。'},
-  {id:'egg_torn_menu',roomId:'kitchen_door',title:'门缝撕碎的今日菜单',hint:'门缝里夹着半张带油渍的纸角。',minStage:0,icon:'menu',body:'半张法文手写纸角，隐约可见“主菜：极度焦虑风味……”，后半截沾满油渍。'},
-  {id:'egg_claw_shadow',roomId:'kitchen_door',title:'磨砂玻璃上的白手套影',hint:'灯光再亮一些，玻璃上也许会有动静。',minStage:1,icon:'claw',body:'顶灯渐亮后门后偶尔掠过戴白手套的机械夹剪影，伴随着节拍器般的磨刀声。'},
-  {id:'egg_sprout_memo',roomId:'kitchen_door',title:'被丢弃的质检警告条',hint:'更亮的灯下，门边有一条褪色纸屑。',minStage:2,icon:'memo',body:'印着红章《高光储存风险提示：块茎类若出现绿斑与新芽，请立即远离餐桌》，角落手写着“管他呢，反正土豆活不到最后”。'},
+  {id:'egg_market_scale',roomId:'potato_box',title:'老红台秤',hint:'纸箱旁，有个不肯挪窝的指针。',minStage:0,icon:'scale',body:'称重指针永远停在“特价 1.8 元/斤”，底座贴着“嫌轻的请自带泥巴”。'},
+  {id:'egg_damp_soil',roomId:'potato_box',title:'墙角湿泥与旧纸板',hint:'箱底还藏着一点雨后的气味。',minStage:0,icon:'soil',body:'从破塑料袋带进来的最后一点泥土，闻起来像雨夜马路边的自由。'},
+  {id:'egg_box_mirror',roomId:'potato_box',title:'裂纹小镜子',hint:'角落有一道不完整的反光。',minStage:0,icon:'mirror',body:''},
+  {id:'egg_photo_wall',roomId:'central_hall',title:'历届冠军照片墙',hint:'墙上整整齐齐，空位也很体面。',minStage:0,icon:'photos',body:''},
+  {id:'egg_rule_poster',roomId:'central_hall',title:'《入库须知》油渍海报',hint:'一滴油正巧落在动词前。',minStage:0,icon:'poster',body:'“免　烹登记”中间有个油圈。纸上还写着“严禁擦拭公文，尤其是那个圈”。'},
+  {id:'egg_vent_draft',roomId:'shelf_alcove',title:'冷风口老芽薯',hint:'顺着低低的节拍，找一片枯叶。',minStage:0,icon:'vent',body:'铁网后伸出一根老芽。“规矩我有一份。先亮匹斯，别拿纽扣糊弄我。”'},
+  {id:'egg_alliance_napkin',roomId:'shelf_alcove',title:'沾油餐巾纸',hint:'长椅旁的木箱上，有张沾番茄酱的纸。',minStage:0,icon:'napkin',body:'上面用番茄酱歪歪扭扭写着“本轮绝不互相点名”，落款处被人划掉了三个名字。'},
+  {id:'egg_wall_scratches',roomId:'waiting_room',title:'墙面抓痕与撕碎条码',hint:'低处的墙面，似乎有人认真数过。',minStage:0,icon:'scratches',body:'密密麻麻划了六个“正”字，最底下留着一行小字：“别信紫皮洋葱的眼泪，也别信嫩豆腐说自己不会玩。”'},
+  {id:'egg_lucky_toothpick',roomId:'waiting_room',title:'试熟牙签',hint:'灯下那根小木棍，曾被当作好运。',minStage:0,icon:'toothpick',body:'不知道哪届选手落下的护身符，旁边写着“抽死斗前拜一拜，至少不会抽到轮盘”。'},
+  {id:'egg_torn_menu',roomId:'kitchen_door',title:'门缝菜单与溢价回执',hint:'门缝里夹着半张带油渍的纸角。',minStage:0,icon:'menu',body:'半张法文手写纸角，隐约可见“主菜：极度焦虑风味……”，后半截沾满油渍。'},
+  {id:'egg_claw_shadow',roomId:'kitchen_door',title:'磨砂玻璃手套影',hint:'玻璃背后，谁在打手势？',minStage:0,icon:'claw',body:'一只手套贴着玻璃，食指点了点名册。隔壁说，这是在数客人。'},
+  {id:'egg_sprout_memo',roomId:'central_hall',title:'中央圆桌底刻痕',hint:'低头看看桌沿下面。',minStage:0,icon:'memo',body:'桌底刻着一排座号，每行最后都画了只盘子。刻工把九画得像个勺。'},
 ] as const satisfies readonly {id:string;roomId:SecretRoomId;title:string;hint:string;minStage:SecretStage;icon:SecretIconId;body:string}[];
 export type SecretId=typeof COLDROOM_SECRETS[number]['id'];
 export type ColdroomSecret=typeof COLDROOM_SECRETS[number];

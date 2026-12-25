@@ -1,9 +1,10 @@
-import type {PotatoSceneId} from '../story/potatoStory';
+import type {PotatoFrameId} from '../story/potatoStory';
+import {isMysteryNode} from '../story/mysteryEndings';
 import type {SeasonState} from '../types/season';
 import type {ZoneId} from './mapData';
 
 /** Only the active frame counts. Multiple endings and intermissions can already be queued. */
-export const SCENE_ZONE: Record<PotatoSceneId, ZoneId> = {
+export const SCENE_ZONE: Record<PotatoFrameId, ZoneId> = {
   prologue_fall: 'Z01_alley',
   prologue_coldroom: 'Z02_screening',
   intermission_first_blood: 'Z03_prep',
@@ -19,6 +20,10 @@ export const SCENE_ZONE: Record<PotatoSceneId, ZoneId> = {
   ending_root_rejected: 'Z06_tasting',
   ending_root_sprout: 'Z06_tasting',
   ending_speedrun_fries: 'Z05_fryer',
+  mystery_plated: 'Z06_tasting',
+  mystery_inspector: 'Z02_screening',
+  mystery_exit: 'Z07_dock',
+  mystery_exit_ally: 'Z07_dock',
 };
 
 type Progress = Pick<SeasonState, 'phase' | 'finalStage' | 'endReason' | 'ending' | 'storyState'>;
@@ -29,6 +34,8 @@ export function storyZone(season: Progress):ZoneId {
   const current = story?.queue[0]?.sceneId;
   if (current) return SCENE_ZONE[current];
   if (season.phase === 'SEASON_END') {
+    const receipt = story?.unlockedStoryNodes.find(isMysteryNode);
+    if (receipt) return SCENE_ZONE[receipt];
     if (season.endReason === 'HUMAN_ELIMINATED' || season.ending === 'MIRROR_DEFEAT') return 'Z05_fryer';
     if (story?.unlockedStoryNodes.includes('hidden_forgotten_root')) return 'Z06_tasting';
     if (story?.unlockedStoryNodes.some(node => node === 'victory' || node === 'hidden_uprising') ||

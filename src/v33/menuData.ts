@@ -4,7 +4,7 @@ import {BACKGROUNDS,getBackgroundPresentation} from '../v32/backgrounds';
 
 /** Optional relative cover path, for example './art/title-cover.png'. Missing art keeps the drawn room. */
 export const TITLE_ART_OVERRIDES:{cover?:string}={};
-export interface ContinueTitleMeta {day:number;background?:unknown;pieces:number}
+export interface ContinueTitleMeta {revised?:boolean;day:number;background?:unknown;pieces:number}
 export const TITLE_ACTIONS=['continue','new','saves','modes','archives'] as const;
 /** Read display metadata from the original save fields without activating a build. */
 export function getSeasonBackgroundPresentation(season:Pick<SeasonState,'background'|'players'|'presentation'>|undefined) {

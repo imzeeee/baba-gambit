@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import CaseArchive,{ArchiveTabs,type ArchiveSection,type CaseArchiveProps} from '../v33/CaseArchive';
-import ColdroomArchive,{EndingCollection} from '../story/ColdroomArchive';
+import ColdroomArchive,{EndingCollection,MysteryCollection} from '../story/ColdroomArchive';
 import {useColdroomLibrary} from '../story/library';
 import {coldroomSecretContext} from '../coldroom/coldroomSecrets';
 import {getSeasonBackgroundPresentation} from '../v33/menuData';
@@ -24,7 +24,7 @@ export default function ArchiveDesk(props:Props){
   const [plan,setPlan]=useState<FloorPlan>();
   const desk=useRef<HTMLDivElement>(null);
   const library=useColdroomLibrary(s=>s.data);
-  const {cards,cleared,foods,results,wins,losses,rate,eliminated}=archiveProgress({...props,library});
+  const {cards,cleared,dockNode,foods,results,wins,losses,rate,eliminated}=archiveProgress({...props,library});
   const card=cards[zone];
   const choose=(id:ZoneId)=>{
     setHint(false);setZone(id);
@@ -37,7 +37,7 @@ export default function ArchiveDesk(props:Props){
       case 'challenge':return props.onChallenge();
       case 'modes':return props.onModes();
       case 'sealed':return setHint(true);
-      case 'finale':return props.onPotatoReplay?.('victory');
+      case 'finale':return props.onPotatoReplay?.(dockNode);
       default: setPage(card.action);
     }
   };
@@ -80,7 +80,7 @@ export default function ArchiveDesk(props:Props){
           <header><b>{zoneCode(zone)}</b><span>{card.status}</span></header>
           <h3>{ZONE_NAMES[zone]}</h3>
           <div className="b1-stat">{card.stat}</div>
-          <p>{hint?'出库核验未通过。请以 NO.09 赢得常规主线冠军，完成真结局后再来。':card.info}</p>
+          <p>{hint?'出库核验未通过。向冷风口打听退仓条款，留意终局前夜的湿泥，夺冠后核验真结局。':card.info}</p>
           <nav className="b1-passages" aria-label="相邻通道">
             <span>相邻通道</span>
             {plan?.rooms.find(r=>r.id===zone)?.neighbors.map(id=>
@@ -92,7 +92,7 @@ export default function ArchiveDesk(props:Props){
       <div className="b1-guide"><span>方向键 / 1–7　选区</span><span>Enter / 空格　进入</span><span>Esc　返回</span></div>
       <ArchiveTabs onSelect={legacy}/>
     </>}
-    {page==='stories'&&<ColdroomArchive secretContext={coldroomSecretContext(props.season)}
+    {page==='stories'&&<ColdroomArchive season={props.season} secretContext={coldroomSecretContext(props.season)}
       qualityValue={getSeasonBackgroundPresentation(props.season)?.id} onReplay={node=>props.onPotatoReplay?.(node)}/>}
     {page==='stickers'&&<section className="b1-sheet">
       <h3>食材贴纸簿　{foods} / 17</h3>
@@ -112,6 +112,7 @@ export default function ArchiveDesk(props:Props){
       <div className="b1-totals"><b>夺冠 {wins}</b><b>败局 {losses}</b><b>胜率 {rate}</b></div>
       <p>仅统计已归档的完整主线赛季。早期档案的入场记录不计入胜率。</p>
       {!!results.length&&<ol>{results.slice(-12).reverse().map((r,i)=><li key={r.run}>回执 {results.length-i}　·　第 {r.day} 天　·　{r.won?'夺冠':'淘汰'}</li>)}</ol>}
+      <MysteryCollection nodes={library.nodes} onReplay={node=>props.onPotatoReplay?.(node)}/>
       <EndingCollection unlockedIds={library.unlockedEndingIds} onReplay={node=>props.onPotatoReplay?.(node)}/>
       <button className="button" onClick={()=>legacy('honors')}>荣誉徽章与纯玩战绩</button>
     </section>}

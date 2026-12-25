@@ -7,7 +7,7 @@ import {pixelStageRect,unprojectPixelPoint,pixelDustAt,pixelDepthOrder,PIXEL_TAB
 import type {Point,ColdroomRoomId} from './coldroomMap';
 import type {BackgroundId} from '../v32/backgrounds';
 export interface CanvasActor {id:string;name:string;position:Point;emotion?:string;banterId?:string}
-export interface CanvasTarget {id:string;kind:'npc'|'secret'|'door'|'table'|'stickers'|'banter';point:Point;approach:Point;label:string;targetRoom?:ColdroomRoomId;discovered?:boolean}
+export interface CanvasTarget {id:string;kind:'npc'|'secret'|'door'|'table'|'stickers'|'banter';point:Point;approach:Point;label:string;targetRoom?:ColdroomRoomId;discovered?:boolean;revisit?:boolean}
 export interface PixelCanvasProps {roomId:ColdroomRoomId;pixel:MutableRefObject<PixelMotion>;advance:MutableRefObject<(time:number)=>void>;blocked:MutableRefObject<boolean>;actors:readonly CanvasActor[];targets:readonly CanvasTarget[];stage:0|1|2;potatoStage:0|1|2;qualityId?:BackgroundId;walkTarget?:Point|null;reducedMotion:boolean;transitioning:boolean;onFloor:(point:Point)=>void;onTarget:(target:CanvasTarget)=>void}
 export function nearestTarget(targets:readonly CanvasTarget[],feet:Point) {
  let best:CanvasTarget|undefined, distance=Infinity;
@@ -87,7 +87,9 @@ export default function PixelCanvasRoom(props:PixelCanvasProps){
    ctx.restore();
    if(actor.emotion==='sweat'||actor.emotion==='tilt'){ctx.fillStyle='#9DB9AD';ctx.fillRect(p.x+width*.32,p.y-height*.75,3,6);}
   }
-  for(const target of current.targets){if(target.kind==='secret'&&!target.discovered){const visible=current.reducedMotion||Math.sin(t*1.6+target.point.x)>.25;if(visible){ctx.fillStyle='#FFE0A1';ctx.globalAlpha=.94;ctx.fillRect(target.point.x-4,target.point.y-1,9,2);ctx.fillRect(target.point.x-1,target.point.y-4,2,9);ctx.globalAlpha=.35;ctx.fillRect(target.point.x-3,target.point.y-3,6,6);ctx.globalAlpha=1;}}
+  for(const target of current.targets){if(target.kind==='secret'&&target.revisit){
+   const {x,y}=target.point;ctx.save();ctx.fillStyle='#161210';ctx.fillRect(x-9,y-16,18,25);ctx.fillStyle='#C94A38';ctx.fillRect(x-7,y-14,14,21);ctx.fillStyle='#EBE0CA';ctx.fillRect(x-2,y-11,4,9);ctx.fillRect(x-2,y,4,4);ctx.restore();
+  }else if(target.kind==='secret'&&!target.discovered){const visible=current.reducedMotion||Math.sin(t*1.6+target.point.x)>.25;if(visible){ctx.fillStyle='#FFE0A1';ctx.globalAlpha=.94;ctx.fillRect(target.point.x-4,target.point.y-1,9,2);ctx.fillRect(target.point.x-1,target.point.y-4,2,9);ctx.globalAlpha=.35;ctx.fillRect(target.point.x-3,target.point.y-3,6,6);ctx.globalAlpha=1;}}
    if(target.kind==='banter'){ctx.fillStyle='#37251F';ctx.fillRect(target.point.x-28,target.point.y-11,56,20);ctx.strokeStyle='#B99761';ctx.strokeRect(target.point.x-28,target.point.y-11,56,20);ctx.fillStyle='#E4C17C';ctx.font='10px "Microsoft YaHei", sans-serif';ctx.textAlign='center';ctx.fillText('ϟ 争执中',target.point.x,target.point.y+3);}
   }
   // Twenty fixed decorative motes; no game PRNG or save mutation.

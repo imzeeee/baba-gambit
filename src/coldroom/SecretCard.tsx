@@ -1,3 +1,4 @@
+import {InspectionActions,inspectionText,type Inspection} from './MysteryInspection';
 import {useEffect,useId,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {RisoShape,RisoLine,RisoDot,INK,PAPER,RED,YELLOW,GREEN,BLUE} from '../art/risoArt';
@@ -29,7 +30,7 @@ export function SecretIcon({icon,size=56,locked=false}:{icon:SecretIconId;size?:
   </svg>;
 }
 
-export interface SecretCardProps {secretId:SecretId;context:SecretContext;onClose:()=>void;preview?:boolean;recordDiscovery?:boolean;muted?:boolean;reducedMotion?:boolean;aiSpeed?:AiSpeed;presentation?:'reader'|'rpg'}
+export interface SecretCardProps {inspection?:Inspection;annotation?:string;secretId:SecretId;context:SecretContext;onClose:()=>void;preview?:boolean;recordDiscovery?:boolean;muted?:boolean;reducedMotion?:boolean;aiSpeed?:AiSpeed;presentation?:'reader'|'rpg'}
 /** Read-only artwork and text, shared by the live paper and server-side presentation checks. */
 export function SecretCardContents({secret,context}:{secret:ResolvedColdroomSecret;context:SecretContext}){
   return <div className="coldroom-secret-body">
@@ -38,7 +39,7 @@ export function SecretCardContents({secret,context}:{secret:ResolvedColdroomSecr
     {secret.photos&&secret.photos.length>0&&<div className="coldroom-secret-photos">{secret.photos.map(photo=><figure key={photo.id} data-secret-photo={photo.id}>{getFoodPreset(photo.id)?<FoodPortrait actorId={photo.id} mood="eliminated" decorative/>:<SecretIcon icon="photos" size={54}/>}<figcaption><b>{photo.name}</b><strong>风味处理</strong>{photo.quote&&<blockquote>{photo.quote}</blockquote>}</figcaption></figure>)}</div>}
   </div>;
 }
-export default function SecretCard({secretId,context,onClose,preview=false,recordDiscovery=true,muted=false,reducedMotion,aiSpeed,presentation='reader'}:SecretCardProps) {
+export default function SecretCard({inspection,annotation,secretId,context,onClose,preview=false,recordDiscovery=true,muted=false,reducedMotion,aiSpeed,presentation='reader'}:SecretCardProps) {
   const secret=resolveColdroomSecret(secretId,context),id=useId(),panel=useRef<HTMLElement>(null),close=useRef(onClose);
   const preference=usePreferencesStore(s=>s.reducedMotion),preferenceSpeed=usePreferencesStore(s=>s.aiSpeed);close.current=onClose;
   useEffect(()=>{
@@ -62,22 +63,22 @@ export default function SecretCard({secretId,context,onClose,preview=false,recor
   // A live mirror can update without repeatedly flipping paper or refocusing the card.
   },[secretId,Boolean(secret),recordDiscovery,preview,muted,presentation]);
   if(!secret||typeof document==='undefined')return null;
-  if(presentation==='rpg')return <RpgSecretDialogue key={secretId} secret={secret} context={context} onClose={onClose} preview={preview} recordDiscovery={recordDiscovery} reducedMotion={reducedMotion??preference} aiSpeed={aiSpeed??preferenceSpeed}/>;
+  if(presentation==='rpg')return <RpgSecretDialogue inspection={inspection} key={secretId} secret={secret} context={context} onClose={onClose} preview={preview} recordDiscovery={recordDiscovery} reducedMotion={reducedMotion??preference} aiSpeed={aiSpeed??preferenceSpeed}/>;
   return createPortal(<div className="coldroom-secret-backdrop" data-secret-backdrop data-reduced-motion={reducedMotion??preference} onMouseDown={event=>{if(event.target===event.currentTarget)onClose();}}>
     <article className="coldroom-secret-paper" ref={panel} role="dialog" aria-modal="true" aria-labelledby={`${id}-title`} tabIndex={-1} data-secret-card={secret.id} data-secret-preview={preview||undefined} onKeyDown={event=>event.stopPropagation()}>
       <header><div className="coldroom-secret-stamp">{SECRET_ROOM_NAMES[secret.roomId]}</div><button type="button" className="button" onClick={onClose} aria-label="收起见闻卡">收起 <span aria-hidden="true">×</span></button></header>
       <div className="coldroom-secret-title"><SecretIcon icon={secret.icon} size={78}/><div><small>NO.09 / 冷库拾遗</small><h2 id={`${id}-title`}>{secret.title}</h2></div></div>
-      <SecretCardContents secret={secret} context={context}/><footer>{preview?'纸页校样 · 本次不留档':recordDiscovery?'已夹入冷库见闻录 · 可以随时重读':'从见闻录展开的旧纸页'}<span>Esc 收起</span></footer>
+      <SecretCardContents secret={secret} context={context}/>{annotation&&<p className="mystery-note" data-mystery-note>{annotation}</p>}<footer>{preview?'纸页校样 · 本次不留档':recordDiscovery?'已夹入冷库见闻录 · 可以随时重读':'从见闻录展开的旧纸页'}<span>Esc 收起</span></footer>
     </article>
   </div>,document.body);
 }
 
 /** Physical objects narrate from the same bottom rail; archive readers keep the paper view. */
-function RpgSecretDialogue({secret,context,onClose,preview,recordDiscovery,reducedMotion,aiSpeed}:{secret:ResolvedColdroomSecret;context:SecretContext;onClose:()=>void;preview:boolean;recordDiscovery:boolean;reducedMotion:boolean;aiSpeed:AiSpeed}) {
+function RpgSecretDialogue({inspection,secret,context,onClose,preview,recordDiscovery,reducedMotion,aiSpeed}:{inspection?:Inspection;secret:ResolvedColdroomSecret;context:SecretContext;onClose:()=>void;preview:boolean;recordDiscovery:boolean;reducedMotion:boolean;aiSpeed:AiSpeed}) {
   const [photosExpanded,setPhotosExpanded]=useState(false),mirror=secret.id==='egg_box_mirror';
-  return <RpgDialogueFrame title={secret.title} eyebrow={`冷库拾遗 / ${SECRET_ROOM_NAMES[secret.roomId]}`} speaker="NO.09 · 你仔细看了看" text={secret.body} textKey={`${secret.id}:${context.stage}:${context.qualityId??''}`} marker={`secret:${secret.id}`} panelAttributes={{'data-secret-card':secret.id,'data-secret-preview':preview||undefined}} onClose={onClose} aiSpeed={aiSpeed} reducedMotion={reducedMotion} preview={preview}
+  return <RpgDialogueFrame title={secret.title} eyebrow={`冷库拾遗 / ${SECRET_ROOM_NAMES[secret.roomId]}`} speaker="NO.09 · 你仔细看了看" text={inspection?inspectionText(inspection.season,secret.id,secret.body):secret.body} textKey={`${secret.id}:${context.stage}:${context.qualityId??''}`} marker={`secret:${secret.id}`} panelAttributes={{'data-secret-card':secret.id,'data-secret-preview':preview||undefined}} onClose={onClose} aiSpeed={aiSpeed} reducedMotion={reducedMotion} preview={preview}
     portraits={[{id:secret.id,name:mirror?'镜中的 NO.09':secret.title,number:mirror?'09':undefined,active:true,art:mirror?<div className="rpg-dialogue-secret-mirror" data-secret-mirror={context.stage}><PixelPortrait actorId="human" stage={context.stage} qualityId={context.qualityId} decorative/></div>:<SecretIcon icon={secret.icon} size={126}/>}]}
-    actions={secret.photos?.length?<button type="button" onClick={()=>setPhotosExpanded(value=>!value)} aria-expanded={photosExpanded}>{photosExpanded?'收好留影':'看看留影'} · {secret.photos.length} 张</button>:undefined}
+    actions={<>{inspection&&<InspectionActions inspection={inspection} id={secret.id}/>}{secret.photos?.length?<button type="button" onClick={()=>setPhotosExpanded(value=>!value)} aria-expanded={photosExpanded}>{photosExpanded?'收好留影':'看看留影'} · {secret.photos.length} 张</button>:undefined}</>}
     details={photosExpanded&&secret.photos?.length?<div className="rpg-dialogue-photo-extra">{secret.photos.map(photo=><figure key={photo.id} data-secret-photo={photo.id}>{getFoodPreset(photo.id)?<PixelPortrait actorId={photo.id} mood="eliminated" decorative/>:<SecretIcon icon="photos" size={72}/>}<figcaption><b>{photo.name}</b><strong>风味处理</strong>{photo.quote&&<blockquote>{photo.quote}</blockquote>}</figcaption></figure>)}</div>:undefined}
     footer={<>{preview?'纸页校样 · 本次不留档':recordDiscovery?'已夹入冷库见闻录':'从见闻录展开的旧纸页'} · 点文字 / 空格继续</>}/>;
 }

@@ -15,7 +15,8 @@ export function publicPactStatus(contract:AllianceContract,source:readonly Secre
 export function publicRelationshipReadout(relationships:RelationshipMatrix,contracts:readonly SecretContract[],actorId:string,viewerId='human'):{trust:number|string;grudge:number|string} {
   if(contracts.some(pact=>isSealedLifetimePact(pact)&&pact.members.includes(actorId)&&pact.members.includes(viewerId)))return {trust:'未核实',grudge:'未核实'};
   const edge=relationships[actorId]?.[viewerId];
-  return {trust:edge?.trust??0,grudge:edge?.grudge??0};
+  // Keep fractional trust on the ledger without displaying floating-point residue.
+  return {trust:Math.round((edge?.trust??0)*10)/10,grudge:Math.round((edge?.grudge??0)*10)/10};
 }
 
 /** Private contract accounting must not make a known ally vanish from the public signal list. */

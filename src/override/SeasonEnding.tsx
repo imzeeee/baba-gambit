@@ -1,5 +1,6 @@
 import {ChefBadges,SeasonSeedShare} from '../season/ChallengeHud';
 import QualityIdentity from '../story/QualityIdentity';
+import { archivedMystery } from '../story/mysteryEndings';
 import { useMetaStore } from '../store/useMetaStore';
 import { useSeasonStore } from '../store/useSeasonStore';
 import type { PlayerProfile } from '../types/meta';
@@ -48,18 +49,19 @@ export default function SeasonEnding() {
   const isTrue = season.ending === 'TRUE';
   const mirrorDefeat = season.ending === 'MIRROR_DEFEAT';
   const victory = human.isAlive && season.championId === human.id;
-  const content=<section className={`season-ending-screen ${isTrue ? 'true-ending' : ''}`}>
-    <span className="section-label">{isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
+  const receipt = season.coldroom ? archivedMystery(season.storyState?.unlockedStoryNodes) : undefined;
+  const content=<section className={`season-ending-screen ${isTrue ? 'true-ending' : ''}`} data-mystery-ending={receipt?.nodeId}>
+    <span className="section-label">{receipt ? 'B1 / 冷库暗局回执' : isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
     {isTrue && <div className="true-ending-seal" aria-label="永久徽章：打破黑箱">◇<span>FREE VARIABLE</span></div>}
-    <h1>{isTrue ? '打破黑箱' : mirrorDefeat ? '覆写未遂' : victory ? '完美受试者' : '本轮观测结束'}</h1>
-    <p className="ending-intro">{season.coldroom?(isTrue?'观测单元已停机。筛选室底账与永久徽章继续留存。':victory?'NO.09，筛选完成。本季匹斯已结清。':'筛选不合格。正在送往风味处理。'):isTrue ? '镜像观测单元已停机。黑箱底账导出完成，前07号老周的失踪记录已恢复。'
+    <h1>{receipt ? receipt.title : isTrue ? '打破黑箱' : mirrorDefeat ? '覆写未遂' : victory ? '完美受试者' : '本轮观测结束'}</h1>
+    <p className="ending-intro">{receipt ? receipt.notice : season.coldroom?(isTrue?'观测单元已停机。筛选室底账与永久徽章继续留存。':victory?'NO.09，筛选完成。本季匹斯已结清。':'筛选不合格。正在送往风味处理。'):isTrue ? '镜像观测单元已停机。黑箱底账导出完成，前07号老周的失踪记录已恢复。'
       : mirrorDefeat ? '覆写未完成。常规赛冠军与清算回执有效，黑箱底账仍处于封存状态。'
       : victory ? '标的¥2,400,000连带担保已核销。离场回执已签发，带缺口的金属币仍在陈砚口袋里。'
       : `第 ${season.day} 天参赛终止。已取得的账页、暗纹与档案继续归档。`}</p>
-    <ChefBadges/><SeasonSeedShare/><div className="ending-summary"><QualityIdentity value={season.background??human.background}/><span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span><span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
+    <ChefBadges/><SeasonSeedShare/><div className="ending-summary"><QualityIdentity value={season.background??human.background}/>{receipt?.id==='mystery_inspector'?<span>终局登记 <b>已转岗</b></span>:<span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span>}<span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
       {season.mirrorScores && <span>覆写战比分 <b>{season.mirrorScores.human} : {season.mirrorScores.ai}</b></span>}</div>
     <div className="ending-progress"><span>黑箱档案 <b>{meta.unlockedArchives.length} / 4</b></span><span>暗纹拓印 <b>{meta.imprints.length} / 4</b></span><span>覆写密钥 <b>{isCircuitClosed(meta.puzzleSlots) ? '电路闭合' : '等待拼合'}</b></span><span>永久徽章 <b>{meta.trueEndingUnlocked ? '打破黑箱 · 已获得' : '尚未获得'}</b></span></div>
-    {!isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}
+    {receipt ? <p className="ending-hint">冷库档案 · 筛选回执 · 冷库暗局可回放本幕。</p> : !isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}
     <div className="ending-stats-grid"><StatsCard title="本局战报" profile={season.runProfile ?? {}} /><StatsCard title="跨周目生涯" profile={meta.playerProfile} /></div>
     <details className="ending-event-log"><summary>查看完整本局记录（{season.log.length} 条）</summary><ol>{season.log.map((line, index) => <li key={index}>{line}</li>)}</ol></details>
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}

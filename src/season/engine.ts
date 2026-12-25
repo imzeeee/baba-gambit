@@ -1,4 +1,5 @@
 import {createSeededRng as deterministicFallback} from '../utils/rng';
+import {nominationAdjustment} from '../narrative/judasAi';
 import {getGameExtension} from '../v40/extensions';
 import type {PluginRuntimeSnapshot} from '../v2/pluginTypes';
 import { createSeasonPlayers, createV2SeasonPlayers } from '../data/npcs';
@@ -363,7 +364,7 @@ export function getEligibleOpponents(state: SeasonState): Player[] {
   return state.players.filter((player) => player.isAlive && !player.hasImmunity && player.id !== state.mainResult!.loserId);
 }
 
-function nomination(state: SeasonState, rng: RandomSource): string {
+function nomination(state: SeasonState, rng: RandomSource, debug: boolean): string {
   const loser = alivePlayer(state, state.mainResult!.loserId);
   const candidates = getEligibleOpponents(state);
   if (candidates.length === 0) throw new Error('没有合法的淘汰赛对手。');
@@ -382,6 +383,7 @@ function nomination(state: SeasonState, rng: RandomSource): string {
       action: target.id,
       utility: 45 + relationship.grudge * loser.personality.vengeance * 0.6 - relationship.trust * 0.3
         + target.pieces.length * 3 + loser.personality.risk * 12
+        + nominationAdjustment(state, target.id, debug)
         + (state.config ? leaderPressure(state.players, target.id, chefAiDifficulty(state.config)) * 12 : 0)
         + (plannedBetrayal ? 25 : promised.length ? -65 * loser.personality.loyalty : 0),
     };
@@ -392,13 +394,14 @@ export function pickEliminationOpponent(
   state: SeasonState,
   targetId?: string,
   rng: RandomSource = deterministicFallback('src/season/engine.ts'),
+  debug = false,
 ): SeasonState {
   assertPhase(state, 'ELIMINATION_PICK');
   if (!state.mainResult) throw new Error('主赛尚未结算。');
   const loser = alivePlayer(state, state.mainResult.loserId);
   if (loser.isHuman && !targetId) throw new Error('请选择一名无豁免对手。');
   if (!loser.isHuman && targetId) throw new Error('NPC 垫底者将自行决定提名。');
-  const selectedId = targetId ?? nomination(state, rng);
+  const selectedId = targetId ?? nomination(state, rng, debug);
   if (!getEligibleOpponents(state).some((player) => player.id === selectedId)) throw new Error('不能指定自己、淘汰者或有豁免的参赛者。');
   let next = state;
   const broken = state.contracts.filter((contract) => contract.dayCreated === state.day && !contract.isBroken

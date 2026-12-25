@@ -1,10 +1,11 @@
 /** Authored food-survival narrative. No game engine or private match state enters this module. */
 import {HIDDEN_POTATO_STORY_SCENES} from './hiddenPotatoStory';
+import {MYSTERY_FRAMES,MYSTERY_NODES,isMysteryNode,type MysteryNode} from './mysteryEndings';
 export {HIDDEN_POTATO_STORY_SCENES} from './hiddenPotatoStory';
 export type PotatoStage = 0 | 1 | 2;
 export type HiddenPotatoNodeId = 'hidden_uprising' | 'hidden_forgotten_root' | 'hidden_speedrun_fries';
-export type PotatoEndingId = 'ending_solanine' | 'ending_eliminated' | HiddenPotatoNodeId;
-export type PotatoStoryNodeId = 'prologue' | 'first_blood' | 'mid_pressure' | 'final_eve' | 'victory' | 'eliminated' | HiddenPotatoNodeId;
+export type PotatoEndingId = 'ending_solanine' | 'ending_eliminated' | HiddenPotatoNodeId | MysteryNode;
+export type PotatoStoryNodeId = 'prologue' | 'first_blood' | 'mid_pressure' | 'final_eve' | 'victory' | 'eliminated' | HiddenPotatoNodeId | MysteryNode;
 export type PotatoNodeId = PotatoStoryNodeId;
 export type HiddenPotatoSceneId = 'ending_uprising_riot' | 'ending_uprising_escape' | 'ending_root_rejected' | 'ending_root_sprout' | 'ending_speedrun_fries';
 export type PotatoSceneId = 'prologue_fall' | 'prologue_coldroom' | 'intermission_first_blood' | 'intermission_mid_pressure' | 'intermission_final_eve' | 'ending_false_victory' | 'ending_michelin' | 'ending_solanine' | 'ending_dealer' | 'ending_eliminated' | HiddenPotatoSceneId;
@@ -57,8 +58,10 @@ export const POTATO_STORY_SCENES: readonly PotatoStoryScene[] = [
 
 /** Keep the original ten-scene contract intact; explicit consumers opt into the new endings. */
 export const ALL_POTATO_STORY_SCENES:readonly PotatoStoryScene[]=[...POTATO_STORY_SCENES,...HIDDEN_POTATO_STORY_SCENES];
-const NODE_ORDER: readonly PotatoStoryNodeId[] = ['prologue','first_blood','mid_pressure','final_eve','victory','eliminated','hidden_uprising','hidden_forgotten_root','hidden_speedrun_fries'];
-export interface PotatoStoryCursor {sceneId:PotatoSceneId;line:number}
+const STORY_FRAMES=[...ALL_POTATO_STORY_SCENES,...MYSTERY_FRAMES];
+export const NODE_ORDER: readonly PotatoStoryNodeId[] = ['prologue','first_blood','mid_pressure','final_eve','victory','eliminated','hidden_uprising','hidden_forgotten_root','hidden_speedrun_fries',...MYSTERY_NODES];
+export type PotatoFrameId=PotatoSceneId|MysteryNode;
+export interface PotatoStoryCursor {sceneId:PotatoFrameId;line:number}
 export interface PotatoStoryState {
   version:1;sessionId:string;
   seenPrologue:boolean;seenFirstBlood:boolean;seenMidPressure:boolean;seenFinalEve:boolean;seenEnding:boolean;
@@ -75,18 +78,18 @@ export interface PotatoStoryContext {
 export interface ActivePotatoScene extends Omit<PotatoStoryScene,'id'> {
   /** Includes the session to make a late click from an old overlay harmless. */
   id:string;
-  recordId:string;sceneId:PotatoSceneId;line:number;currentLine:PotatoStoryLine;sceneIndex:number;sceneCount:number;
+  recordId:string;sceneId:PotatoFrameId;line:number;currentLine:PotatoStoryLine;sceneIndex:number;sceneCount:number;
 }
 const isObject=(raw:unknown):raw is Record<string,unknown>=>!!raw&&typeof raw==='object'&&!Array.isArray(raw);
 const count=(value:number,fallback:number)=>Number.isFinite(value)?Math.max(0,Math.floor(value)):fallback;
 const counts=(alive:number,initial:number)=>{const total=Math.max(2,count(initial,8));return {total,alive:Math.min(total,count(alive,total))};};
-export const getPotatoStoryScene=(id:unknown)=>ALL_POTATO_STORY_SCENES.find(scene=>scene.id===id);
-export const getPotatoStoryScenes=(node:PotatoStoryNodeId)=>ALL_POTATO_STORY_SCENES.filter(scene=>scene.nodeId===node);
+export const getPotatoStoryScene=(id:unknown)=>STORY_FRAMES.find(scene=>scene.id===id);
+export const getPotatoStoryScenes=(node:PotatoStoryNodeId)=>STORY_FRAMES.filter(scene=>scene.nodeId===node);
 const sceneFor=getPotatoStoryScene,scenesFor=getPotatoStoryScenes;
-const flagFor=(node:PotatoStoryNodeId):'seenPrologue'|'seenFirstBlood'|'seenMidPressure'|'seenFinalEve'|'seenEnding'=>({prologue:'seenPrologue',first_blood:'seenFirstBlood',mid_pressure:'seenMidPressure',final_eve:'seenFinalEve',victory:'seenEnding',eliminated:'seenEnding',hidden_uprising:'seenEnding',hidden_forgotten_root:'seenEnding',hidden_speedrun_fries:'seenEnding'} as const)[node];
+const flagFor=(node:PotatoStoryNodeId)=>isMysteryNode(node)?'seenEnding':({prologue:'seenPrologue',first_blood:'seenFirstBlood',mid_pressure:'seenMidPressure',final_eve:'seenFinalEve',victory:'seenEnding',eliminated:'seenEnding',hidden_uprising:'seenEnding',hidden_forgotten_root:'seenEnding',hidden_speedrun_fries:'seenEnding'} as const)[node];
 export function potatoEndingNode(endingId:PotatoEndingId|null|undefined,outcome:'win'|'loss'):PotatoStoryNodeId {
   if(outcome==='loss')return endingId==='hidden_speedrun_fries'?endingId:'eliminated';
-  return endingId==='hidden_uprising'||endingId==='hidden_forgotten_root'?endingId:'victory';
+  return isMysteryNode(endingId)||endingId==='hidden_uprising'||endingId==='hidden_forgotten_root'?endingId:'victory';
 }
 
 export function getPotatoStage(aliveCount:number,initialCount:number):PotatoStage {
@@ -159,6 +162,7 @@ export function syncPotatoStory(raw:unknown,context:PotatoStoryContext):PotatoSt
     if(alive<=2)enqueue(state,'final_eve',skip);
   }
   if(context.outcome==='loss'||!context.humanAlive)enqueue(state,potatoEndingNode(context.endingId,'loss'),skip);
+  else if(context.endingId==='mystery_inspector')enqueue(state,context.endingId,skip);
   else if(context.outcome==='win')enqueue(state,potatoEndingNode(context.endingId,'win'),skip);
   return isObject(raw)&&JSON.stringify(raw)===JSON.stringify(state)?raw as unknown as PotatoStoryState:state;
 }
@@ -181,6 +185,6 @@ export function advancePotatoStory(state:PotatoStoryState,activeId:string,skipAc
 /** Preview is an isolated value; it neither consumes the season's queue nor writes storage. */
 export function createPotatoPreview(nodeId:PotatoStoryNodeId,sessionId='preview'):PotatoStoryState {
   const state=createPotatoStory(sessionId);enqueue(state,nodeId,false);
-  state.potatoStage=['victory','eliminated','final_eve'].includes(nodeId)?2:nodeId==='mid_pressure'?1:0;
+  state.potatoStage=isMysteryNode(nodeId)||['victory','eliminated','final_eve'].includes(nodeId)?2:nodeId==='mid_pressure'?1:0;
   return state;
 }

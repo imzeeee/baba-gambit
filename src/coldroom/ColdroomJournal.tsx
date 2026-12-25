@@ -1,26 +1,28 @@
+import type {SeasonState} from '../types/season';
+import {clues,redNoteFor} from '../narrative/coldroomMystery';
 import {useState} from 'react';
 import {COLDROOM_SECRETS,SECRET_ROOM_NAMES,type SecretContext,type SecretId,type SecretRoomId} from './coldroomSecrets';
 import {emptyColdroomSecrets,readColdroomSecrets,useSecretStore,type ColdroomSecretData} from './secretStore';
 import SecretCard,{SecretIcon} from './SecretCard';
 if(typeof document!=='undefined')void import('./secrets.css');
 
-export interface ColdroomJournalProps {context?:SecretContext;preview?:boolean;data?:ColdroomSecretData}
-export default function ColdroomJournal({context={stage:0},preview=false,data}:ColdroomJournalProps) {
-  return data||preview?<JournalView context={context} preview={preview} data={readColdroomSecrets(data??emptyColdroomSecrets())}/>:<LiveJournal context={context}/>;
+export interface ColdroomJournalProps {archive?:boolean;season?:SeasonState;context?:SecretContext;preview?:boolean;data?:ColdroomSecretData}
+export default function ColdroomJournal({season,archive,context={stage:0},preview=false,data}:ColdroomJournalProps) {
+  return data||preview?<JournalView context={context} preview={preview} data={readColdroomSecrets(data??emptyColdroomSecrets())}/>:<LiveJournal archive={archive} season={season} context={context}/>;
 }
-function LiveJournal({context}:{context:SecretContext}){const data=useSecretStore(s=>s.data),notice=useSecretStore(s=>s.notice);return <JournalView context={context} data={data} notice={notice}/>;}
+function LiveJournal({context,season,archive}:{archive?:boolean;season?:SeasonState;context:SecretContext}){const data=useSecretStore(s=>s.data),notice=useSecretStore(s=>s.notice);return <JournalView archive={archive} context={context} season={season} data={data} notice={notice}/>;}
 export function coldroomSecretDate(time:number|undefined):string {if(typeof time!=='number'||!Number.isFinite(time)||time<0)return '已留存';try{const date=new Date(time);return Number.isNaN(date.getTime())?'已留存':date.toLocaleDateString('zh-CN');}catch{return '已留存';}}
-function JournalView({context,preview=false,data,notice}:{context:SecretContext;preview?:boolean;data:ColdroomSecretData;notice?:string|null}) {
-  const [room,setRoom]=useState<SecretRoomId|'all'>('all'),[selected,setSelected]=useState<SecretId|null>(null),known=new Set(data.discoveredColdroomSecrets);
+function JournalView({season,archive,context,preview=false,data,notice}:{archive?:boolean;season?:SeasonState;context:SecretContext;preview?:boolean;data:ColdroomSecretData;notice?:string|null}) {
+  const [room,setRoom]=useState<SecretRoomId|'all'>('all'),[selected,setSelected]=useState<SecretId|null>(null),known=new Set(archive?[...data.discoveredColdroomSecrets,...season?.mystery?.seen??[]]:season?.mystery?.seen??data.discoveredColdroomSecrets);
   const entry=COLDROOM_SECRETS.find(secret=>secret.id===selected),replayStage=entry?Math.max(context.stage,entry.minStage) as SecretContext['stage']:context.stage;
   return <section className="coldroom-journal" data-coldroom-journal data-secret-preview={preview||undefined} aria-label="冷库见闻录">
     <header className="coldroom-journal-heading"><div><small>NO.09 / 捡来的纸页</small><h2>冷库见闻录</h2></div><b data-secret-count>{known.size} / 12</b></header>
-    <p className="coldroom-journal-intro">四处逛逛，把不起眼的小事夹进手账。已经留存的纸页，可以反复翻看。</p>
+    <p className="coldroom-journal-intro">{archive?'历季留存 · 朱批只标记当前赛季已核实的线索。':season?.mystery?'本季留档 · 朱批随线索补记，回到标有 ! 的原处复查。':'四处逛逛，把不起眼的小事夹进手账。已经留存的纸页，可以反复翻看。'}</p>
     <nav className="coldroom-journal-filters" aria-label="见闻房间筛选"><button type="button" aria-pressed={room==='all'} onClick={()=>setRoom('all')}>全部</button>{(Object.keys(SECRET_ROOM_NAMES) as SecretRoomId[]).map(id=><button key={id} type="button" aria-pressed={room===id} onClick={()=>setRoom(id)}>{id==='potato_box'?'NO.09 纸箱':id==='central_hall'?'中央大厅':id==='waiting_room'?'候场小黑屋':id==='kitchen_door'?'后厨玻璃门':'货架暗角'}</button>)}</nav>
     {notice&&<p role="status" className="coldroom-journal-notice">{notice}</p>}
-    <div className="coldroom-journal-scroll"><div className="coldroom-journal-grid">{COLDROOM_SECRETS.filter(secret=>room==='all'||secret.roomId===room).map(secret=>{const discovered=known.has(secret.id);return <button type="button" key={secret.id} className={`coldroom-journal-entry${discovered?' is-discovered':''}`} data-journal-secret={secret.id} data-discovered={discovered} disabled={!discovered} onClick={()=>setSelected(secret.id)}>
-      <SecretIcon icon={secret.icon} locked={!discovered} size={50}/><small>{SECRET_ROOM_NAMES[secret.roomId]}</small><b>{discovered?secret.title:`待拾遗 · ${String(COLDROOM_SECRETS.indexOf(secret)+1).padStart(2,'0')}`}</b><span>{discovered?coldroomSecretDate(data.discoveredAt[secret.id]):secret.hint}</span>
+    <div className="coldroom-journal-scroll"><div className="coldroom-journal-grid">{clues.filter(secret=>room==='all'||secret.roomId===room).map(secret=>{const discovered=known.has(secret.id),note=season&&discovered?redNoteFor(season,secret.id):'',number=secret.number;return <button type="button" key={secret.id} className={`coldroom-journal-entry${discovered?' is-discovered':''}`} data-journal-secret={secret.id} data-discovered={discovered} disabled={!discovered} onClick={()=>setSelected(secret.id)}>
+      <SecretIcon icon={secret.icon} locked={!discovered} size={50}/><small>{number} · {SECRET_ROOM_NAMES[secret.roomId]}</small><b>{discovered?secret.title:`待拾遗 · ${number}`}</b><span className={note?"mystery-note":undefined} data-mystery-note={note?secret.id:undefined}>{note|| (discovered?coldroomSecretDate(data.discoveredAt[secret.id]):secret.hint)}</span>
     </button>;})}</div></div>
-    {entry&&known.has(entry.id)&&<SecretCard secretId={entry.id} context={{...context,stage:replayStage}} preview={preview} recordDiscovery={false} onClose={()=>setSelected(null)}/>}
+    {entry&&known.has(entry.id)&&<SecretCard annotation={season?redNoteFor(season,entry.id):undefined} secretId={entry.id} context={{...context,stage:replayStage}} preview={preview} recordDiscovery={false} onClose={()=>setSelected(null)}/>}
   </section>;
 }

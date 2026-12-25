@@ -13,7 +13,7 @@ const expected=[
   ['egg_photo_wall','central_hall',0],['egg_rule_poster','central_hall',0],
   ['egg_vent_draft','shelf_alcove',0],['egg_alliance_napkin','shelf_alcove',0],
   ['egg_wall_scratches','waiting_room',0],['egg_lucky_toothpick','waiting_room',0],
-  ['egg_torn_menu','kitchen_door',0],['egg_claw_shadow','kitchen_door',1],['egg_sprout_memo','kitchen_door',2],
+  ['egg_torn_menu','kitchen_door',0],['egg_claw_shadow','kitchen_door',0],['egg_sprout_memo','central_hall',0],
 ] as const;
 
 function memoryStorage(initial:Record<string,string>={}) {
@@ -36,7 +36,7 @@ test('twelve authored secrets retain their stable room, stage and unique illustr
 
 for(const stage of [0,1,2] as const)test(`stage ${stage} exposes exactly its authorized secret cards`,()=>{
   const available=visibleColdroomSecrets({stage});
-  assert.equal(available.length,10+stage);
+  assert.equal(available.length,12);
   for(const [id,,minimum] of expected){
     assert.equal(canDiscoverColdroomSecret(id,stage),minimum<=stage,id);
     assert.equal(resolveColdroomSecret(id,{stage})!==null,minimum<=stage,id);
@@ -162,7 +162,7 @@ test('preview discovery and failed stage guards cannot change memory, timestamps
   const memory=memoryStorage({[SECRET_STORAGE_KEY]:JSON.stringify(initial)}),store=createSecretStore({storage:memory.storage,now:()=>999});
   const before=store.getState().data,raw=memory.bank.get(SECRET_STORAGE_KEY);
   for(const stage of [0,1,2] as const)for(const secret of COLDROOM_SECRETS)assert.equal(store.getState().discover(secret.id,stage,{preview:true}),false);
-  assert.equal(store.getState().discover('egg_claw_shadow',0),false);assert.equal(store.getState().discover('egg_sprout_memo',1),false);
+  assert.equal(store.getState().discover('egg_claw_shadow',-1 as SecretStage),false);assert.equal(store.getState().discover('egg_sprout_memo',3 as SecretStage),false);
   assert.equal(store.getState().discover('unknown',2),false);assert.equal(store.getState().discover('egg_damp_soil',3 as SecretStage),false);
   assert.strictEqual(store.getState().data,before);assert.equal(memory.bank.get(SECRET_STORAGE_KEY),raw);assert.equal(memory.writes.length,0);
   assert.equal(store.getState().discover('egg_claw_shadow',1),true);assert.equal(store.getState().discover('egg_sprout_memo',2),true);
@@ -183,8 +183,8 @@ test('invalid legacy storage and blocked storage stay usable without inventing d
 
 test('memory-only discovery supports canonical stage progression and stays isolated between stores',()=>{
   const first=createSecretStore({storage:null,now:()=>5}),second=createSecretStore({storage:null});
-  assert.equal(first.getState().discover('egg_sprout_memo',0),false);
-  assert.equal(first.getState().discover('egg_sprout_memo',2),true);
+  assert.equal(first.getState().discover('egg_sprout_memo',0),true);
+  assert.equal(first.getState().discover('egg_sprout_memo',2),false);
   assert.equal(first.getState().discover('egg_sprout_memo',0),false);
   assert.deepEqual(first.getState().data.discoveredColdroomSecrets,['egg_sprout_memo']);assert.deepEqual(second.getState().data,emptyColdroomSecrets());
 });

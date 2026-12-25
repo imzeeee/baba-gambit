@@ -35,11 +35,12 @@ interface Props {
   pin:RefObject<SVGGElement>;
   placements:readonly (CanvasActor & {roomId:ColdroomRoomId})[];
   context:SecretContext;
+  seenClues?:readonly string[];
   seenBanterIds:readonly string[];
   onTravel:(room:ColdroomRoomId)=>void;
 }
 
-export default function PixelMiniMap({roomId,pin,placements,context,seenBanterIds,onTravel}:Props) {
+export default function PixelMiniMap({roomId,pin,placements,context,seenBanterIds,onTravel,seenClues}:Props) {
   const [open,setOpen]=useState(()=>typeof matchMedia==='function' && !matchMedia('(max-width: 700px)').matches);
   const known=useSecretStore(s=>s.data.discoveredColdroomSecrets);
   const secrets=visibleColdroomSecrets(context);
@@ -47,7 +48,7 @@ export default function PixelMiniMap({roomId,pin,placements,context,seenBanterId
   function status(id:ColdroomRoomId) {
     const people=placements.filter(p=>p.roomId===id);
     const banter=people.some(p=>p.banterId && !seenBanterIds.includes(p.banterId));
-    const unread=secrets.some(e=>e.roomId===id&&!known.includes(e.id));
+    const unread=secrets.some(e=>e.roomId===id&&!(seenClues??known).includes(e.id));
     return <small>{people.length}席{banter
       ? <b className="pixel-mini-banter" aria-label="有争执">!</b>
       : unread && <b className="pixel-mini-secret" aria-label="有未发现见闻">◆</b>}</small>;

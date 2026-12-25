@@ -1,3 +1,4 @@
+import {syncMystery} from '../narrative/coldroomMystery';
 import {getRuntimeContract} from '../v34/runtimeRegistry';
 import {getEngineRuntime} from './engineRuntimeRegistry';
 import type { SeasonState } from '../types/season';
@@ -243,7 +244,7 @@ export function isRunSnapshot(value: unknown): value is RunSnapshot {
 export function emptySaveSlots(): SaveSlots { return { autosave: null, slot_1: null, slot_2: null, slot_3: null }; }
 export function cloneRunSnapshot(snapshot: RunSnapshot): RunSnapshot {
   const next=JSON.parse(JSON.stringify(snapshot)) as RunSnapshot;
-  next.season=normalizeSeasonTelemetry(next.season);
+  next.season=syncMystery(undefined,normalizeSeasonTelemetry(next.season));
   if(next.season.config?.chefModifiers!==undefined)next.season.config={...next.season.config,chefModifiers:readChefModifiers(next.season.config.chefModifiers)};
   next.season.ingredientBanter=readIngredientBanterProgress(next.season.ingredientBanter);
   if(next.season.exploration!==undefined)next.season.exploration=readExploreState(next.season.exploration,next.season.runInstanceId??next.season.sessionId);

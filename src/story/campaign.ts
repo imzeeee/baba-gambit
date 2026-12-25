@@ -5,13 +5,16 @@ import {createRelationshipMatrix} from '../ai/relationships';
 import {createFoodSeasonPlayers,getFoodPreset,FOOD_PROTAGONIST} from './foodRoster';
 import {createPotatoStory,readPotatoStory,syncPotatoStory,type PotatoStoryContext} from './potatoStory';
 import {resolveSeasonEnding} from './seasonEndings';
+import {generateJudasRoster,resolveMysteryEnding,syncMystery} from '../narrative/coldroomMystery';
+import {mysteryNode} from './mysteryEndings';
 
 export function potatoContext(s:SeasonState):PotatoStoryContext {
   const human=s.players.find(p=>p.isHuman),alive=s.players.filter(p=>p.isAlive).length;
+  const mystery=resolveMysteryEnding(s);
   return {sessionId:s.sessionId,initialCount:s.players.length,aliveCount:alive,humanAlive:human?.isAlive??false,
     scope:s.config?.playMode==='pure'?'pure':'season',skipStory:Boolean(s.config?.skipStory),
     outcome:s.phase==='SEASON_END'?(human?.isAlive&&s.championId===human.id?'win':human?.isAlive?null:'loss'):null,
-    endingId:resolveSeasonEnding(s)??undefined};
+    endingId:mystery?mysteryNode(mystery,s.mystery?.sharedWith):resolveSeasonEnding(s)??undefined};
 }
 /** A presentation migration never replaces a saved identity, hand, wallet or personality. */
 export function coldroomNames(s:SeasonState):SeasonState {
@@ -34,8 +37,10 @@ export function coldroomFarewells(previous:SeasonState,next:SeasonState):SeasonS
   return lines.length?{...next,log:[...next.log,...lines],lastDuelResult:next.lastDuelResult?{...next.lastDuelResult,summaryLog:[...next.lastDuelResult.summaryLog,...lines]}:null}:next;
 }
 export function startColdroom(s:SeasonState):SeasonState {
-  const players=createFoodSeasonPlayers(s.players.length,createSeededRng(`${s.rngSeed}:food-roster`));
-  return syncColdroom({...s,coldroom:true,players,relationships:createRelationshipMatrix(players),storyState:createPotatoStory(s.sessionId)});
+  const plan=s.config?.playMode==='pure'?undefined:generateJudasRoster(s.rngSeed??1,s.players.length===6?3:5);
+  const players=createFoodSeasonPlayers(s.players.length,createSeededRng(`${s.rngSeed}:food-roster`),plan?.opponentIds);
+  const judas=plan?{judasId:plan.judasId,ledger:[],statements:[]}:undefined;
+  return syncMystery(undefined,syncColdroom({...s,coldroom:true,players,judas,relationships:createRelationshipMatrix(players),storyState:createPotatoStory(s.sessionId)}));
 }
 export function migrateColdroom(s:SeasonState):SeasonState {
   const themed={...s,coldroom:true as const};

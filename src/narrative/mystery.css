@@ -1,0 +1,63 @@
+/* Cold-chain carbon copy, filed over the original docket. */
+[data-journal-unread=true]::after{content:"";display:inline-block;vertical-align:top;background:#C94A38;box-shadow:0 0 0 1px #EBE0CA;width:6px;height:6px;margin-left:4px}
+.mystery-night-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.mystery-night-actions>button{flex:auto}
+.rpg-dialogue[data-secret-card]{
+  max-height:min(62dvh,440px);border-radius:2px;
+  background:#161210;color:#EBE0CA;border:2px solid #EBE0CA;
+}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-body{overflow:auto;scrollbar-width:thin;scrollbar-color:#D99B38 #161210}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-conversation{min-width:0;min-height:min-content}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-text{flex:auto;max-height:none}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-portrait{border:2px solid #D99B38;border-radius:1px}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-actions{padding-bottom:4px}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-actions button{border-radius:1px;border:2px solid #D99B38;color:#161210;background:#D99B38}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-actions button:hover{background:#EBE0CA}
+.rpg-dialogue[data-secret-card] .mystery-paper button:first-of-type{background:#161210;color:#EBE0CA;border-color:#161210}
+.rpg-dialogue[data-secret-card] .rpg-dialogue-portrait figcaption{white-space:normal;line-height:1.2;overflow:visible;text-align:center}
+[data-coldroom-journal] .coldroom-journal-grid button.coldroom-journal-entry{
+  border:1px dashed #161210;background:#161210;color:#EBE0CA;border-radius:1px;opacity:1
+}
+[data-coldroom-journal] .coldroom-journal-grid button.coldroom-journal-entry.is-discovered{
+  border:2px solid #161210;background:#EBE0CA;color:#161210;box-shadow:2px 2px 0 #161210
+}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry.is-discovered:hover{border-color:#C94A38}
+[data-coldroom-journal] button.coldroom-journal-entry :is(small,b,span){color:inherit}
+[data-coldroom-journal] button.coldroom-journal-entry:disabled small{color:#D99B38}
+[data-coldroom-journal] .coldroom-journal-entry .coldroom-secret-icon{height:40px;width:40px}
+[data-coldroom-journal] .coldroom-journal-filters button{border-radius:1px}
+.rpg-dialogue .mystery-paper,.coldroom-secret-paper p.mystery-note,.coldroom-journal-entry span.mystery-note{
+  color:#161210;background:#EBE0CA;border:2px solid #161210;border-left:5px solid #C94A38;
+  padding:8px 12px;line-height:1.55;max-width:100%;overflow-wrap:anywhere;box-shadow:2px 2px 0 #161210;
+}
+.coldroom-journal-entry span.mystery-note,.coldroom-secret-paper p.mystery-note{
+  border:1px solid #C94A38;border-left-width:3px;padding:5px 7px;text-align:left;box-shadow:none;font-size:12px;
+}
+.mystery-note::before{content:"朱批";background:#C94A38;color:#161210;padding:1px 3px;margin-right:4px;font-weight:bold;font-family:var(--font-mono)}
+.coldroom-journal-scroll,.coldroom-dialogue:has([data-coldroom-journal]){scrollbar-width:thin;scrollbar-color:#D99B38 #161210}
+.rpg-dialogue .mystery-paper{width:min(100%,490px);font-size:14px;position:relative}
+.rpg-dialogue .mystery-paper strong{font: bold 18px/1.45 var(--font-mono);display:inline-block;border-bottom:2px solid #C94A38}
+.rpg-dialogue .mystery-paper.is-gilt{border-left-color:#D99B38;background:#161210;color:#EBE0CA;outline:1px solid #D99B38;outline-offset:-3px}
+.rpg-dialogue .is-gilt strong{color:#D99B38;border-color:currentColor}
+.rpg-dialogue .is-gilt b{display:inline-block;color:#161210;background:#D99B38;padding:1px 4px;margin-left:6px;font-family:var(--font-mono);transform:rotate(-2deg)}
+.rpg-dialogue .mystery-paper p{margin:4px 0;color:inherit;font-size:13px}
+.rpg-dialogue .mystery-paper button{margin:3px 5px 0 0}
+.rpg-dialogue .mystery-paper button:last-child{background:#D99B38;color:#161210;border:2px solid #161210}
+.rpg-dialogue .mystery-aside{font-size:13px;color:#D99B38;line-height:1.55}
+[data-mystery-reveal]{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;background:#161210ee;color:#EBE0CA}
+[data-mystery-reveal]>div{display:grid;gap:10px;padding:20px;border-block:2px solid #EBE0CA;font-family:var(--font-mono);text-align:center}
+[data-mystery-reveal] small{color:#D99B38;letter-spacing:.12em}
+[data-mystery-reveal] del{font-size:clamp(17px,3vw,24px);text-decoration:line-through #C94A38 4px}
+[data-mystery-reveal] strong{border:3px solid;color:#C94A38;font-size:clamp(22px,4vw,38px);padding:4px;transform:rotate(-2deg)}
+@media(prefers-reduced-motion:no-preference){[data-mystery-reveal][data-still=false] strong{animation:stamp-oil .5s ease-out both}}
+@keyframes stamp-oil{0%,60%{opacity:0;transform:scale(1.1)}100%{opacity:1;transform:rotate(-2deg)}}
+@media(max-width:520px){
+ .rpg-dialogue[data-secret-card] .rpg-dialogue-portrait{height:auto;align-self:center}
+ .rpg-dialogue[data-secret-card] figcaption{font-size:11px;padding-block:3px;height:auto}
+ .rpg-dialogue[data-secret-card] .rpg-dialogue-actions button{min-height:38px}
+ .rpg-dialogue[data-secret-card] .rpg-dialogue-footer{font-size:10px;gap:6px}
+ .rpg-dialogue .mystery-paper{padding:6px 8px}
+ .rpg-dialogue .mystery-paper strong{font-size:15px}
+ .rpg-dialogue .mystery-paper p,.rpg-dialogue .mystery-aside{font-size:12px}
+ .coldroom-journal-entry span.mystery-note{padding:4px}
+}

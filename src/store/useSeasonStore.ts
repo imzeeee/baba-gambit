@@ -1,3 +1,7 @@
+import {investigate,syncMystery,type MysteryAction} from '../narrative/coldroomMystery';
+import {withJudasTactics} from '../narrative/judasAi';
+import {mysterySocial,type MysterySocialAction} from '../narrative/mysterySocial';
+import type {SecretId} from '../coldroom/coldroomSecrets';
 import {readPixelLocation} from '../coldroom/pixelRooms';
 import {getColdroomRoom} from '../coldroom/coldroomMap';
 import {startColdroom,syncColdroom,migrateColdroom,coldroomFarewells} from '../story/campaign';
@@ -78,6 +82,8 @@ import {
 } from '../meta/seasonMeta';
 
 interface SeasonStore {
+  investigate:(id:SecretId,action:MysteryAction,epoch:number)=>void;
+  mysterySocial:(id:string,action:MysterySocialAction,roam?:boolean)=>void;
   checkpointExplore:(value:ColdroomExploreState,epoch:number)=>void;
   playNearbyBanter:(id:string,round?:number)=>IngredientBanterEntry|null;
   roamRoomAct:(action:SocialAction)=>void;
@@ -169,7 +175,7 @@ function prepareCampaign(season: SeasonState,isolated=false): SeasonState {
   if (!season.config) return season;
   const next = ensureM2(ensureCampaignPsychology(mountCampaignModifier(season)));
   if(!isolated)useDossierStore.getState().observe(null, next);
-  return syncColdroom(startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next))));
+  return syncMystery(undefined,syncColdroom(startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)))));
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
   let debugBackup:{run:RunSnapshot;hasRun:boolean;error:string|null;meta:MetaState;metaName:string}|null=null;
@@ -210,7 +216,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     meta.observePieces(next.players.find((player) => player.isHuman)!.pieces);
     const delta = getProfileDelta(previous, next);
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
-    next=syncColdroom(coldroomFarewells(previous,next));
+    next=syncColdroom(syncMystery(previous,coldroomFarewells(previous,next)));
     if(!get().debugSession)useColdroomLibrary.getState().observe(next);
     set({ season: next, error: null });
     if(!get().debugSession)useProgressStore.getState().recordSeasonHonor(next);
@@ -235,6 +241,19 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    investigate:(id,action,epoch)=>{
+      const current=get();
+      if(epoch!==current.loadEpoch||current.debugSession||!current.hasRun)return;
+      const next=investigate(current.season,id,action);
+      if(next===current.season)return;
+      // A look must never re-deal a table, spend AP, or advance narrative timers.
+      if(action==='look'||action==='read')set({season:next,error:null});
+      else commit(current.season,next);
+    },
+    mysterySocial:(id,action,roam=false)=>{
+      if(get().debugSession)return;
+      transition(s=>roam?withColdroomFormalContext(s,id,located=>mysterySocial(located,id,action)):mysterySocial(s,id,action));
+    },
     checkpointExplore:(value,epoch)=>{const current=get();if(epoch!==current.loadEpoch||!current.hasRun||!current.season.coldroom)return;const scope=current.season.runInstanceId??current.season.sessionId;if(value.scope!==scope)return;const exploration=readExploreState(value,scope);if(JSON.stringify(current.season.exploration)!==JSON.stringify(exploration))set({season:{...current.season,exploration}});},
     playNearbyBanter:(id,round=0)=>{const current=get(),s=current.season;if(current.debugSession||!s.coldroom||s.developerSkipMain||s.developerOverridePreview||s.config?.playMode==='pure'||!['PRE_MATCH_SOCIAL','MAIN_MATCH','DEATH_MATCH'].includes(s.phase))return null;const progress=readIngredientBanterProgress(s.ingredientBanter),entry=INGREDIENT_BANTER.find(e=>e.id===id);if(!entry||progress.seenIds.includes(entry.id)||(progress.lastTriggeredRound??0)>=s.day||!entry.participants.every(id=>s.players.some(p=>p.id===id&&p.isAlive)))return null;const pixel=s.exploration?.pixel?readPixelLocation(s.exploration):null,position=pixel?.position??s.exploration?.position,placed=(pixel?seasonPixelPlacements(s,round):seasonColdroomPlacements(s,round)).filter(p=>entry.participants.some(id=>id===p.id));if(!position||s.exploration?.scope!==(s.runInstanceId??s.sessionId)||(pixel?.roomId??getColdroomRoom(position)?.id)!=='shelf_alcove'||placed.length!==2||placed.some(p=>p.roomId!=='shelf_alcove')||!placed.some(p=>Math.hypot(p.position.x-position.x,p.position.y-position.y)<110))return null;set({season:{...s,ingredientBanter:{seenIds:[...progress.seenIds,entry.id],lastTriggeredRound:s.day}}});return entry;},
     roamRoomAct:action=>transition((s,rng)=>withColdroomFormalContext(s,action.targetId,located=>{if(located.m2?.pendingNegotiationId)throw new Error('请先回应正在进行的谈判。');const next=social(located,action,rng);return action.kind==='PROBE'?discoverTargetSquads(next,action.targetId):next;}),action),
@@ -315,7 +334,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     overrideBattle: null, mirrorModel: null, mirrorLog: [],
     hasRun: false, loadEpoch: 0, saveRevision: 0, runtimeSnapshots: {}, nightRuntimes: {},
     restart: () => {
-      const chooseBackground=Boolean(readBackground(get().season.background)?.active||get().season.backgroundPending);
+      const chooseBackground=Boolean(get().season.coldroom||readBackground(get().season.background)?.active||get().season.backgroundPending);
       const config = get().season.config;
       const season = config ? createConfiguredSeason(`${sessionPrefix}-${++sequence}`, {...config, rngSeed: newRunSeed(),seedCodeImported:false}) : createSeason(`${sessionPrefix}-${++sequence}`);
       if (config) season.profileSnapshot = {...useMetaStore.getState().playerProfile};
@@ -352,6 +371,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       if(modernize)season=revealAuditorClue(modernProtagonist(migrateBackground(season)));
       season=syncMainline(null,season,loaded.runtimeSnapshots[season.mainMatchId]);
       if(modernize)season=migrateColdroom(season);
+      season=syncMystery(undefined,season);
       if(season.coldroom)useColdroomLibrary.getState().observe(season);
       useCaseLibrary.getState().observe(season.mainline?.records??[]);
       const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:season.coldroom?'黄皮土豆':'陈砚',codename:p.codename,roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
@@ -466,7 +486,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         set({ season: { ...get().season, runProfile: addProfile(get().season.runProfile, result.profileDelta) } });
       }
     },
-    nominate: (targetId) => transition((state, rng) => pickEliminationOpponent(state, targetId, rng)),
+    nominate: (targetId) => transition((state, rng) => pickEliminationOpponent(state, targetId, rng, get().debugSession)),
     chooseDeath: (gameId) => transition((state, rng) => {
       const chooser = state.players.find((player) => player.id === state.deathChooserId);
       if (!chooser) throw new Error('缺少有钦点权的参赛者。');
@@ -508,7 +528,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         if (!state.config) return completeSeasonDuel(state, simulateSeasonDuel(state, rng), duelId);
         const plugin = getDeathPlugin(state.deathGameId ?? 'blackAndWhite');
         if (!plugin.simulate) throw new Error('本项目暂不支持旁观演算。');
-        const context={players: state.eliminationPair!.map((id) => state.players.find((player) => player.id === id)!),
+        const pair = state.eliminationPair!.map((id) => state.players.find((player) => player.id === id)!);
+        const context={players: withJudasTactics(state,pair,get().debugSession),
           contracts: state.contracts, day: state.day, matchId: `${state.sessionId}-duel-${duelId}`,
           difficulty: chefAiDifficulty(state.config), profileSnapshot: state.profileSnapshot, modifier: state.activeModifier,chefModifiers:state.config.chefModifiers};
         const mounted=context.modifier&&plugin.onModifierMount?plugin.onModifierMount(context,context.modifier):context;

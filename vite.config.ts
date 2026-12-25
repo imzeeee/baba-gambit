@@ -71,7 +71,10 @@ export default defineConfig({
         if(/\.(css|svg)$/.test(path))return;
         if(path.endsWith('/src/utils/rng.ts'))return 'rng-contracts';
         if(path.endsWith('/src/story/foodRoster.ts'))return 'coldroom-roster';
-        if(path.endsWith('/src/story/potatoStory.ts'))return 'coldroom-script';
+        if(path.endsWith('/src/narrative/judasRoster.ts'))return 'judas-roster';
+        if(path.endsWith('/src/narrative/judasAi.ts'))return 'judas-ai';
+        if(/\/src\/narrative\/(coldroomMystery|judasCase|judasLedger)\.ts$/.test(path))return 'mystery-rules';
+        if(path.endsWith('/src/story/mysteryEndings.ts')||path.endsWith('/src/story/potatoStory.ts'))return 'coldroom-script';
         if(path.endsWith('/src/story/hiddenPotatoStory.ts'))return 'coldroom-hidden-script';
         if(path.endsWith('/src/story/ingredientBanter.ts')||path.endsWith('/src/story/banterTiming.ts'))return 'coldroom-banter-data';
         if(path.endsWith('/src/story/IngredientBanterStrip.tsx')||path.endsWith('/src/story/BanterContext.tsx'))return 'coldroom-banter-views';

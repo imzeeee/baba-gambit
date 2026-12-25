@@ -13,9 +13,11 @@ export const PIXEL_TABLE={center:{x:480,y:355},rx:86,ry:30,baselineY:PIXEL_TABLE
 export const PIXEL_SECRETS:Record<SecretId,{roomId:ColdroomRoomId;point:Point;approach:Point}>={
  egg_market_scale:{roomId:'potato_box',point:{x:732,y:252},approach:{x:735,y:355}},egg_damp_soil:{roomId:'potato_box',point:{x:226,y:351},approach:{x:315,y:390}},egg_box_mirror:{roomId:'potato_box',point:{x:245,y:276},approach:{x:285,y:370}},
  egg_photo_wall:{roomId:'central_hall',point:{x:467,y:156},approach:{x:462,y:260}},egg_rule_poster:{roomId:'central_hall',point:{x:547,y:150},approach:{x:550,y:265}},
- egg_vent_draft:{roomId:'shelf_alcove',point:{x:530,y:127},approach:{x:530,y:320}},egg_alliance_napkin:{roomId:'shelf_alcove',point:{x:754,y:316},approach:{x:680,y:390}},
+ egg_vent_draft:{roomId:'shelf_alcove',point:{x:530,y:127},approach:{x:530,y:320}},
+ // Pin the slip to the crate beside the bench, clear of both arguing actors.
+ egg_alliance_napkin:{roomId:'shelf_alcove',point:{x:831,y:273},approach:{x:680,y:390}},
  egg_wall_scratches:{roomId:'waiting_room',point:{x:183,y:206},approach:{x:285,y:350}},egg_lucky_toothpick:{roomId:'waiting_room',point:{x:265,y:329},approach:{x:350,y:370}},
- egg_torn_menu:{roomId:'kitchen_door',point:{x:530,y:314},approach:{x:540,y:370}},egg_claw_shadow:{roomId:'kitchen_door',point:{x:480,y:185},approach:{x:480,y:320}},egg_sprout_memo:{roomId:'kitchen_door',point:{x:357,y:194},approach:{x:345,y:330}},
+ egg_torn_menu:{roomId:'kitchen_door',point:{x:530,y:314},approach:{x:540,y:370}},egg_claw_shadow:{roomId:'kitchen_door',point:{x:480,y:185},approach:{x:480,y:320}},egg_sprout_memo:{roomId:'central_hall',point:{x:416,y:372},approach:{x:406,y:407}},
 };
 export const PIXEL_DOORS:Record<ColdroomRoomId,readonly PixelDoor[]>={
  central_hall:[{id:'hall-shelf',target:'shelf_alcove',point:{x:307,y:179},approach:{x:309,y:268},label:'货架暗角'},{id:'hall-kitchen',target:'kitchen_door',point:{x:700,y:178},approach:{x:700,y:268},label:'后厨玻璃门'},{id:'hall-waiting',target:'waiting_room',point:{x:480,y:490},approach:{x:480,y:438},label:'死斗候场小黑屋'},{id:'hall-box',target:'potato_box',point:{x:105,y:247},approach:{x:150,y:312},label:'储物纸箱'}],

@@ -26,7 +26,7 @@ export default function TitleMenu({canContinue,continueMeta,reducedMotion=false,
         <button data-title-action="archives" onClick={onArchives}><span className="v33-title-order">05</span><span className="v33-title-action"><b>冷库档案</b><small>筛选回执与食材观察记录</small></span><span className="v33-title-arrow" aria-hidden="true">→</span></button>
       </nav>
     </div>
-    <p className="v33-title-bottom">免烹登记尚未签发 <span>·</span> 保持新鲜，等待叫号</p>
-    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v5.0.0">5.0.0</button>
+    <p className="v33-title-bottom">{continueMeta?.revised?<strong style={{color:'#D99B38'}}>免粗烹排号已确认</strong>:'免烹登记尚未签发'} <span>·</span> 保持新鲜，等待叫号</p>
+    <button className="version-trigger v33-title-version" data-version-trigger aria-label="版本 v5.1.0">5.1.0</button>
   </section>;
 }

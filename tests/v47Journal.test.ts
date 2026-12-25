@@ -37,7 +37,7 @@ test('undiscovered journal content stays identically masked at all three stages'
 
 test('known entries show only their own title and date while the eleven unknown objects stay sealed',()=>{
   const data=readColdroomSecrets({discoveredColdroomSecrets:['egg_damp_soil'],discoveredAt:{egg_damp_soil:Date.UTC(2026,11,14)}}),html=renderJournal(0,data);
-  assert.match(html,/data-secret-count="true">1 \/ 12/);assert.match(html,/箱底半撮湿泥/);assert.match(html,/2026/);
+  assert.match(html,/data-secret-count="true">1 \/ 12/);assert.match(html,/墙角湿泥与旧纸板/);assert.match(html,/2026/);
   assert.equal((html.match(/data-discovered="true"/g)??[]).length,1);
   assert.equal((html.match(/data-secret-icon="unknown"/g)??[]).length,11);
   assert.equal((html.match(/ disabled=""/g)??[]).length,11);
@@ -48,7 +48,7 @@ test('known entries show only their own title and date while the eleven unknown 
 
 test('permanent discoveries remain readable after returning to an earlier season stage',()=>{
   const data=readColdroomSecrets({discoveredColdroomSecrets:['egg_claw_shadow','egg_sprout_memo']}),html=renderJournal(0,data);
-  assert.match(html,/data-secret-count="true">2 \/ 12/);assert.match(html,/磨砂玻璃上的白手套影/);assert.match(html,/被丢弃的质检警告条/);
+  assert.match(html,/data-secret-count="true">2 \/ 12/);assert.match(html,/磨砂玻璃手套影/);assert.match(html,/中央圆桌底刻痕/);
   assert.equal((html.match(/data-discovered="true"/g)??[]).length,2);
   assert.doesNotMatch(html,/绿斑与新芽|土豆活不到最后/);
   assert.equal((html.match(/已留存/g)??[]).length,2);
@@ -64,7 +64,7 @@ test('a completed collection shows twelve real icons and no disabled or placehol
 test('journal normalizes injected legacy data and duplicate progress before counting or showing titles',()=>{
   const old={version:1 as const,discoveredColdroomSecrets:['egg_market_scale','egg_market_scale','unannounced-secret'],discoveredAt:{egg_market_scale:NaN}};
   const before=JSON.stringify(old),html=renderJournal(0,old);
-  assert.equal(JSON.stringify(old),before);assert.match(html,/data-secret-count="true">1 \/ 12/);assert.match(html,/偏心菜场老秤/);assert.match(html,/已留存/);
+  assert.equal(JSON.stringify(old),before);assert.match(html,/data-secret-count="true">1 \/ 12/);assert.match(html,/老红台秤/);assert.match(html,/已留存/);
   assert.doesNotMatch(html,/unannounced-secret/);
   assert.match(renderJournal(0,readColdroomSecrets({nodes:['final_eve'],roster:{human:42}})),/data-secret-count="true">0 \/ 12/);
 });
