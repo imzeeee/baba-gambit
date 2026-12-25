@@ -15,7 +15,7 @@ const keyTerms={
 export function mysteryTerms(s:SeasonState){
   return keyTerms[s.config?.mode??(s.players.length===6?'compact_3d':'grand_5d')];
 }
-export type MysteryAction='look'|'read'|'inspect'|'pry'|'photo'|'lift'|'sprout'|'wipe'|'receipt'|'report'|'buy'|'listen';
+export type MysteryAction='confront'|'look'|'read'|'inspect'|'pry'|'photo'|'lift'|'sprout'|'wipe'|'receipt'|'report'|'buy'|'listen';
 export interface ColdroomMystery {
   keys:MysteryKey[];
   seen:SecretId[];
@@ -28,30 +28,35 @@ export interface ColdroomMystery {
   firstLoss?:{id:string;day:number};
   priceAt?:number;
   heard:number[];
+  losses?:{id:string;day:number}[];
+  collectedMenu?:boolean;
+  testimonyUnread?:boolean;
+  elderPaid?:number;
+  elderConfessed?:boolean;
   revised:boolean;
   sprout:'none'|'early'|'timely';
   decision?:'report';
 }
 
 const definitions={
- egg_box_mirror:['KEY_OIL','用餐巾纸擦净镜框，再对一对条码背胶里的碎屑。','inspect','细看镜缝','有两个芽眼。质检只检查有芽的那一面。'],
- egg_market_scale:['KEY_PRICE','秤砣底下有块刻了加价单位的铁片。','pry','撬开秤盘','取下了铁片。背面刻着“每多一匹斯，加一道工”。可向食材亮证。'],
- egg_damp_soil:['KEY_MENU','旧纸板下面还湿着。翻一下，别把芽眼埋深。','lift','掀开旧纸板','露出一小块湿泥。温度刚好，先找冷风口的老芽薯问清时辰。'],
- egg_photo_wall:['KEY_MENU','冠军的领花上印着桌号。瞧瞧相纸背面。','photo','揭下冠军照','背书“冠军，六号桌，趁热”。收好这张带桌号的照片，可向食材亮证。'],
- egg_rule_poster:['KEY_OIL','油圈下面藏着半个米字旁。用餐巾纸擦。','wipe','擦去油渍','免粗烹登记。冠军免去的只有粗烹，精制另排。'],
- egg_sprout_memo:['KEY_PRICE','刻的不是席位。按溢价从低到高数。','inspect','拓下刻痕','最后一道刻痕最深，正对后厨传菜口。'],
- egg_vent_draft:['KEY_SOL12','SOL-12｜龙葵素阳性，整件退仓。卷帘门编号 D08。','buy','验资交易','老芽薯收好匹斯。“等最后两席定下，再去纸箱用湿泥催芽。”'],
- egg_alliance_napkin:['KEY_OIL','纸背还干着。拿去擦大厅的《入库须知》。','inspect','对照落款','把签名那角撕下，另一半留给海报。'],
- egg_lucky_toothpick:['KEY_MENU','竹签没写吉凶，只刻了三条深浅不同的线。','inspect','比对刻度','夹层里有张便签。“扎到第三道，起锅。”'],
- egg_wall_scratches:['KEY_MENU','把两段条码拼起来，核对门缝那张单子。','inspect','拼合条码','售出与出局用的是同一枚日期章。'],
- egg_torn_menu:['KEY_PRICE','热敏价签上用红蜡笔圈着“09 · 留晚市”。','receipt','查收门缝单据','单据已经夹进见闻录。'],
+ egg_box_mirror:['KEY_OIL','沿着缺口擦。镜框和条码翘角都粘着东西。','inspect','细看镜缝','镜子是从纸箱里面撞裂的。'],
+ egg_market_scale:['KEY_PRICE','秤盘底下多焊了一块东西，难怪指针不回零。','pry','撬开秤盘','生铁片上冲了个 09，单搁到秤上，正好 12 克。焊点下压着半张旧条码。'],
+ egg_damp_soil:['KEY_MENU','纸板底下露出一小截白粉笔印。','lift','掀开旧纸板','一道新鲜拖痕，跟我的腰一样宽。泥里还压着卷边的 09 号签。'],
+ egg_photo_wall:['KEY_MENU','把领花和菜单右上角的小字对一对。','photo','揭下冠军照','第九届后面直接是十一届。第十届只剩四个胶印。相纸背面写着「六号桌，趁热」。'],
+ egg_rule_poster:['KEY_OIL','油圈底下压着半个米字旁。餐巾纸还有一角是干净的。','wipe','擦去油渍','免粗烹登记。那块油抹得齐齐整整，刚够盖住一个「粗」。'],
+ egg_sprout_memo:['KEY_PRICE','价签背面的数字，和桌底那排刻痕对得上。','inspect','拓下刻痕','小字藏在桌沿：「多出来的塞给隔壁，让他当头盘。」交涉时可以把匹斯送给别人。'],
+ egg_vent_draft:['KEY_SOL12','老芽薯收了匹斯。「翻翻箱底纸板。最后两席再沾泥。见绿、发苦的，连筐往东边 D08 退。」','buy','听听开价',''],
+ egg_alliance_napkin:['KEY_OIL','纸背还干着。拿去擦大厅的《入库须知》。','inspect','对照落款','把签名那角留着，明早再对笔迹。'],
+ egg_lucky_toothpick:['KEY_MENU','尖头粘着半透明的白浆。','inspect','刮下白浆','熟淀粉。纸套里头另印着一行字：「一扎就透，捞起来。」'],
+ egg_wall_scratches:['KEY_MENU','两截碎条码拼在一起，背面还有字。','inspect','拼合条码','「榜首、垫底，同走一扇门。」缝里掉下红锈，外头的铁插销压得死死的。'],
+ egg_torn_menu:['KEY_PRICE','红蜡笔在 09 号上来回绕了三圈。旁边写着「留晚市」。','receipt','捡起门缝里的纸',''],
  egg_claw_shadow:['KEY_MENU','灯每亮一档，门里的吩咐就换一句。','listen','贴门偷听',''],
 } as const satisfies Record<SecretId,readonly [MysteryKey,string,MysteryAction,string,string]>;
 export const clues=(Object.keys(definitions) as SecretId[]).map((id,i)=>{
   const [key,redNote,revisitAction,label,result]=definitions[id];
   const item=COLDROOM_SECRETS.find(v=>v.id===id)!;
   return {...item,id,number:String(i+1).padStart(2,'0'),key,redNote,revisitAction,label,result,firstLook:
-    item.body||(id==='egg_photo_wall'?'冠军的照片裱了金边，怎么张张都只拍到盘沿？':'镜子缺了一角，正好把泥点藏在外面。')};
+    item.body||(id==='egg_photo_wall'?'照片一水儿的大红领花。上面写「历届优秀员工」，底下没见一张返聘的。':'镜子缺了一角，正好把泥点藏在外面。')};
 });
 export const clueFor=(id:SecretId)=>clues.find(c=>c.id===id)!;
 const cleanIds=(raw:unknown)=>Array.isArray(raw)?[...new Set(raw.filter((x):x is string=>typeof x==='string'))]:[];
@@ -60,7 +65,14 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
   const subset=(ids:unknown)=>cleanIds(ids).filter((id):id is SecretId=>isSecretId(id)&&seen.includes(id));
   const keys=cleanIds(raw?.keys).filter((x):x is MysteryKey=>keyIds.some(k=>k===x));
   const loss=raw?.firstLoss;
+  const losses=Array.isArray(raw?.losses)?raw.losses.filter((v,i,all)=>
+    v&&typeof v.id==='string'&&Number.isInteger(v.day)&&v.day>0&&v.day<=5&&all.findIndex(x=>x?.id===v.id)===i
+  ).map(({day,id})=>({day,id})).slice(0,7):[];
   return {
+    losses, collectedMenu:raw?.collectedMenu===true || (keys.includes('KEY_MENU')&&subset(raw?.revisited).includes('egg_torn_menu')),
+    testimonyUnread:raw?.testimonyUnread===true,
+    elderPaid:keys.includes('KEY_SOL12') && (raw?.elderPaid===2||raw?.elderPaid===3)?raw.elderPaid:0,
+    elderConfessed:keys.includes('KEY_SOL12') && raw?.elderConfessed===true,
     keys,seen,revisited:subset(raw?.revisited),unread:subset(raw?.unread),
     evidence:cleanIds(raw?.evidence).filter((v):v is 'scale'|'photo'=>v==='scale'||v==='photo'),
     sharedWith:typeof raw?.sharedWith==='string'?raw.sharedWith:undefined,
@@ -76,12 +88,30 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
 export const isMysteryRun=(s:SeasonState)=>!!s.coldroom&&s.config?.playMode!=='pure'&&!s.developerSkipMain&&!s.developerOverridePreview;
 export const isFinalEve=(s:SeasonState)=>s.phase==='NIGHT_SHIFT'&&s.finalStage==='SEMIFINAL'&&s.players.filter(p=>p.isAlive).length===2;
 export const listeningStage=(s:SeasonState)=>isFinalEve(s)||s.finalStage==='FINAL'?2:s.day>=2?1:0;
-export const whispers=['“再数一遍。多出来那颗，先贴九号。”','“小份送粗烹。金签那份单做，别串味。”','“只剩两份。把检疫单拿来，阳性的走八号门。”'];
+export const whispers=[
+  '一片掌声。有人在喊：「九号，笑一笑，拍完好挂墙！」',
+  '啪，啪，案板上拍蒜。热油滋啦一响。「小份送粗烹，大份留着！」',
+  '「九号，留晚市。明早把东边八号门打开，退筐的走 D08。」',
+];
+export const elderConfession='老芽薯攥紧了照片。「第十届是我。我也涂过那块油。教会徒弟，他转头就报我发绿，害我在这儿躺到今天。」';
+export function dailyMenu(s:SeasonState){
+  const m=s.mystery;
+  if(!m?.keys.includes('KEY_MENU'))return;
+  // There is no fourth morning in a short season. The final night patrol
+  // receives the last regular order, never the losing semifinalist's name.
+  const closed=isFinalEve(s)||s.finalStage==='FINAL';
+  const orders=(m.losses?.length?m.losses:m.firstLoss?[m.firstLoss]:[])
+    .filter(row=>(row.day<s.day||(closed&&row.day===s.day))&&s.players.some(p=>p.id===row.id&&!p.isHuman&&!p.isAlive));
+  const last=orders.at(-1);
+  if(!last)return;
+  const p=s.players.find(x=>x.id===last.id)!;
+  const shock = s.judas?.judasEliminatedEarly && s.judas.eliminatedDay===last.day && p.id===s.judas.judasId
+    ? '领班怎么混进配菜筐了？' : undefined;
+  return {day:last.day, name:p.name, number:String(p.foodNumber??p.codename),shock};
+}
 export function menuText(s:SeasonState){
-  const first=s.mystery?.firstLoss;
-  if(!first||!s.mystery?.keys.includes('KEY_MENU'))return '';
-  const p=s.players.find(x=>x.id===first.id&&!x.isHuman&&!x.isAlive);
-  return p?'蓝色复写单 · 第 '+first.day+' 天首单 · NO.'+(p.foodNumber??p.codename)+' '+p.name+' × 1 PCS ｜ 已送风味处理':'';
+  const dish=dailyMenu(s);
+  return dish?'蓝色复写单 · 第 '+dish.day+' 天 · NO.'+dish.number+' '+dish.name+' × 1 PCS ｜ 已送风味处理。'+(dish.shock??''):'';
 }
 export function signatures(s:SeasonState){
   if(s.day<2||!s.mystery?.keys.includes('KEY_OIL'))return '';
@@ -92,15 +122,29 @@ export function signatures(s:SeasonState){
 export function redNoteFor(s:SeasonState,id:SecretId){
   const m=s.mystery,c=clueFor(id);
   if(!m?.seen.includes(id))return '';
+  if(id==='egg_box_mirror'&&!s.judas?.judasId)return '';
   const bits:string[]=[];
-  if(m.keys.includes(c.key))bits.push(c.redNote);
+  if(m.keys.includes(c.key)&&!(id==='egg_rule_poster'&&m.revisited.includes(id)))bits.push(c.redNote);
   if(id==='egg_torn_menu')bits.push(menuText(s));
-  if(id==='egg_alliance_napkin')bits.push(signatures(s));
+  if(id==='egg_alliance_napkin'&&m.keys.includes('KEY_OIL')){
+    bits.push(signatures(s));
+    const today=s.judas?.ledger.find(page=>page.day===s.day);
+    const names=today?.alibis.map(actor=>s.players.find(p=>p.id===actor)?.name).filter(Boolean);
+    if(names?.length===2)bits.push('背面两道指印。'+names.join('、')+'，事发时在一处，能互相作证。');
+  }
+  if(id==='egg_vent_draft'&&m.elderConfessed)bits.push(elderConfession);
+  if(id==='egg_wall_scratches'&&m.revisited.includes(id)&&m.firstLoss){
+    const lost=s.players.find(p=>!p.isAlive&&p.id===m.firstLoss!.id);
+    const prefix=lost&&'NO.'+(lost.foodNumber??lost.codename)+' '+lost.name+' · 正在送往风味处理。';
+    const lastWords=prefix&&s.log.find(line=>line.startsWith(prefix))?.slice(prefix.length).trim();
+    if(lost)bits.push(lost.name+'的编号。'+(lastWords?'那晚它说：「'+lastWords+'」':''));
+  }
   if(id==='egg_damp_soil'&&m.keys.includes('KEY_SOL12'))bits.push('只在半决赛后的终局前夜催芽。');
   if(id==='egg_claw_shadow')bits.push(...m.heard.map(i=>whispers[i]));
   if(id==='egg_box_mirror'&&s.judas?.judasId&&m.revisited.includes(id)){
     const group=traceFor(s.judas.judasId);
     if(group)bits.push(TRACE_GROUPS[group].clue);
+    if(m.sprout!=='none')bits.push('对过镜子，绿芽长在我头上。');
   }
   if(m.revisited.includes(id))bits.push(c.result);
   return bits.filter(Boolean).join(' ');
@@ -120,12 +164,31 @@ export function syncMystery(previous:SeasonState|undefined,s:SeasonState):Season
   s=syncJudasCase(previous,s);
   const m=readMystery(s.mystery),me=s.players.find(p=>p.isHuman);
   if(!me?.isAlive||s.phase==='SEASON_END'||s.phase==='OVERRIDE')return {...s,mystery:m};
-  if(!m.firstLoss){
-    const fallen=s.players.filter(p=>!p.isAlive&&!p.isHuman);
-    const first=fallen.length?fallen.find(p=>previous?.players.some(old=>old.id===p.id&&old.isAlive))??s.log.map(line=>fallen.find(p=>line.startsWith('NO.'+(p.foodNumber??p.codename)+' '+p.name+' · 正在送往风味处理。'))).find(Boolean)??fallen[0]:undefined;
-    if(first)m.firstLoss={id:first.id,day:previous?.players.find(p=>p.id===first.id)?.isAlive?previous.day:1};
+  // Reconstruct pre-M2 receipts from the public farewell order. Preserve
+  // firstLoss for old slots and never expose a slip on the night of a duel.
+  const fallen=s.players.filter(p=>!p.isAlive&&!p.isHuman);
+  const orders=m.losses!;
+  if(!orders.length&&m.firstLoss)orders.push(m.firstLoss);
+  if(fallen.length>orders.length&&orders.length<(s.config?.days??5)){
+    const announcements=s.log.map(line=>fallen.find(p=>line.startsWith('NO.'+(p.foodNumber??p.codename)+' '+p.name+' · 正在送往风味处理。')||line.startsWith(p.name+'被淘汰，')));
+    for(const out of [...announcements,...fallen]){
+      if(orders.length>=(s.config?.days??5))break;
+      if(!out||orders.some(row=>row.id===out.id))continue;
+      const day=previous?.sessionId===s.sessionId&&previous.players.some(p=>p.id===out.id&&p.isAlive)
+        ? previous.day : Math.min(s.day,orders.length+1);
+      orders.push({id:out.id,day});
+    }
+    m.firstLoss??=orders[0];
+  }
+  const role=s.judas;
+  if(role?.judasId&&!role.eliminatedDay){
+    const loss=orders.find(row=>row.id===role.judasId&&row.day<=3);
+    if(loss)s={...s,judas:{...role,judasEliminatedEarly:true,eliminatedDay:loss.day}};
   }
   if(m.firstLoss&&s.day>m.firstLoss.day&&!m.keys.includes('KEY_MENU'))m.keys.push('KEY_MENU');
+  if(previous && (previous.day<s.day||(!isFinalEve(previous)&&isFinalEve(s))) && orders.some(row=>row.day===previous.day)){
+    m.revisited=m.revisited.filter(id=>id!=='egg_torn_menu');
+  }
   const lead=s.day>=2&&s.players.some(p=>!p.isHuman&&p.isAlive)&&s.players.every(p=>p.isHuman||!p.isAlive||me.pieces.length>p.pieces.length);
   if(!m.keys.includes('KEY_PRICE')&&(me.pieces.length>=mysteryTerms(s).priceThreshold||lead)){
     m.keys.push('KEY_PRICE');m.priceAt=me.pieces.length;
@@ -144,19 +207,25 @@ export function availableActions(s:SeasonState,id:SecretId):MysteryAction[]{
   if(id==='egg_claw_shadow'){
     if(!m.heard.includes(listeningStage(s)))actions.push('listen');
     if(canReport(s))actions.push('report');
+  }else if(id==='egg_vent_draft'&&m.keys.includes('KEY_SOL12')){
+    if(free&&s.judas?.judasId&&!m.elderConfessed&&m.evidence.includes('photo')&&m.revisited.includes('egg_rule_poster'))actions.push('confront');
   }else if(id==='egg_damp_soil'&&m.revisited.includes(id)){
     if(free&&m.sprout==='none'&&m.keys.includes('KEY_SOL12'))actions.push('sprout');
   }else if(!m.revisited.includes(id)){
     if(id==='egg_vent_draft'){
       if(free&&!m.keys.includes('KEY_SOL12')&&s.players.some(p=>p.isHuman&&p.pieces.length>=mysteryTerms(s).solThreshold))actions.push('buy');
-    }else if(m.keys.includes(c.key)||((id==='egg_damp_soil'||id==='egg_box_mirror')&&m.keys.includes('KEY_SOL12'))||(id==='egg_torn_menu'&&m.keys.includes('KEY_MENU')))actions.push(c.revisitAction);
+    }else if(id==='egg_torn_menu'){
+      if(m.keys.includes('KEY_PRICE')||dailyMenu(s))actions.push('receipt');
+    }else if(id==='egg_box_mirror'&&!s.judas?.judasId){
+      return actions;
+    }else if(m.keys.includes(c.key)||((id==='egg_damp_soil'||id==='egg_box_mirror')&&m.keys.includes('KEY_SOL12')))actions.push(c.revisitAction);
   }
   return actions;
 }
 export function investigate(s:SeasonState,id:SecretId,action:MysteryAction):SeasonState {
   if(!isMysteryRun(s)||s.phase==='SEASON_END'||!isSecretId(id)||!s.players.some(p=>p.isHuman&&p.isAlive))return s;
   const m=readMystery(s.mystery);
-  if(action==='read')return m.unread.length?{...s,mystery:{...m,unread:[]}}:s;
+  if(action==='read')return m.unread.length||m.testimonyUnread?{...s,mystery:{...m,unread:[],testimonyUnread:false}}:s;
   if(action==='look'){
     if(m.seen.includes(id))return s;
     m.seen.push(id);
@@ -170,7 +239,10 @@ export function investigate(s:SeasonState,id:SecretId,action:MysteryAction):Seas
   if(action==='pry')m.evidence.push('scale');
   if(action==='photo')m.evidence.push('photo');
   if(action==='listen')m.heard.push(listeningStage(s));
+  if(action==='receipt'&&dailyMenu(s))m.collectedMenu=true;
+  if(action==='confront')m.elderConfessed=true;
   if(action==='buy'){
+    m.elderPaid=mysteryTerms(s).solCost;
     players=players.map(p=>p.isHuman?{...p,pieces:p.pieces.slice(0,-mysteryTerms(s).solCost)}:p);
     m.keys.push('KEY_SOL12');
   }
@@ -183,7 +255,7 @@ export function investigate(s:SeasonState,id:SecretId,action:MysteryAction):Seas
     }
   }
   if(action==='report')m.decision='report';
-  const line=action==='sprout'?(m.sprout==='timely'?'终局前夜 · 湿泥催芽':'提前催芽 · 重名声的食材信任下降'):action==='buy'?'验资通过 · 交付 '+mysteryTerms(s).solCost+' 匹斯，取得 SOL-12':action==='report'?'证物与风口位置已上交，留任质检。':clueFor(id).title;
+  const line=action==='sprout'?(m.sprout==='timely'?'终局前夜 · 湿泥催芽':'提前催芽 · 重名声的食材信任下降'):action==='buy'?'验资通过 · 交付 '+mysteryTerms(s).solCost+' 匹斯，记下东边退筐的门路':action==='report'?'证物与风口位置已上交，留任质检。':clueFor(id).title;
   return syncNotes(s,{...s,players,relationships,...(action==='report'?{phase:'SEASON_END' as const}:{}),log:[...s.log,'冷库复查 · '+line]},m);
 }
 export function resolveMysteryEnding(s:SeasonState):'A'|'B'|'C'|undefined {

@@ -36,7 +36,7 @@ export default function CaseArchive({season,onReplay,onPieces,onPotatoReplay,ini
       {selected&&<article className="archive-document" data-crt-document={selected.id}><span>前 NO.07 / 审计备忘录 {selected.id}</span><h3>{selected.displayTitle??selected.title}</h3><p>{selected.content}</p></article>}
       <button className="text-button" onClick={onPieces}>打开匹斯鉴赏盘 · 拓印 {meta.imprints.length}/4</button>
     </section>}
-    {tab==='people'&&<CollectionHub embedded onBack={()=>setTab('case')} onArchives={()=>setTab('case')} onPieces={onPieces} onErase={()=>{}}/>}
+    {tab==='people'&&<CollectionHub embedded season={season} onBack={()=>setTab('case')} onArchives={()=>setTab('case')} onPieces={onPieces} onErase={()=>{}}/>}
     {tab==='loopholes'&&<RulesLibrary/>}{tab==='honors'&&<HonorShowcase/>}
   </div>;
 }

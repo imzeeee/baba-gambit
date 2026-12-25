@@ -98,12 +98,16 @@ async function inspect(base){
     await ev('document.querySelector("[data-pixel-canvas]").focus({preventScroll:true})');
     for(const type of ['keyDown','keyUp'])await send('Input.dispatchKeyEvent',{type,key:'e',code:'KeyE',windowsVirtualKeyCode:69});
     await exists('[data-secret-card="'+id+'"]');
-    await exists('[data-rpg-text-complete=true]');
+    await exists(id==='egg_rule_poster'?'[data-paper=poster]':'[data-rpg-text-complete=true]');
     await wait(save+'.mystery?.seen.includes('+j(id)+')');
     const s=await season();
     check('调查 '+id,s.mystery.seen.includes(id)&&s.exploration.pixel.roomId===room,{room,day:s.day,ap:s.actionPoints});
   };
-  const closeCard=async()=>{await press('.rpg-dialogue-close');await gone(card);};
+  const closeCard=async()=>{
+    if(await ev('!!'+has('[data-paper-close]'))){await press('[data-paper-close]');await gone('[data-paper]');}
+    if(await ev('!!'+has(card)))await press('.rpg-dialogue-close');
+    await gone(card);
+  };
   await send('Network.enable');
   await send('Storage.clearDataForOrigin',{origin:new URL(base).origin,storageTypes:'all'});
   if(!smoke){
@@ -173,10 +177,10 @@ async function inspect(base){
     await closeCard();
 
     await openClue('egg_torn_menu');
-    await press(action('receipt'));await exists(result('receipt'));
-    const receipt=await text(result('receipt'));
-    check('溢价回执标价',receipt.includes('特级溢价回执')&&receipt.includes('10'),receipt);
-    await layout(card,'烫金回执');await shot('premium-receipt');await closeCard();
+    await press(action('receipt'));await exists('[data-paper=scale]');
+    const receipt=await ev(has('[data-paper=scale]')+'.textContent');
+    check('热敏秤码标价',receipt.includes('留晚市')&&receipt.includes('10 PCS'),receipt);
+    await layout(card,'热敏秤码');await shot('premium-receipt');await closeCard();
 
     await openClue('egg_alliance_napkin');await closeCard();
     if(w===1440){
@@ -201,8 +205,8 @@ async function inspect(base){
     check('擦油后底栏划改', (await text('[data-mystery-reveal]')).includes('免粗烹排号已确认'));
     if(w===1440||w===320)await shot('lights-out');
     await gone('[data-mystery-reveal]');
-    await exists(result('wipe'));
-    check('免粗烹登记已揭示', (await text(result('wipe'))).includes('免粗烹登记')&&(await season()).mystery.revised);
+    await exists('[data-paper=poster]');
+    check('免粗烹登记已揭示', (await ev(has('[data-paper=poster]')+'.textContent')).includes('免粗烹登记')&&(await season()).mystery.revised);
     await layout(card,'擦去油渍');await shot('wipe-poster');await closeCard();
     check('底栏保持勘误',(await ev('document.querySelector(".coldroom-explore-footer").textContent')).includes('免粗烹排号已确认'));
 
@@ -217,7 +221,8 @@ async function inspect(base){
     await layout(card,'取得 SOL-12');await shot('sprout-purchase');await closeCard();
 
     await openClue('egg_damp_soil');
-    await press(action('lift'));await exists(result('lift'));
+    await press(action('lift'));await exists('[data-paper=cardboard]');
+    await press('[data-paper-close]');await gone('[data-paper]');
     await press(action('sprout'));await exists(action('confirm'));
     check('过早催芽须复核',(await text(card)).includes('信任')&&(await season()).mystery.sprout==='none');
     await closeCard();

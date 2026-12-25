@@ -5,11 +5,24 @@
   color: #ebe0ca;
   background: #161210;
   font: 14px/1.4 var(--font-display, monospace);
+  overflow-wrap: anywhere;
 }
-.mystery-social > header { color: #d99b38; margin-bottom: 5px; }
-.mystery-social > header small { margin-left: 6px; color: #ebe0ca; }
-.mystery-social-actions { display: grid; gap: 6px; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); }
-.mystery-social .mystery-social-actions > button {
+.mystery-social > header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 12px;
+  color: #d99b38;
+  align-items: baseline;
+}
+.mystery-social > header small { color: #ebe0ca; font-size: 11px; }
+.mystery-traps, .mystery-social-actions {
+  display: grid;
+  align-items: stretch;
+  gap: 6px;
+  margin-top: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(min(174px, 100%), 1fr));
+}
+.mystery-social :is(.mystery-traps,.mystery-social-actions,.mystery-gift-strip) > button {
   min-height: 44px;
   min-width: 0;
   border: 2px solid #ebe0ca;
@@ -21,12 +34,43 @@
   padding: 5px 7px;
   text-align: left;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
-.mystery-social .mystery-social-actions > button:disabled { opacity: .75; }
-.mystery-social .mystery-social-actions > button:is(:hover, :focus-visible):enabled { border-color: #d99b38; }
-.mystery-social-actions small, .mystery-social > output {
+.mystery-social .mystery-traps > button { border-left-color: #d99b38; }
+.mystery-social .mystery-gift-strip { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; }
+.mystery-social .mystery-gift-strip > button {
+  border: 1px solid #d99b38;
+  background: #161210;
+  color: #d99b38;
+  text-align:center;
+  min-width:44px;
+}
+.mystery-social .mystery-gift-strip > button[data-gift-top] { flex: 1 0 auto; }
+.mystery-social :is(.mystery-traps,.mystery-social-actions,.mystery-gift-strip) > button:disabled { opacity: .74; }
+.mystery-social :is(.mystery-traps,.mystery-social-actions,.mystery-gift-strip) > button:is(:hover, :focus-visible):enabled {
+  border-color: #d99b38;
+  background: #d99b38;
+  color:#161210;
+}
+.mystery-social button small, .mystery-social > output {
   display: block;
   margin-top: 3px;
   color: inherit;
-  font: 12px/1.5 var(--font-body, sans-serif);
+  font: 12px/1.5 var(--font-sans, sans-serif);
+}
+.mystery-social > output {
+  padding: 6px;
+  font-size:14px;
+  border-block: 1px dashed #d99b38;
+  margin-top:6px;
+}
+.rpg-dialogue.has-details:has(.mystery-social) {max-height: min(620px, 76dvh);}
+.rpg-dialogue-details:has(.mystery-social) {max-height: 39dvh; scrollbar-color: #161210 #ebe0ca;}
+.rpg-dialogue.has-details:has(.mystery-social) :is(.rpg-dialogue-details,.rpg-dialogue-text,.rpg-dialogue-body) {
+  scrollbar-width: thin;
+  scrollbar-color: #D99B38 #161210;
+}
+@media (max-width:460px) {
+  .rpg-dialogue-details:has(.mystery-social) {padding: 4px;}
+  .mystery-social {padding: 4px; font-size: 13px;}
 }

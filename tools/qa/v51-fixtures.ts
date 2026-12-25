@@ -7,6 +7,9 @@ import {syncColdroom} from '../../src/story/campaign';
 import {COLDROOM_LIBRARY_KEY} from '../../src/story/library';
 import {createSaveRecord,parseSaveSlots,serializeSaveSlots} from '../../src/v2/saves';
 import {ensureM2} from '../../src/m2/engine';
+import {completeSeasonDuel,nextDay} from '../../src/season/engine';
+import {seasonPixelPlacements} from '../../src/coldroom/formalActions';
+import {pixelNpcApproach} from '../../src/coldroom/pixelRooms';
 import type {SeasonState} from '../../src/types/season';
 
 export {SAVE_STORAGE_KEY,COLDROOM_LIBRARY_KEY,clues,PIXEL_SECRETS};
@@ -27,7 +30,8 @@ export function mysteryFixture(){
   const saved=checkpoint(data[SAVE_STORAGE_KEY],s=>{
     const me=s.players.find(p=>p.isHuman)!;
     while(me.pieces.length<10)me.pieces.push({id:'qa-wallet-'+me.pieces.length,source:'TRADE',glyphId:'NONE',isFlipped:false,rotation:0});
-    return s;
+    // The first public ledger must be opened after funding this fixture.
+    return syncMystery(undefined,{...s,judas:undefined});
   });
   // Strip after serialization: the current save writer also normalizes old slots.
   const bank=JSON.parse(atClue(saved,'egg_rule_poster'));
@@ -42,6 +46,31 @@ export function atClue(raw:string,id:SecretId){
     const {roomId,approach}=PIXEL_SECRETS[id];
     const pos=readExploreState(s.exploration,s.runInstanceId??s.sessionId);
     return {...s,exploration:withPixelLocation(pos,{roomId,position:approach})};
+  });
+}
+
+/** Only the test driver chooses a witness by identity. Production sees the usual room and footpoint. */
+export function besideWitness(raw:string){
+  return checkpoint(raw,s=>{
+    const seats=seasonPixelPlacements(s);
+    const witness=seats.find(p=>p.id===s.judas?.judasId)!;
+    const state=readExploreState(s.exploration,s.runInstanceId??s.sessionId);
+    const position=pixelNpcApproach(witness.roomId,witness.position,{x:480,y:320},
+      seats.filter(p=>p.roomId===witness.roomId&&p!==witness).map(p=>p.position));
+    return {...s,exploration:withPixelLocation(state,{roomId:witness.roomId,position})};
+  });
+}
+
+/** Skip the card game only. Use the real duel result and morning transitions for the order and ledger. */
+export function nextMorning(raw:string,earlyLoss=false){
+  return checkpoint(raw,s=>{
+    const others=s.players.filter(p=>!p.isHuman&&p.isAlive&&p.id!==s.judas?.judasId);
+    const winner=others[0]!.id, loser=earlyLoss?s.judas!.judasId!:others[1]!.id;
+    const duel:SeasonState={...s,phase:'DEATH_MATCH',eliminationPair:[winner,loser],duelId:s.duelId+1};
+    const night=syncMystery(duel,completeSeasonDuel(duel,{winnerIds:[winner],loserId:loser,summaryLog:[],pieceRewards:{},
+      playerStatsDelta:{bluffsAttempted:0,bluffsCaught:0,betrayalsCommitted:0,piecesBurned:0}},duel.duelId));
+    const day=syncColdroom(syncMystery(night,ensureM2(nextDay(night))));
+    return {...day,storyState:{...day.storyState!,seenFirstBlood:true,seenMidPressure:true,queue:[]}};
   });
 }
 

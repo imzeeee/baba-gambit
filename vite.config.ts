@@ -36,6 +36,7 @@ export default defineConfig({
         if(/\/src\/coldroom\/(coldroomMap|exploreState|roomPlacement|preferences|smallTalk|viewSignals)\.ts$/.test(path))return 'explore-contracts';
         if(/\/src\/coldroom\/(coldroomSecrets|secretStore)\.ts$/.test(path))return 'explore-secret-data';
         if(/\/src\/coldroom\/(pixelAssets|pixelRendering)\.ts$/.test(path))return 'explore-pixel-assets';
+        if(path.endsWith('/src/coldroom/MysteryPapers.tsx'))return 'case-papers';
         if(path.endsWith('/src/coldroom/pixelRooms.ts'))return 'explore-navigation';
         if(path.endsWith('/src/coldroom/rpgDialogueState.ts'))return 'explore-dialogue-contracts';
         if(/\/src\/coldroom\/(PixelCanvasRoom|PixelPortrait|PixelMiniMap)\.tsx$/.test(path))return 'explore-pixel-stage';

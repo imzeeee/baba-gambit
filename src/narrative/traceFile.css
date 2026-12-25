@@ -1,0 +1,45 @@
+/* Rough registration stamps and copied witness slips. Only these notes are
+   shared by the live notebook and the archive's public ingredient cards. */
+.trace-file,.trace-file *,.witness-clip,.intake-trace{box-sizing:border-box;min-width:0}
+.trace-file{font:14px/1.6 var(--font-sans);color:#161210}
+.trace-tabs{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
+.trace-file .trace-tabs button{padding:5px 10px;border:1px solid #161210;background:#EBE0CA;color:#161210;box-shadow:none;font-size:13px}
+.trace-file .trace-tabs button[aria-pressed=true]{background:#D99B38;box-shadow:1px 2px #161210}
+.trace-file .trace-tabs button:hover{border-color:#C94A38}
+.trace-file-list{display:grid;gap:14px 12px;padding:6px 3px;grid-template-columns:repeat(auto-fit,minmax(min(298px,100%),1fr));align-items:start}
+.trace-slip{padding:11px 13px;border:2px solid #161210;box-shadow:2px 2px #161210;background:#EBE0CA;position:relative}
+.trace-slip>header{display:flex;gap:12px;align-items:center;border-bottom:1px dashed #16121078;padding-bottom:7px}
+.trace-slip>header small{font:12px/1.45 var(--font-mono)}
+.trace-slip>header strong{display:block;font:18px/1.35 var(--font-display)}
+.trace-slip>header s{text-decoration-color:#C94A38;text-decoration-thickness:2px}
+.trace-slip>header .pixel-portrait{display:grid;flex:none;place-items:center;width:51px;height:52px}
+.trace-slip>header .pixel-portrait img{width:100%;height:100%;min-height:0;object-fit:contain;image-rendering:pixelated}
+.trace-slip>header .intake-trace{margin-left:auto}
+.trace-slip p{font:13px/1.6 var(--font-sans);margin:8px 0 0}
+.trace-slip .trace-blank{opacity:.78;font-size:12px}
+.trace-empty{text-align:center;margin:1em 0;font:13px/1.8 var(--font-sans)}
+.trace-slip .trace-alibi,.trace-sample{border-left:3px solid #C94A38;padding-left:8px;font-size:13px;font-weight:600}
+.trace-sample{margin:6px 0}
+.intake-trace{display:inline-block;flex:none;background:#161210;color:#EBE0CA;border:2px solid #161210;box-shadow:inset 0 0 0 1px #D99B38;
+  padding:3px 7px;font:13px/1.5 var(--font-display);letter-spacing:.04em;transform:rotate(-1.7deg);white-space:nowrap}
+.riso-food-study{position:relative}
+.riso-food-study>.intake-trace{position:absolute;top:7px;right:7px;z-index:1}
+.witness-clip{position:relative;padding:9px 9px 11px;margin:12px 0 0;text-align:left;color:#161210;
+  background:repeating-linear-gradient(transparent 0 23px,#16121022 23px 24px) 0 -4px,#D99B381F;
+  border-left:2px solid #16121080;border-bottom:1px dashed #16121088;overflow-wrap:anywhere}
+.witness-clip:has([data-interview-mark]){border-left-color:#C94A38}
+.witness-clip>q{font:15px/24px KaiTi,'Kaiti SC','STKaiti',serif;quotes:"「" "」";display:block;margin-top:4px}
+.witness-clip>small{display:block;padding-right:24px;font:12px/1.6 var(--font-sans);color:#161210}
+.witness-clip [data-interview-mark]{position:absolute;top:-6px;right:0;transform:rotate(7deg);font:italic bold 26px/1.1 Georgia,serif;border:2px solid #C94A38;color:#C94A38;text-align:center;width:29px}
+.v2-collection .m2-collection-tabs{flex-wrap:wrap;gap:6px}
+.v2-collection .m2-collection-tabs button{padding:7px 10px}
+@media(max-width:575px){
+  .trace-file .trace-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}
+  .trace-file .trace-tabs button{font-size:12px;padding:5px 2px;min-height:39px}
+  .trace-file .trace-tabs button:first-child{grid-row:span 2}
+  .trace-slip{padding:9px}
+  .trace-slip>header{gap:8px;flex-wrap:wrap}
+  .trace-slip>header strong{font-size:16px}
+  .trace-slip>header .pixel-portrait{width:40px;height:42px}
+  .trace-slip>header .intake-trace{font-size:12px;padding:3px 5px}
+}

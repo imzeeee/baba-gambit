@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import '../src/v40/bootstrap';
 import { seasonPixelPlacements, withColdroomFormalContext } from '../src/coldroom/formalActions';
 import { readExploreState } from '../src/coldroom/exploreState';
 import { ensureM2 } from '../src/m2/engine';
 import { readMystery } from '../src/narrative/coldroomMystery';
-import { mysterySocial } from '../src/narrative/mysterySocial';
+import { availableTraps, minimumGiftToLead, mysterySocial, physicalEvidence } from '../src/narrative/mysterySocial';
+import { JUDAS_SLIPS, trapReply, TRAP_PROMPTS } from '../src/narrative/judasRoster';
+import { startColdroom } from '../src/story/campaign';
+import { useSeasonStore } from '../src/store/useSeasonStore';
 import { publicRelationshipReadout } from '../src/v34m2/publicPacts';
 import MysterySocialPanel from '../src/narrative/MysterySocialPanel';
 import { createConfiguredSeason } from '../src/season/engine';
@@ -133,8 +137,131 @@ test('both formal views only expose unlocked actions, their costs and the transa
     assert.equal(render({ ...s, mystery: undefined }), '');
     assert.equal(render({ ...s, mystery: readMystery() }), '');
     assert.match(render(s), /亮出证物 · 1 AP/);
-    assert.match(render(s), /场外赠予匹斯 · 1 AP \/ ◇1/);
+    assert.match(render(s), /场外转赠匹斯 · 1 AP \/ ◇1/);
     assert.match(render(mysterySocial(s, id, 'show')), /签下今日情报同盟/);
     assert.match(render(mysterySocial(s, id, 'gift')), /已转赠/);
+  }
+});
+
+function withTraps(mode:SeasonMode,seed=1) {
+  const base=ensureM2(startColdroom(createConfiguredSeason('m2-traps',createSeasonConfig(mode,'pro',seed))));
+  const clues=['egg_rule_poster','egg_box_mirror','egg_wall_scratches'] as const;
+  const npc=base.judas!.judasId!;
+  const s:SeasonState={...base, m2:{...base.m2!,currentRoomId:base.m2!.locations[npc]},
+    mystery:readMystery({seen:[...clues],revisited:[...clues],evidence:['scale']})};
+  return {s,npc};
+}
+
+test('M2 · blue menu must actually be collected before showing it, even after a new price slip arrives',()=>{
+  const {s,id}=meeting();
+  const menu=readMystery({keys:['KEY_MENU'],seen:['egg_torn_menu']});
+  const empty={...s,mystery:menu};
+  assert.deepEqual(physicalEvidence(empty),[]);
+  assert.equal(mysterySocial(empty,id,'show'),empty);
+  const obtained={...s,mystery:readMystery({...menu,revisited:['egg_torn_menu']})};
+  assert.deepEqual(physicalEvidence(obtained),['蓝色复写点菜单']);
+  const refreshed={...obtained,mystery:readMystery({...obtained.mystery,revisited:[],keys:['KEY_MENU','KEY_PRICE']})};
+  assert.deepEqual(physicalEvidence(refreshed),['蓝色复写点菜单']);
+  const next=mysterySocial(refreshed,id,'show');
+  assert.equal(next.actionPoints,s.actionPoints-1);
+  assert.equal(next.mystery!.sharedWith,id);
+});
+
+for (const mode of ['grand_5d','compact_3d'] as const) {
+  test(mode+' · all eight suspects × three traps use the same one-AP public interview, with no identity hint before asking',()=>{
+    const covered=new Set<string>();
+    for(let seed=0;seed<200&&covered.size<8;seed++) {
+      const {s,npc}=withTraps(mode,seed);
+      if(covered.has(npc)) continue;
+      covered.add(npc);
+      assert.deepEqual(availableTraps(s),['A','B','C']);
+      const render=(season:SeasonState)=>renderToStaticMarkup(createElement(MysterySocialPanel,{season,targetId:npc}));
+      const decoy=s.players.find(p=>!p.isHuman&&p.id!==npc)!.id;
+      const innocent={...s,judas:{...s.judas!,judasId:decoy}};
+      assert.equal(render(s),render(innocent));
+      const html=render(s);
+      assert.doesNotMatch(html,/冷猪油|锈插销|赛前两小时/);
+      for(const trap of availableTraps(s)) {
+        const action={kind:'trap' as const,trap};
+        assert.ok(html.includes(TRAP_PROMPTS[trap]));
+        const answer=mysterySocial(s,npc,action);
+        assert.equal(answer.actionPoints,s.actionPoints-1);
+        assert.equal(answer.m2!.interactionCount,s.m2!.interactionCount+1);
+        assert.equal(answer.rngStep,s.rngStep);
+        assert.equal(answer.mystery!.testimonyUnread,true);
+        assert.equal(answer.judas!.statements[0].mark,'?');
+        assert.equal(answer.judas!.statements[0].quote,JUDAS_SLIPS[npc]![trap]);
+        assert.ok(render(answer).includes(JUDAS_SLIPS[npc]![trap]));
+        assert.equal(mysterySocial(answer,npc,action),answer);
+        const normal=mysterySocial(innocent,npc,action);
+        assert.equal(normal.judas!.statements[0].mark,'');
+        assert.equal(normal.judas!.statements[0].quote,trapReply(npc,trap,false));
+      }
+    }
+    assert.equal(covered.size,8);
+  });
+  test(mode+' · transfer several pieces once, accounting for both sides of the race to lead',()=>{
+    const {s,id}=meeting({},mode);
+    const pieces=Array.from({length:8},(_,i)=>({...coin,id:'offer'+i}));
+    s.players=s.players.map(p=>({...p,pieces:p.isHuman?pieces:[]}));
+    assert.equal(minimumGiftToLead(s,id),5);
+    const other=s.players.find(p=>!p.isHuman&&p.id!==id)!;
+    other.pieces=Array.from({length:6},(_,i)=>({...coin,id:'other'+i}));
+    assert.equal(minimumGiftToLead(s,id),7);
+    const next=mysterySocial(s,id,{kind:'gift',amount:7});
+    assert.equal(next.actionPoints,s.actionPoints-1);
+    assert.deepEqual(next.players.find(p=>p.id===id)!.pieces,pieces.slice(0,7));
+    assert.deepEqual(next.players.find(p=>p.isHuman)!.pieces,pieces.slice(7));
+    assert.equal(next.relationships[id].human.trust,10);
+    assert.match(next.log.at(-1)!,/收下 7 匹斯.*圈了号/);
+    assert.equal(minimumGiftToLead(next,id),undefined);
+    assert.equal(mysterySocial(next,id,{kind:'gift',amount:1}),next);
+    for(const amount of [0,-1,.5,NaN,Infinity,9])assert.equal(mysterySocial(s,id,{kind:'gift',amount}),s);
+  });
+}
+
+test('M2 · no dead actor, invalid interview, null case, absent evidence or different room can consume an AP',()=>{
+  const {s,npc}=withTraps('grand_5d');
+  const legacy={...s,judas:{...s.judas!,judasId:null}};
+  const dead={...s,players:s.players.map(p=>p.id===npc?{...p,isAlive:false}:p)};
+  assert.equal(renderToStaticMarkup(createElement(MysterySocialPanel,{season:dead,targetId:npc})),'');
+  assert.doesNotMatch(renderToStaticMarkup(createElement(MysterySocialPanel,{season:legacy,targetId:npc})),/data-trap/);
+  for(const state of [legacy,dead,{...s,actionPoints:0},{...s,mystery:readMystery()},{...s,m2:{...s.m2!,locations:{}}}]) {
+    assert.equal(mysterySocial(state,npc,{kind:'trap',trap:'A'}),state);
+  }
+  assert.equal(mysterySocial(dead,npc,'show'),dead);
+  assert.equal(mysterySocial(dead,npc,'gift'),dead);
+});
+
+test('M2 · roaming interview through the store persists once and restores the classic room context',()=>{
+  const original=useSeasonStore.getState();
+  const {s,npc}=withTraps('compact_3d');
+  const {roomId,position}=seasonPixelPlacements(s).find(p=>p.id===npc)!;
+  s.exploration={...readExploreState(undefined,s.runInstanceId??s.sessionId),pixel:{roomId,position}};
+  try {
+    useSeasonStore.setState({season:s,hasRun:true});
+    const ask=()=>useSeasonStore.getState().mysterySocial(npc,{kind:'trap',trap:'A'},true);
+    ask();
+    const next=useSeasonStore.getState().season;
+    assert.equal(next.actionPoints,s.actionPoints-1);
+    assert.equal(next.judas!.statements[0].quote,JUDAS_SLIPS[npc]!.A);
+    assert.equal(next.mystery!.testimonyUnread,true);
+    assert.deepEqual(next.m2!.locations,s.m2!.locations);
+    ask();
+    assert.equal(useSeasonStore.getState().season,next);
+  } finally {
+    useSeasonStore.setState(original,true);
+  }
+});
+
+test('M2 · gifting changes the public PCS order without moving anyone mid-conversation',()=>{
+  for(let seed=0;seed<60;seed++){
+    const {s,npc}=withTraps('grand_5d',seed);
+    s.mystery=readMystery({keys:['KEY_PRICE']});
+    s.players=s.players.map(p=>({...p,pieces:p.isHuman?Array.from({length:10},(_,i)=>({...coin,id:'gift-'+i})):[]}));
+    const before=seasonPixelPlacements(s);
+    const next=mysterySocial(s,npc,{kind:'gift',amount:5});
+    assert.equal(next.actionPoints,s.actionPoints-1);
+    assert.deepEqual(seasonPixelPlacements(next),before,'seed '+seed);
   }
 });

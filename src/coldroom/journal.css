@@ -1,0 +1,71 @@
+/* Keep the index and its tabs pinned inside the physical folder. */
+.coldroom-dialogue-backdrop:has([data-coldroom-journal]){grid-template-columns:minmax(0,1fr)}
+.coldroom-dialogue:has([data-coldroom-journal]){
+  position:relative;display:flex;flex-direction:column;align-items:stretch;width:min(808px,100%);
+  height:min(730px,100dvh - 34px);min-height:0;padding:16px 18px;
+  color:#161210;background:#EBE0CA;border:2px solid #161210;box-shadow:4px 4px #161210;
+}
+.coldroom-dialogue:has([data-coldroom-journal])>button:first-child{
+  position:absolute;right:18px;top:20px;padding:7px 10px;color:#EBE0CA;background:#161210;
+}
+.coldroom-dialogue>[data-coldroom-journal]{flex:1}
+.coldroom-dialogue [data-coldroom-journal] .coldroom-journal-heading{padding-right:83px}
+[data-coldroom-journal] .coldroom-journal-heading{padding-block:1px}
+[data-coldroom-journal] .coldroom-journal-heading h2{font:24px/1.3 var(--font-display)}
+[data-coldroom-journal] .coldroom-journal-heading>b{color:#161210;border:2px solid #C94A38;font:16px/1.4 var(--font-display);padding:5px 8px}
+[data-coldroom-journal] .journal-chapters{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;padding:3px;background:#161210}
+[data-coldroom-journal] .journal-chapters button{background:#161210;color:#EBE0CA;box-shadow:none;padding:5px;min-height:33px;line-height:1.5;font-size:15px;border:0}
+[data-coldroom-journal] .journal-chapters button[aria-pressed=true]{background:#D99B38;color:#161210}
+[data-coldroom-journal] .journal-chapters button:hover{box-shadow:inset 0 -3px #C94A38}
+[data-coldroom-journal] .coldroom-journal-filters button{font-size:12px;color:#161210;border:1px solid #161210;background:#EBE0CA;padding:5px 9px}
+[data-coldroom-journal] .coldroom-journal-filters button[aria-pressed=true]{background:#D99B38;box-shadow:1px 2px #161210}
+[data-coldroom-journal] .coldroom-journal-filters [data-red-only]{border-color:#C94A38}
+[data-coldroom-journal] .coldroom-journal-grid{gap:10px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry{padding:10px 11px;justify-content:center}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry>*{font-family:var(--font-sans)}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry b{font:16px/1.35 var(--font-display)}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry small{font-size:11px}
+[data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry .mystery-note{
+  text-align:left;padding:7px;font:14px/1.6 KaiTi,'Kaiti SC',serif;border:1px solid #C94A38;
+  border-left-width:3px;color:#161210;overflow-wrap:anywhere;
+}
+[data-coldroom-journal] .coldroom-journal-grid .mystery-note::before{
+  content:"朱批";display:inline-block;transform:rotate(-2deg);border:1px solid #C94A38;color:#161210;
+  padding:1px 4px;font:12px var(--font-display);background:#C94A3815;margin-right:5px;
+}
+.coldroom-journal-scroll{scrollbar-width:thin;scrollbar-color:#161210 #D99B38}
+.pcs-ledger{font-variant-numeric:tabular-nums;font-size:13px;line-height:1.6}
+.pcs-ledger h3{font:18px/1.45 var(--font-display);margin:0}
+.pcs-ledger p{margin:0 0 8px}
+.pcs-ledger table{border:2px solid #161210;table-layout:fixed;border-collapse:collapse;text-align:center;color:#161210;width:100%}
+.pcs-ledger :is(th,td){padding:3px 4px;border:1px solid #16121055;text-align:center}
+.pcs-ledger th:first-child{width:23%;text-align:left;padding-left:8px}
+.pcs-ledger thead{font-family:var(--font-display);background:#161210;color:#EBE0CA}
+.pcs-ledger tbody tr:nth-child(odd){background:#D99B3816}
+.pcs-ledger small{font-size:11px;font-weight:400}
+.pcs-ledger tbody th small{font-family:var(--font-mono)}
+.pcs-ledger td strong{margin-right:4px;font:600 15px/1.3 var(--font-mono)}
+.pcs-ledger td b{margin-left:4px;font-size:12px}
+.pcs-ledger td[data-change="loss"]{background:#C94A3820;text-decoration:underline #C94A38 2px;text-underline-offset:2px}
+.pcs-ledger td[data-change="gain"]{background:#D99B3838}
+.pcs-ledger aside{margin:12px 0 0;border-left:3px solid #C94A38;padding:4px 10px}
+.pcs-ledger aside>b{font-family:var(--font-display);margin-right:8px}
+.pcs-ledger ul{padding:0;margin:1px 0;display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none}
+@media(max-width:680px){
+  [data-coldroom-journal] .coldroom-journal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  [data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry:has(.mystery-note){grid-column:1/-1}
+  [data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry{padding:8px 4px}
+  [data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry b{font-size:14px}
+  [data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry small{font-size:10px}
+  .coldroom-dialogue:has([data-coldroom-journal]){padding:10px}
+  .coldroom-dialogue:has([data-coldroom-journal])>button:first-child{right:10px;top:13px}
+  [data-coldroom-journal] .coldroom-journal-heading h2{font-size:18px}
+  [data-coldroom-journal] .coldroom-journal-heading>b{white-space:nowrap;font-size:14px}
+  [data-coldroom-journal] .journal-chapters button{padding:5px 2px;font-size:13px;min-height:40px}
+  [data-coldroom-journal] .coldroom-journal-filters button{padding:4px 6px;min-height:34px;font-size:12px}
+  .pcs-ledger :is(th,td){padding:4px 0;font-size:12px}
+  .pcs-ledger th:first-child{width:68px;text-align:center;padding:2px;overflow-wrap:anywhere}
+  .pcs-ledger :is(td,th) small,.pcs-ledger td b{display:block;font-size:11px;line-height:1.25;margin:0}
+  .pcs-ledger td strong{margin-right:0;font-size:14px}
+  .pcs-ledger td[data-change="loss"]{text-decoration:none;box-shadow:inset 0 -2px #C94A38}
+}

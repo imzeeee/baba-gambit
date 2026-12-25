@@ -4,25 +4,50 @@ import {useState} from 'react';
 import {COLDROOM_SECRETS,SECRET_ROOM_NAMES,type SecretContext,type SecretId,type SecretRoomId} from './coldroomSecrets';
 import {emptyColdroomSecrets,readColdroomSecrets,useSecretStore,type ColdroomSecretData} from './secretStore';
 import SecretCard,{SecretIcon} from './SecretCard';
-if(typeof document!=='undefined')void import('./secrets.css');
+import {TraceFile} from '../narrative/TraceFile';
+import {PcsLedger} from './PcsLedger';
+if(typeof document!=='undefined'){void import('./secrets.css');void import('./journal.css');}
 
 export interface ColdroomJournalProps {archive?:boolean;season?:SeasonState;context?:SecretContext;preview?:boolean;data?:ColdroomSecretData}
 export default function ColdroomJournal({season,archive,context={stage:0},preview=false,data}:ColdroomJournalProps) {
-  return data||preview?<JournalView context={context} preview={preview} data={readColdroomSecrets(data??emptyColdroomSecrets())}/>:<LiveJournal archive={archive} season={season} context={context}/>;
+  return data||preview?<JournalView archive={archive} season={preview?undefined:season} context={context} preview={preview} data={readColdroomSecrets(data??emptyColdroomSecrets())}/>:<LiveJournal archive={archive} season={season} context={context}/>;
 }
 function LiveJournal({context,season,archive}:{archive?:boolean;season?:SeasonState;context:SecretContext}){const data=useSecretStore(s=>s.data),notice=useSecretStore(s=>s.notice);return <JournalView archive={archive} context={context} season={season} data={data} notice={notice}/>;}
 export function coldroomSecretDate(time:number|undefined):string {if(typeof time!=='number'||!Number.isFinite(time)||time<0)return '已留存';try{const date=new Date(time);return Number.isNaN(date.getTime())?'已留存':date.toLocaleDateString('zh-CN');}catch{return '已留存';}}
 function JournalView({season,archive,context,preview=false,data,notice}:{archive?:boolean;season?:SeasonState;context:SecretContext;preview?:boolean;data:ColdroomSecretData;notice?:string|null}) {
+  const [tab,setTab]=useState<'notes'|'pcs'|'suspects'>('notes');
+  const [annotated,setAnnotated]=useState(false);
+  const activeCase=season?.judas?.judasId ? season : undefined;
   const [room,setRoom]=useState<SecretRoomId|'all'>('all'),[selected,setSelected]=useState<SecretId|null>(null),known=new Set(archive?[...data.discoveredColdroomSecrets,...season?.mystery?.seen??[]]:season?.mystery?.seen??data.discoveredColdroomSecrets);
+  const papers=clues.filter(secret=>room==='all'||secret.roomId===room).map(secret=>{
+    const discovered=known.has(secret.id);
+    const note=season&&discovered ? redNoteFor(season,secret.id) : '';
+    return {secret,discovered,note,number:secret.number};
+  }).filter(item=>!annotated||item.note).sort((a,b)=>Number(!!b.note)-Number(!!a.note));
   const entry=COLDROOM_SECRETS.find(secret=>secret.id===selected),replayStage=entry?Math.max(context.stage,entry.minStage) as SecretContext['stage']:context.stage;
   return <section className="coldroom-journal" data-coldroom-journal data-secret-preview={preview||undefined} aria-label="冷库见闻录">
     <header className="coldroom-journal-heading"><div><small>NO.09 / 捡来的纸页</small><h2>冷库见闻录</h2></div><b data-secret-count>{known.size} / 12</b></header>
-    <p className="coldroom-journal-intro">{archive?'历季留存 · 朱批只标记当前赛季已核实的线索。':season?.mystery?'本季留档 · 朱批随线索补记，回到标有 ! 的原处复查。':'四处逛逛，把不起眼的小事夹进手账。已经留存的纸页，可以反复翻看。'}</p>
-    <nav className="coldroom-journal-filters" aria-label="见闻房间筛选"><button type="button" aria-pressed={room==='all'} onClick={()=>setRoom('all')}>全部</button>{(Object.keys(SECRET_ROOM_NAMES) as SecretRoomId[]).map(id=><button key={id} type="button" aria-pressed={room===id} onClick={()=>setRoom(id)}>{id==='potato_box'?'NO.09 纸箱':id==='central_hall'?'中央大厅':id==='waiting_room'?'候场小黑屋':id==='kitchen_door'?'后厨玻璃门':'货架暗角'}</button>)}</nav>
+    {activeCase&&<nav className="journal-chapters" aria-label="见闻录分页">
+      {([['notes','见闻朱批'],['pcs','PCS 账本'],['suspects','口供剪贴']] as const).map(([id,title])=>
+        <button key={id} type="button" data-journal-tab={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{title}</button>)}
+    </nav>}
+    {(!activeCase||tab==='notes')&&<>
+      <p className="coldroom-journal-intro">{archive?'历季留存 · 朱批只标记当前赛季已核实的线索。':season?.mystery?'朱批贴在旧页，回到 ! 标处复查。':'四处逛逛，把不起眼的小事夹进手账。已经留存的纸页，可以反复翻看。'}</p>
+      <nav className="coldroom-journal-filters" aria-label="见闻房间筛选">
+        <button type="button" aria-pressed={!annotated&&room==='all'} onClick={()=>{setRoom('all');setAnnotated(false);}}>全部</button>
+        {season?.mystery&&<button type="button" data-red-only aria-pressed={annotated} onClick={()=>{setRoom('all');setAnnotated(!annotated);}}>只看朱批</button>}
+        {(Object.keys(SECRET_ROOM_NAMES) as SecretRoomId[]).map(id=><button key={id} type="button" aria-pressed={room===id}
+          onClick={()=>{setRoom(id);setAnnotated(false);}}>{id==='potato_box'?'NO.09 纸箱':id==='central_hall'?'中央大厅':id==='waiting_room'?'候场小黑屋':id==='kitchen_door'?'后厨玻璃门':'货架暗角'}</button>)}
+      </nav>
+    </>}
     {notice&&<p role="status" className="coldroom-journal-notice">{notice}</p>}
-    <div className="coldroom-journal-scroll"><div className="coldroom-journal-grid">{clues.filter(secret=>room==='all'||secret.roomId===room).map(secret=>{const discovered=known.has(secret.id),note=season&&discovered?redNoteFor(season,secret.id):'',number=secret.number;return <button type="button" key={secret.id} className={`coldroom-journal-entry${discovered?' is-discovered':''}`} data-journal-secret={secret.id} data-discovered={discovered} disabled={!discovered} onClick={()=>setSelected(secret.id)}>
+    <div className="coldroom-journal-scroll" key={tab+room+annotated}>
+    {activeCase&&tab==='pcs'?<PcsLedger season={activeCase}/>:
+    activeCase&&tab==='suspects'?<TraceFile season={activeCase}/>:
+    !papers.length?<p className="trace-empty">还没填上第一笔。翻翻旧纸，找找漏掉的字。</p>:
+    <div className="coldroom-journal-grid">{papers.map(({secret,discovered,note,number})=><button type="button" key={secret.id} className={`coldroom-journal-entry${discovered?' is-discovered':''}`} data-journal-secret={secret.id} data-discovered={discovered} disabled={!discovered} onClick={()=>setSelected(secret.id)}>
       <SecretIcon icon={secret.icon} locked={!discovered} size={50}/><small>{number} · {SECRET_ROOM_NAMES[secret.roomId]}</small><b>{discovered?secret.title:`待拾遗 · ${number}`}</b><span className={note?"mystery-note":undefined} data-mystery-note={note?secret.id:undefined}>{note|| (discovered?coldroomSecretDate(data.discoveredAt[secret.id]):secret.hint)}</span>
-    </button>;})}</div></div>
+    </button>)}</div>}</div>
     {entry&&known.has(entry.id)&&<SecretCard annotation={season?redNoteFor(season,entry.id):undefined} secretId={entry.id} context={{...context,stage:replayStage}} preview={preview} recordDiscovery={false} onClose={()=>setSelected(null)}/>}
   </section>;
 }

@@ -2,7 +2,7 @@ import {createSeededRng as deterministicFallback} from './rng';
 const sfxNoise=deterministicFallback('sfx:noise');
 import {audioDirector} from '../v3/presentation/audioDirector';
 /** Retro sound effects synthesized locally. Audio is unlocked only by a user gesture. */
-export type SfxName = 'ceramicChip' | 'tableStamp' | 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryClink' | 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
+export type SfxName = 'pencil' | 'ceramicChip' | 'tableStamp' | 'plasticRustle' | 'fryerBuzz' | 'coldLightHum' | 'cutleryClink' | 'click' | 'chip' | 'card' | 'suspense' | 'reveal' | 'win' | 'lose' | 'error' | 'latch' | 'alarm' | 'override' | 'slap' | 'countdown' | 'collar' | 'impact' | 'breath';
 
 let context: AudioContext | undefined;
 let master: GainNode | undefined;
@@ -65,7 +65,7 @@ function tone(
   oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
 }
 
-function noise(duration: number, offset = 0): void {
+function noise(duration: number, offset = 0, volume = .16): void {
   if (!context || !master) return;
   const start = context.currentTime + offset;
   const buffer = context.createBuffer(1, Math.ceil(context.sampleRate * duration), context.sampleRate);
@@ -78,7 +78,7 @@ function noise(duration: number, offset = 0): void {
   const envelope = context.createGain();
   filter.type = 'highpass';
   filter.frequency.value = 1600;
-  envelope.gain.setValueAtTime(0.16, start);
+  envelope.gain.setValueAtTime(volume, start);
   envelope.gain.exponentialRampToValueAtTime(0.001, start + duration);
   source.buffer = buffer;
   source.connect(filter);
@@ -93,6 +93,9 @@ export function playSfx(name: SfxName): void {
   if (audioDirector.getStatus().silenced || !currentOutput()) return;
   try {
     switch (name) {
+      case 'pencil':
+        // The hooked stroke of a pencilled question mark, followed by the dot.
+        noise(.115,0,.055);noise(.065,.047,.038);noise(.033,.17,.049);break;
       case 'plasticRustle':
         noise(.18);noise(.12,.21);tone(42,.5,.045,'sine');break;
       case 'fryerBuzz':

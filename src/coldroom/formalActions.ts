@@ -14,6 +14,10 @@ export const COLDROOM_FORMAL_DISTANCE = 110;
 /** Project visible facts explicitly: no cognition, hidden contracts or tracked RNG enter placement. */
 export function seasonColdroomPlacements(season: SeasonState, round = 0): ColdroomNpcPlacement[] {
   const living = season.players.filter(player => player.isAlive);
+  // Posting a gift changes today's price immediately, not where the person
+  // is standing during the conversation. Use the public opening roster.
+  const opening = season.phase === 'PRE_MATCH_SOCIAL'
+    ? season.judas?.ledger.find(page => page.day === season.day)?.standings : undefined;
   const knownDeathmatch = new Set([
     ...(season.eliminationPair ?? []), ...(season.lastDuelResult?.winnerIds ?? []),
     ...(season.lastDuelResult?.loserId ? [season.lastDuelResult.loserId] : []),
@@ -22,7 +26,8 @@ export function seasonColdroomPlacements(season: SeasonState, round = 0): Coldro
     id: player.id, isAlive: player.isAlive,
     personality: { logic: player.personality.logic, risk: player.personality.risk,
       loyalty: player.personality.loyalty, vengeance: player.personality.vengeance },
-    publicRank: 1 + living.filter(other => other.pieces.length > player.pieces.length).length,
+    publicRank: opening?.find(row => row.id === player.id)?.rank
+      ?? 1 + living.filter(other => other.pieces.length > player.pieces.length).length,
     pressure: player.emotion === 'tilt' || season.mainResult?.loserId === player.id ? 'high'
       : player.emotion === 'sweat' ? 'medium' : 'low',
     hasEnteredDeathmatch: knownDeathmatch.has(player.id),
@@ -70,6 +75,9 @@ export function withColdroomFormalContext(
   const context: SeasonState = { ...season, exploration, m2: { ...season.m2, currentRoomId: FORMAL_ROOM[room!.id],
     locations: Object.fromEntries(placements.map(placement => [placement.id, FORMAL_ROOM[placement.roomId]])) } };
   const next = execute(context);
+  // A rejected repeat needs no save or AP charge. Older slots still need
+  // the migrated footpoint, even if the first interaction changed nothing.
+  if (next === context && saved.mapRevision === COLDROOM_MAP_REVISION) return season;
   return next.m2 ? { ...next, m2: { ...next.m2, currentRoomId, locations } } : next;
 }
 

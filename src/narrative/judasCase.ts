@@ -17,6 +17,8 @@ export interface JudasCase {
   ledger: PcsDay[];
   statements: Testimony[];
   accusedId?: string;
+  judasEliminatedEarly?: boolean;
+  eliminatedDay?: number;
 }
 
 const stableSeats = ['xia-zhi', 'solo-garlic', 'zhou-mingyuan'];
@@ -90,11 +92,21 @@ function readCase(s: SeasonState): JudasCase {
       statements.push(statement(q.actorId, q.trap, q.day, judasId));
     }
   }
-  return {judasId, ledger, statements, ...(raw?.accusedId && ids.includes(raw.accusedId) ? {accusedId:raw.accusedId} : {})};
+  const day = raw?.eliminatedDay;
+  const lost = judasId && s.players.some(p => p.id === judasId && !p.isAlive);
+  return {judasId, ledger, statements,
+    ...(lost && day && validDay(day) && day <= 3 ? {judasEliminatedEarly:true, eliminatedDay:day} : {}),
+    ...(raw?.accusedId && ids.includes(raw.accusedId) ? {accusedId:raw.accusedId} : {})};
 }
 
 export function syncJudasCase(previous: SeasonState | undefined, s: SeasonState): SeasonState {
-  const judas = previous && s.judas ? s.judas : readCase(s);
+  let judas = previous && s.judas ? s.judas : readCase(s);
+  const id = judas.judasId;
+  if (id && !judas.eliminatedDay && s.players.some(p => p.id === id && !p.isAlive)) {
+    const day = previous?.sessionId === s.sessionId && previous.finalStage==='NONE' && previous.players.some(p => p.id === id && p.isAlive)
+      ? previous.day : s.mystery?.firstLoss?.id === id ? s.mystery.firstLoss.day : undefined;
+    if (day && day <= 3) judas = {...judas, judasEliminatedEarly:true, eliminatedDay:day};
+  }
   return openPcsDay(previous, {...s, judas}, judas);
 }
 
@@ -138,7 +150,7 @@ export function hasTrapEvidence(s: SeasonState, trap: TrapId) {
   }
 }
 
-/** Data transition only. The M2 room action will supply proximity and UI. */
+/** The formal room action supplies proximity. Only a witnessed slip gets a red mark. */
 export function questionSuspect(s: SeasonState, actorId: string, trap: TrapId): SeasonState {
   const file = s.judas;
   if (!file?.judasId || !s.coldroom || s.config?.playMode === 'pure' || s.developerSkipMain || s.developerOverridePreview
@@ -147,7 +159,9 @@ export function questionSuspect(s: SeasonState, actorId: string, trap: TrapId): 
       || !validTrap(trap) || !hasTrapEvidence(s, trap)
       || file.statements.some(q => q.actorId === actorId && q.trap === trap)) return s;
   const reply = statement(actorId, trap, s.day, file.judasId);
-  return {...s, actionPoints:s.actionPoints - 1, judas:{...file, statements:[...file.statements, reply]}};
+  return {...s, actionPoints:s.actionPoints - 1,
+    mystery:s.mystery && {...s.mystery, testimonyUnread:true},
+    judas:{...file, statements:[...file.statements, reply]}};
 }
 
 /** Keep the player's accusation separate from any computed answer. */
@@ -155,6 +169,6 @@ export function accuseSuspect(s: SeasonState, actorId: string): SeasonState {
   if (!s.judas?.judasId || s.judas.accusedId || !s.coldroom || s.config?.playMode === 'pure'
       || s.developerSkipMain || s.developerOverridePreview || !s.players.some(p => p.isHuman && p.isAlive)
       || !['PRE_MATCH_SOCIAL','NIGHT_SHIFT'].includes(s.phase)
-      || !s.players.some(p => !p.isHuman && p.id === actorId)) return s;
+      || !s.players.some(p => p.isAlive && !p.isHuman && p.id === actorId)) return s;
   return {...s, judas:{...s.judas, accusedId:actorId}};
 }

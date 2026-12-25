@@ -1,9 +1,34 @@
 import { adjustRelationship, attachContract, getVisibleContracts, syncPlayerMemories } from '../ai/relationships';
 import type { SeasonState } from '../types/season';
 import type { SecretContract } from '../types/social';
-import { isMysteryRun } from './coldroomMystery';
+import { hasTrapEvidence, isMysteryRun, questionSuspect } from './coldroomMystery';
+import type { TrapId } from './judasRoster';
 
-export type MysterySocialAction = 'show' | 'gift';
+export type MysterySocialAction = 'show' | 'gift' | { kind:'gift'; amount:number } | { kind:'trap'; trap:TrapId };
+
+export function physicalEvidence(s: SeasonState): string[] {
+  const m=s.mystery;
+  if (!m) return [];
+  const items:string[] = m.evidence.map(item=>item==='scale'?'09 号秤底铁片':'带桌号的冠军照');
+  if (m.keys.includes('KEY_MENU') && (m.collectedMenu || m.revisited.includes('egg_torn_menu'))) items.push('蓝色复写点菜单');
+  return items;
+}
+
+export function availableTraps(s: SeasonState) {
+  return s.judas?.judasId ? (['A','B','C'] as const).filter(trap=>hasTrapEvidence(s,trap)) : [];
+}
+
+/** Only the player's balance falls as the gift increases. Other living seats stay put. */
+export function minimumGiftToLead(s:SeasonState, id:string):number | undefined {
+  const me=s.players.find(p=>p.isHuman&&p.isAlive);
+  const target=s.players.find(p=>p.id===id&&!p.isHuman&&p.isAlive);
+  if (!me || !target) return;
+  const others=Math.max(0,...s.players.filter(p=>!p.isHuman&&p.id!==id&&p.isAlive).map(p=>p.pieces.length));
+  const total=target.pieces.length;
+  if (total>Math.max(others,me.pieces.length)) return;
+  const amount=Math.max(others-total+1,Math.floor((me.pieces.length-total)/2)+1);
+  if (amount<=me.pieces.length) return amount;
+}
 
 /** Roaming validates proximity before projecting the same room context as the classic hall. */
 export function mysterySocial(s: SeasonState, id: string, action: MysterySocialAction): SeasonState {
@@ -15,26 +40,35 @@ export function mysterySocial(s: SeasonState, id: string, action: MysterySocialA
   const target = s.players.find(p => p.id === id && !p.isHuman && p.isAlive);
   if (!me || !target || !s.relationships[id]?.[me.id] || !s.relationships[me.id]?.[id]) return s;
 
+  if (typeof action === 'object' && action?.kind === 'trap') {
+    // The case engine owns the AP charge and refuses duplicate or locked questions.
+    const next=questionSuspect(s,id,action.trap);
+    if (next===s) return s;
+    const reply=next.judas!.statements.at(-1)!;
+    return {...next,m2:{...m2,interactionCount:m2.interactionCount+1},
+      log:[...s.log,'场外交涉 · '+target.name+'：“'+reply.quote+'”']};
+  }
   let { players, relationships, contracts } = s;
   const mystery = { ...m };
   const { loyalty, vengeance, logic } = target.personality;
   let line: string;
-  if (action === 'gift') {
-    const piece = me.pieces[0];
-    if (!m.keys.includes('KEY_PRICE') || m.giftedTo.includes(id) || !piece) return s;
-    // Transfer the original counter, including its glyph and rotation. No award or new piece.
-    players = players.map(p => p.id === me.id ? { ...p, pieces: p.pieces.slice(1) }
-      : p.id === id ? { ...p, pieces: [...p.pieces, piece] } : p);
+  if (action === 'gift' || (typeof action === 'object' && action?.kind === 'gift')) {
+    const amount = action === 'gift' ? 1 : action.amount;
+    if (!m.keys.includes('KEY_PRICE') || m.giftedTo.includes(id) || !Number.isSafeInteger(amount)
+      || amount < 1 || amount > me.pieces.length) return s;
+    // Transfer original counters including their glyphs and rotations.
+    players = players.map(p => p.id === me.id ? { ...p, pieces: p.pieces.slice(amount) }
+      : p.id === id ? { ...p, pieces: [...p.pieces,...me.pieces.slice(0,amount)] } : p);
     const wary = logic >= .8;
     relationships = adjustRelationship(relationships, id, me.id,
       wary ? { trust: -3, grudge: 8 } : { trust: 10, grudge: -3 });
     mystery.giftedTo = [...m.giftedTo, id];
-    const value = target.pieces.length + 1;
-    const first = players.every(p => !p.isAlive || p.pieces.length <= value);
-    line = '收下 1 匹斯，身价升至 ' + value + '。' + (first ? '后厨在价目表头圈了号。' : '后厨添了一笔。')
+    const value = target.pieces.length + amount;
+    const first = players.every(p => p.id===id || !p.isAlive || p.pieces.length < value);
+    line = '收下 '+amount+' 匹斯，身价升至 ' + value + '。' + (first ? '后厨在价目表头圈了号。' : '后厨添了一笔。')
       + (wary ? '“你把我的号往前挪了。”' : '“算我欠你一回。”');
   } else if (action === 'show') {
-    if (!m.evidence.length || m.shownTo.includes(id)) return s;
+    if (!physicalEvidence(s).length || m.shownTo.includes(id)) return s;
     mystery.shownTo = [...m.shownTo, id];
     // Only use the public terms of today's pacts, never a sealed breach or intention.
     const pacts = getVisibleContracts(contracts, me.id).filter(c => c.dayCreated === s.day && c.members.includes(id));

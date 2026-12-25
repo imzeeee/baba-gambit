@@ -10,15 +10,17 @@ import {getSeasonBackgroundPresentation} from '../v33/menuData';
 import HonorShowcase from '../m6/HonorShowcase';
 import {useObservationStore,visibleHabitNotebook} from '../v3/psychology/mindNotes';
 import LoopholeCollection from '../v3/intrigue/LoopholeCollection';
+import {TraceFile} from '../narrative/TraceFile';
+import type {SeasonState} from '../types/season';
 
-export default function CollectionHub({onBack, onArchives, onPieces, onErase,embedded=false}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void;embedded?:boolean}) {
+export default function CollectionHub({onBack, onArchives, onPieces, onErase,embedded=false,season}: {onBack: () => void; onArchives: () => void; onPieces: () => void; onErase: () => void;embedded?:boolean;season?:SeasonState}) {
   const meta = useMetaStore(), dossiers = useDossierStore();
   const currentSeason=useSeasonStore(state=>state.hasRun?state.season:undefined);
   const savedSeason=useSaveStore(state=>state.slots.autosave?.snapshot.season);
   const background=getSeasonBackgroundPresentation(currentSeason??savedSeason);
   const displayRoster=getCollectionRoster(background?.id);
   const observations=useObservationStore();
-  const [tab, setTab] = useState<'blackbox' | 'contestants'>(embedded?'contestants':'blackbox');
+  const [tab, setTab] = useState<'blackbox' | 'contestants' | 'ingredients'>(embedded?'ingredients':'blackbox');
   const [selectedId, setSelectedId] = useState(displayRoster[0]!.id);
   const selected = displayRoster.find((player) => player.id === selectedId)!;
   const displayName = selected.isHuman ? `你 · ${selected.name}` : selected.name;
@@ -27,9 +29,12 @@ export default function CollectionHub({onBack, onArchives, onPieces, onErase,emb
   return <section className="v2-collection">{!embedded&&<><button className="text-button" onClick={onBack}>← 返回主菜单</button><span className="section-label">ARCHIVE / 档案与参赛者图鉴</span><h1>被留下的记录。</h1></>}
     <div className="m2-collection-tabs" role="tablist" aria-label="永久收集分类">
       {!embedded&&<button role="tab" id="collection-tab-blackbox" aria-controls="collection-blackbox" aria-selected={tab === 'blackbox'} onClick={() => setTab('blackbox')}>黑箱收集</button>}
-      <button role="tab" id="collection-tab-contestants" aria-controls="collection-contestants" aria-selected={tab === 'contestants'} onClick={() => setTab('contestants')}>参赛者档案 · 8 人</button>
+      <button role="tab" id="collection-tab-ingredients" aria-controls="collection-ingredients" aria-selected={tab === 'ingredients'} onClick={() => setTab('ingredients')}>参赛者档案 · 16 席</button>
+      <button role="tab" id="collection-tab-contestants" aria-controls="collection-contestants" aria-selected={tab === 'contestants'} onClick={() => setTab('contestants')}>往届旧档 · 8 人</button>
     </div>
-    {tab === 'blackbox' ? <div role="tabpanel" id="collection-blackbox" aria-labelledby="collection-tab-blackbox"><div className="v2-collection-actions">
+    {tab === 'ingredients' ? <div role="tabpanel" id="collection-ingredients" aria-labelledby="collection-tab-ingredients">
+      <TraceFile allFoods season={season??currentSeason??savedSeason}/>
+    </div> : tab === 'blackbox' ? <div role="tabpanel" id="collection-blackbox" aria-labelledby="collection-tab-blackbox"><div className="v2-collection-actions">
       <button className="v2-menu-button" onClick={onArchives}><b>黑箱档案库</b><small>已恢复 {meta.unlockedArchives.length} / 4 份记录</small></button>
       <button className="v2-menu-button" onClick={onPieces}><b>匹斯鉴赏盘</b><small>已保留 {meta.imprints.length} / 4 种拓印</small></button>
       <div className="v2-collection-badge"><span>永久徽章</span><b>{meta.trueEndingUnlocked ? '◇ 打破黑箱 · 已获得' : '尚未获得'}</b></div>

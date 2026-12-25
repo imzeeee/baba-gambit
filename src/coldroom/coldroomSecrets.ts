@@ -9,18 +9,18 @@ export interface SecretContext {stage:SecretStage;qualityId?:BackgroundId;elimin
 export const SECRET_ROOM_NAMES:Readonly<Record<SecretRoomId,string>>={central_hall:'中央筛选大厅',shelf_alcove:'货架暗角',waiting_room:'死斗候场小黑屋',kitchen_door:'后厨磨砂玻璃门',potato_box:'NO.09 的储物纸箱'};
 export type SecretIconId='scale'|'soil'|'mirror'|'photos'|'poster'|'vent'|'napkin'|'scratches'|'toothpick'|'menu'|'claw'|'memo';
 export const COLDROOM_SECRETS=[
-  {id:'egg_market_scale',roomId:'potato_box',title:'老红台秤',hint:'纸箱旁，有个不肯挪窝的指针。',minStage:0,icon:'scale',body:'称重指针永远停在“特价 1.8 元/斤”，底座贴着“嫌轻的请自带泥巴”。'},
-  {id:'egg_damp_soil',roomId:'potato_box',title:'墙角湿泥与旧纸板',hint:'箱底还藏着一点雨后的气味。',minStage:0,icon:'soil',body:'从破塑料袋带进来的最后一点泥土，闻起来像雨夜马路边的自由。'},
+  {id:'egg_market_scale',roomId:'potato_box',title:'老红台秤',hint:'纸箱旁，有个不肯挪窝的指针。',minStage:0,icon:'scale',body:'我站上去，指针停在 238g。离半斤还差 12 克。底座贴着「特价 1.8 元/斤，嫌轻的请自带泥巴」。'},
+  {id:'egg_damp_soil',roomId:'potato_box',title:'墙角湿泥与旧纸板',hint:'箱底还藏着一点雨后的气味。',minStage:0,icon:'soil',body:'箱上写着「严禁沾潮」。好心人给我垫了张防潮床垫，往下一坐，屁股湿了。'},
   {id:'egg_box_mirror',roomId:'potato_box',title:'裂纹小镜子',hint:'角落有一道不完整的反光。',minStage:0,icon:'mirror',body:''},
   {id:'egg_photo_wall',roomId:'central_hall',title:'历届冠军照片墙',hint:'墙上整整齐齐，空位也很体面。',minStage:0,icon:'photos',body:''},
-  {id:'egg_rule_poster',roomId:'central_hall',title:'《入库须知》油渍海报',hint:'一滴油正巧落在动词前。',minStage:0,icon:'poster',body:'“免　烹登记”中间有个油圈。纸上还写着“严禁擦拭公文，尤其是那个圈”。'},
-  {id:'egg_vent_draft',roomId:'shelf_alcove',title:'冷风口老芽薯',hint:'顺着低低的节拍，找一片枯叶。',minStage:0,icon:'vent',body:'铁网后伸出一根老芽。“规矩我有一份。先亮匹斯，别拿纽扣糊弄我。”'},
-  {id:'egg_alliance_napkin',roomId:'shelf_alcove',title:'沾油餐巾纸',hint:'长椅旁的木箱上，有张沾番茄酱的纸。',minStage:0,icon:'napkin',body:'上面用番茄酱歪歪扭扭写着“本轮绝不互相点名”，落款处被人划掉了三个名字。'},
+  {id:'egg_rule_poster',roomId:'central_hall',title:'《入库须知》旧通知',hint:'一滴油正巧落在动词前。',minStage:0,icon:'poster',body:'“免　烹登记”中间有个油圈。纸上还写着“严禁擦拭公文，尤其是那个圈”。'},
+  {id:'egg_vent_draft',roomId:'shelf_alcove',title:'冷风口老芽薯',hint:'顺着低低的节拍，找一片枯叶。',minStage:0,icon:'vent',body:'风口躺着一颗干瘪的老土豆。我刚伸手，它闭着眼说了句「死了，勿扰」。'},
+  {id:'egg_alliance_napkin',roomId:'shelf_alcove',title:'沾油皱餐巾纸',hint:'长椅旁的木箱上，有张沾番茄酱的纸。',minStage:0,icon:'napkin',body:'一股去油剂味。番茄酱写的「本轮绝不互相点名」，被人拿它擦嘴擦掉了半个「不」。'},
   {id:'egg_wall_scratches',roomId:'waiting_room',title:'墙面抓痕与撕碎条码',hint:'低处的墙面，似乎有人认真数过。',minStage:0,icon:'scratches',body:'密密麻麻划了六个“正”字，最底下留着一行小字：“别信紫皮洋葱的眼泪，也别信嫩豆腐说自己不会玩。”'},
-  {id:'egg_lucky_toothpick',roomId:'waiting_room',title:'试熟牙签',hint:'灯下那根小木棍，曾被当作好运。',minStage:0,icon:'toothpick',body:'不知道哪届选手落下的护身符，旁边写着“抽死斗前拜一拜，至少不会抽到轮盘”。'},
-  {id:'egg_torn_menu',roomId:'kitchen_door',title:'门缝菜单与溢价回执',hint:'门缝里夹着半张带油渍的纸角。',minStage:0,icon:'menu',body:'半张法文手写纸角，隐约可见“主菜：极度焦虑风味……”，后半截沾满油渍。'},
+  {id:'egg_lucky_toothpick',roomId:'waiting_room',title:'长椅缝里的牙签',hint:'灯下那根小木棍，曾被当作好运。',minStage:0,icon:'toothpick',body:'长椅缝里插了支牙签，纸套上写「防身用」。整间冷库唯一的武器，还缺了半截。'},
+  {id:'egg_torn_menu',roomId:'kitchen_door',title:'门缝滑出物',hint:'蹲低些，瞧瞧门底。',minStage:0,icon:'menu',body:'门底下空空的。等了半天，只等到一小股黄油香。肚子很没出息地叫了。'},
   {id:'egg_claw_shadow',roomId:'kitchen_door',title:'磨砂玻璃手套影',hint:'玻璃背后，谁在打手势？',minStage:0,icon:'claw',body:'一只手套贴着玻璃，食指点了点名册。隔壁说，这是在数客人。'},
-  {id:'egg_sprout_memo',roomId:'central_hall',title:'中央圆桌底刻痕',hint:'低头看看桌沿下面。',minStage:0,icon:'memo',body:'桌底刻着一排座号，每行最后都画了只盘子。刻工把九画得像个勺。'},
+  {id:'egg_sprout_memo',roomId:'central_hall',title:'中央圆桌底刻痕',hint:'低头看看桌沿下面。',minStage:0,icon:'memo',body:'有人拿叉子在桌底刻了两行疯话：「别凑 250g」「别赢第一」。第三行只剩个歪歪扭扭的勺。'},
 ] as const satisfies readonly {id:string;roomId:SecretRoomId;title:string;hint:string;minStage:SecretStage;icon:SecretIconId;body:string}[];
 export type SecretId=typeof COLDROOM_SECRETS[number]['id'];
 export type ColdroomSecret=typeof COLDROOM_SECRETS[number];
