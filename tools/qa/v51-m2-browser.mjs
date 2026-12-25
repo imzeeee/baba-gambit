@@ -5,9 +5,11 @@ import {preview} from 'vite';
 import {headlessClient,pause} from './headless-client.mjs';
 import {SAVE_STORAGE_KEY,mysteryFixture,atClue,besideWitness,nextMorning,clues} from './v51-fixtures.ts';
 import {FOOD_NPC_PRESETS,FOOD_PROTAGONIST} from '../../src/story/foodRoster.ts';
+import {audit} from './v51-layout.mjs';
 
 const root=new URL('../../artifacts/v5.1-qa/',import.meta.url);
-const pics=new URL('m2-screenshots/',root);
+const regression=process.argv.includes('--m3');
+const pics=new URL(regression?'m3-evidence/':'m2-screenshots/',root);
 mkdirSync(pics,{recursive:true});
 const papersOnly=process.argv.includes('--papers');
 const sizes=[[320,844],[1440,900],...papersOnly?[]:[[390,844],[1280,720],[1280,800]]];
@@ -20,36 +22,6 @@ function check(label,condition,info){
   if(!condition)throw Error(context+' · '+label+' '+j(info??''));
 }
 
-function audit(selector){
-  const root=document.querySelector(selector),doc=document.documentElement,issues=[];
-  if(doc.scrollWidth>innerWidth||innerWidth>=768&&doc.scrollHeight>innerHeight)issues.push('document');
-  const frame=root.getBoundingClientRect();
-  if(frame.x<-.5||frame.y<-.5||frame.right>innerWidth+.5||frame.bottom>innerHeight+.5)issues.push('offscreen '+selector);
-  for(const n of [root,...root.querySelectorAll('*')]){
-    if(!n.getClientRects().length||n.closest('.sr-only,[hidden]')||getComputedStyle(n).visibility==='hidden')continue;
-    if(n instanceof HTMLElement&&n.clientWidth&&/auto|scroll/.test(getComputedStyle(n).overflowX)&&n.scrollWidth>n.clientWidth+1)issues.push('scroll '+n.className);
-    if(n.matches('[data-paper] text')){
-      const r=n.getBoundingClientRect(),svg=n.ownerSVGElement.getBoundingClientRect();
-      if(r.left<svg.left-1||r.top<svg.top-1||r.right>svg.right+1||r.bottom>svg.bottom+1)issues.push('paper clipping '+n.textContent);
-    }
-    if(!(n instanceof HTMLElement))continue;
-    for(const t of n.childNodes){
-      if(t.nodeType!==3||!t.textContent.trim())continue;
-      const range=document.createRange();range.selectNodeContents(t);
-      for(const r of range.getClientRects()){
-        for(let p=n;p;p=p.parentElement){
-          const cs=getComputedStyle(p),box=p.getBoundingClientRect();
-          if(/hidden|clip/.test(cs.overflowX)&&(r.left<box.left-2||r.right>box.right+2)||
-             /hidden|clip/.test(cs.overflowY)&&(r.top<box.top-2||r.bottom>box.bottom+2)){
-             issues.push('clipped '+t.textContent.slice(0,15)+' in '+p.className);break;
-          }
-          if(p===root||/auto|scroll/.test(cs.overflowY))break;
-        }
-      }
-    }
-  }
-  return [...new Set(issues)];
-}
 
 function checkWriting(kind){
   const sheet=document.querySelector('[data-paper]'),errors=[];
@@ -122,7 +94,7 @@ async function run(base,w,h){
       check(name+' · 手写笔触与字库',!writing.length,writing);
       if(name==='carbon-early')await checkMenuCoverage();
     }
-    if(shot&&(w===320||w===1440)){
+    if(shot&&(w===320||w===(regression?1280:1440)&&(!regression||h===720))){
       const file=name+'-'+w+'x'+h+'.png';
       const png=await send('Page.captureScreenshot',{format:'png',captureBeyondViewport:false});
       writeFileSync(new URL(file,pics),Buffer.from(png.data,'base64'));
@@ -263,18 +235,25 @@ try{
   report.maxJs=Math.max(...js.map(name=>statSync(new URL(name,assets)).size));
   check('JS <250 kB',report.maxJs<250000,report.maxJs);
   check('无工作室与 WebGL 运行库',js.every(name=>!/WebGLRenderer|three\.module|GLTFLoader|cold-storage-studio/.test(readFileSync(new URL(name,assets),'utf8'))));
-  server=await preview({configFile:false,base:'/baba-gambit/',preview:{host:'127.0.0.1',port:4253,strictPort:true}});
-  browser=await headlessClient(new URL('m2-isolated/',root),10653);
-  if(papersOnly){await browser.send('DOM.enable');await browser.send('CSS.enable');}
-  const base=server.resolvedUrls.local[0];
-  for(const [w,h] of sizes)if(!process.env.M2_WIDTH||w===Number(process.env.M2_WIDTH))await run(base,w,h);
+  // Keep each viewport's many reloads, sockets and cached assets isolated.
+  for(const [i,[w,h]] of sizes.entries()){
+    if(process.env.M2_WIDTH&&w!==Number(process.env.M2_WIDTH))continue;
+    const port=regression?4270+i:4253;
+    server=await preview({configFile:false,base:'/baba-gambit/',preview:{host:'127.0.0.1',port,strictPort:true}});
+    browser=await headlessClient(new URL(regression?'m3-evidence-isolated/':'m2-isolated/',root),10670+i);
+    if(papersOnly){await browser.send('DOM.enable');await browser.send('CSS.enable');}
+    await run(server.resolvedUrls.local[0],w,h);
+    report.errors.push(...browser.errors);
+    browser.close();browser=undefined;
+    server.httpServer.closeAllConnections();await server.close();server=undefined;
+  }
 }catch(error){
   report.failure=String(error);
   if(browser)await browser.screenshot('failure').catch(()=>{});
   throw error;
 }finally{
-  if(browser){report.errors=browser.errors;browser.close();}
+  if(browser){report.errors.push(...browser.errors);browser.close();}
   server?.httpServer.closeAllConnections();server?.httpServer.close();
-  writeFileSync(new URL(papersOnly?'m21-browser.json':'m2-browser.json',root),j(report));
+  writeFileSync(new URL(regression?'m3-evidence.json':papersOnly?'m21-browser.json':'m2-browser.json',root),j(report));
   console.log('checks',report.checks.length,'screenshots',report.shots.length,'errors',report.errors.length);
 }

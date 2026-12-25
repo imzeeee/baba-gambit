@@ -27,13 +27,14 @@ export function PcsLedger({season}:{season:SeasonState}) {
   return <section className="pcs-ledger" aria-label="每日 PCS 走势表" data-pcs-ledger>
     <h3>每日 PCS 走势表</h3>
     <p>每天开席前抄一遍。上记枚数，下记名次。「并」是并列，「出」是已出局。</p>
-    <table>
+    <div data-pcs-rail className="pcs-rail" tabIndex={0} role="region" aria-label="按日横向翻看账本">
+    <table style={{minWidth:96+days.length*54}}>
       <thead><tr><th scope="col">入库号</th>{days.map(d=><th scope="col" key={d.day}>{d.day} 日</th>)}</tr></thead>
       <tbody>{rows.map(({id,name,number,balances})=><tr key={id} data-pcs-actor={id}>
         <th scope="row"><small>NO.{number}</small> {name}</th>
         {balances.map((balance,i)=><Tally key={days[i]!.day} row={balance} previous={days[i-1]?.day===days[i]!.day-1?balances[i-1]:undefined}/>)}
       </tr>)}</tbody>
-    </table>
+    </table></div>
     <aside><b>红笔记账</b>{drops.length
       ? <ul>{drops.map(text=><li key={text}>{text}</li>)}</ul>
       : days.length>1?'这几页没见谁掉了数。':'等下一页，看看谁的钱袋瘪了。'}</aside>

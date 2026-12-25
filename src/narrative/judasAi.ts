@@ -15,7 +15,8 @@ export function isJudasProtected(s: SeasonState, debug = false): boolean {
 
 /** A small softmax penalty, never vetoing a legal nomination. */
 export function nominationAdjustment(s: SeasonState, targetId: string, debug = false): number {
-  return isJudasProtected(s, debug) && targetId === s.judas?.judasId ? -8 : 0;
+  const bounty=!debug&&s.beats?.flags.bounty===targetId&&s.beats.history.some(r=>r.id==='E09'&&r.day===s.day);
+  return (bounty?18:0)-(isJudasProtected(s,debug)&&targetId===s.judas?.judasId?8:0);
 }
 
 export function withJudasTactics(s: SeasonState, seats: Player[], debug = false): Player[] {

@@ -22,6 +22,7 @@ import './story/coldroom.css';
 import {useRoundRecapPreferences} from './v341/recapPreferences';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import SeasonView from './components/social/SeasonView';
+import {currentBeat} from './narrative/coldroomBeats';
 import { useSeasonStore } from './store/useSeasonStore';
 import { useGameStore } from './store/useGameStore';
 import { useSaveStore } from './store/useSaveStore';
@@ -126,6 +127,7 @@ function RuleDialog({close, hidden}: {close: () => void; hidden: boolean}) {
   </section></div>;
 }
 
+const ColdroomBeat=lazy(()=>import('./narrative/ColdroomBeat'));
 type Screen = 'dossier' | 'menu' | 'season' | 'practice' | 'collection' | 'endless' | 'custom';
 export default function App() {
   // Validate durable slots after all eagerly loaded game modules have initialized.
@@ -267,7 +269,8 @@ export default function App() {
     ||cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen
     ||(replay||activeMainline&&!archivesOpen&&!titleModal)&&!cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!piecesOpen&&!eraseOpen
     ||screen==='season'&&!season.coldroom&&!season.backgroundPending&&!cinematic&&!activeMainline&&!replay&&!season.config?.skipStory&&season.phase!=='OVERRIDE'&&season.m2?.storyQueue?.[0]&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen);
-  const banterAllowed=screen==='season'&&hasRun&&!debugSession&&!debugState.open&&!showPotato&&!cinematic&&!season.backgroundPending&&!season.config?.skipStory&&!titleModal&&!archivesOpen&&!piecesOpen&&!rulesOpen&&!saveOpen&&!eraseOpen&&!replay;
+  const beat=screen==='season'&&!debugSession?currentBeat(season):undefined;
+  const banterAllowed=!beat&&screen==='season'&&hasRun&&!debugSession&&!debugState.open&&!showPotato&&!cinematic&&!season.backgroundPending&&!season.config?.skipStory&&!titleModal&&!archivesOpen&&!piecesOpen&&!rulesOpen&&!saveOpen&&!eraseOpen&&!replay;
   useEffect(()=>{if(!banterAllowed)return;let frame=0;const attempt=()=>{frame=0;if(document.querySelector('[data-coldroom-explore]'))return;const slot=document.querySelector('[data-ingredient-banter-slot]');if(!slot?.getClientRects().length||document.querySelector('[role="dialog"][aria-modal="true"]'))return;const entry=useSeasonStore.getState().playIngredientBanter();if(entry)setLiveBanter({entry,sessionId:season.sessionId,day:season.day});};const schedule=()=>{if(!frame)frame=requestAnimationFrame(attempt);};schedule();const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});return()=>{observer.disconnect();cancelAnimationFrame(frame);};},[banterAllowed,season.sessionId,season.day,season.phase,loadEpoch]);
   const visibleBanter=banterAllowed&&liveBanter?.sessionId===season.sessionId&&liveBanter.day===season.day?liveBanter.entry:null;
   return <ChallengeContext.Provider value={screen==='season'?season:null}><StickerSessionContext.Provider value={{scope:screen==='season'?'season':screen==='custom'?'arena':screen==='endless'?'endless':'practice',instanceId:screen==='season'?(season.runInstanceId??season.sessionId):undefined,leaderId:screen==='season'?[...season.players].filter(p=>p.isAlive&&p.pieces.length>human.pieces.length).sort((a,b)=>b.pieces.length-a.pieces.length)[0]?.id:undefined}}><DebugPreviewContext.Provider value={debugSession}><IngredientBanterContext.Provider value={visibleBanter?{banter:visibleBanter,players:season.players,nominatedIds:season.eliminationPair,aiSpeed:presentationSettings.aiSpeed,reducedMotion:presentationSettings.reducedMotion,onDismiss:()=>setLiveBanter(null),onShown:()=>useColdroomLibrary.getState().collectBanter(visibleBanter.id)}:null}><PotatoAppearanceContext.Provider value={{stage:potatoStage,qualityId:season?.background?.id}}><div className="app-shell coldroom-shell" style={{'--cold-light-level':lightLevel} as React.CSSProperties} data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
@@ -282,9 +285,14 @@ export default function App() {
       {!activeBattle&&<AudioSettings/>}
     </nav></header>
     {screen==='season'&&!debugSession&&<MysteryReveal epoch={loadEpoch} revised={!!season.mystery?.revised} reduced={!!presentationSettings.reducedMotion}/>}
+    {beat&&!showPotato&&!cinematic&&!debugState.open&&<Suspense fallback={null}>
+      <ColdroomBeat key={loadEpoch+'-'+beat.card.id} season={season} {...beat}
+        choose={index=>useSeasonStore.getState().answerPaper(beat.card.id,index,loadEpoch)}
+        close={()=>useSeasonStore.getState().closePaper(beat.card.id,loadEpoch)}/>
+    </Suspense>}
     <aside className="narrow-screen-note" aria-label="窄屏游玩提示"><b>▣ 窄幅信号接入</b><span>建议横屏或使用更宽的屏幕查看完整控制台。也可继续向下滚动游玩。</span></aside>
     <SkipStoryContext.Provider value={screen==='endless'||screen==='custom'||screen==='season'&&Boolean(season.config?.skipStory)}><main className={`console ${screen === 'season' ? 'season-console' : ''} ${getHonorFrameClass(honors)}`}>
-      {screen === 'season' && <><div className="protocol-bar"><div className="protocol-day"><span className="muted">DAY</span> {String(season.day).padStart(2,'0')} <span className="mode-tag">{season.config?.playMode === 'pure' ? '纯净锦标赛 / ' : ''}{season.config ? SEASON_MODE_LABELS[season.config.mode] : '经典赛季'}</span></div><div className="phase-track"><span className="active-phase">{phase}</span></div><button className="piece-balance piece-tray-entry" aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => setPiecesOpen(true)}>◇ 匹斯 <b>{human.pieces.length}</b></button></div><div className="v2-run-tools"><span>{DIFFICULTY_LABELS[season.config?.difficulty ?? 'pro']} · 协议编号 {season.rngSeed ?? '经典'}{season.config?.difficulty === 'god' ? ' · 铁人自动覆盖' : ''}</span><span>{auto?.runId === (season.runInstanceId??season.sessionId) ? `自动保存 ${new Date(auto.savedAt).toLocaleTimeString('zh-CN',{hour12:false})}` : '正在建立存档'}</span><button className="text-button" onClick={() => {saveRun(); setSaveFeedback('');setSaveOpen(true);}}>存档管理</button></div><LedgerHistoryProvider frames={ledgerFrames}><ReadbackProvider runtimes={Object.values(runtimeSnapshots).filter(r=>r.matchId.startsWith(`${season.sessionId}-`))} players={season.players} scopeId={season.sessionId} difficulty={season.config?.difficulty}><SeasonView key={`${season.sessionId}-${loadEpoch}`} debugUnlocked={false} /></ReadbackProvider></LedgerHistoryProvider></>}
+      {screen === 'season' && !beat && <><div className="protocol-bar"><div className="protocol-day"><span className="muted">DAY</span> {String(season.day).padStart(2,'0')} <span className="mode-tag">{season.config?.playMode === 'pure' ? '纯净锦标赛 / ' : ''}{season.config ? SEASON_MODE_LABELS[season.config.mode] : '经典赛季'}</span></div><div className="phase-track"><span className="active-phase">{phase}</span></div><button className="piece-balance piece-tray-entry" aria-label={`鉴赏匹斯，余额 ${human.pieces.length}`} onClick={() => setPiecesOpen(true)}>◇ 匹斯 <b>{human.pieces.length}</b></button></div><div className="v2-run-tools"><span>{DIFFICULTY_LABELS[season.config?.difficulty ?? 'pro']} · 协议编号 {season.rngSeed ?? '经典'}{season.config?.difficulty === 'god' ? ' · 铁人自动覆盖' : ''}</span><span>{auto?.runId === (season.runInstanceId??season.sessionId) ? `自动保存 ${new Date(auto.savedAt).toLocaleTimeString('zh-CN',{hour12:false})}` : '正在建立存档'}</span><button className="text-button" onClick={() => {saveRun(); setSaveFeedback('');setSaveOpen(true);}}>存档管理</button></div><LedgerHistoryProvider frames={ledgerFrames}><ReadbackProvider runtimes={Object.values(runtimeSnapshots).filter(r=>r.matchId.startsWith(`${season.sessionId}-`))} players={season.players} scopeId={season.sessionId} difficulty={season.config?.difficulty}><SeasonView key={`${season.sessionId}-${loadEpoch}`} debugUnlocked={false} /></ReadbackProvider></LedgerHistoryProvider></>}
 
       {screen === 'practice' && <PracticeRoom onBack={goMenu} />}
       {screen === 'collection' && <CollectionHub onBack={goMenu} onArchives={() => setArchivesOpen(true)} onPieces={() => setPiecesOpen(true)} onErase={() => setEraseOpen(true)} />}

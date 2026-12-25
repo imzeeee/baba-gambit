@@ -16,10 +16,13 @@ roster = (ROOT / 'src/story/foodRoster.ts').read_text(encoding='utf8')
 names = re.findall(r"number:\s*'\d{2}',\s*name:\s*'([^']+)'", roster)
 if len(names) != 17:
     raise ValueError("Check the roster format and count before rebuilding.")
-# Both pens use the same little character case. 留晚市 is drawn, never typeset.
+# Both pens keep the original character case. 留晚市 is drawn, never typeset.
 copy = ('领班怎么混进配菜筐了？东 D08别洗泥！变绿发苦了他们嫌磕碜，会连筐倒门口！'
         '别信，前辈走那天，门里飘的是炖汤味。09 号NO.0123456789 PCS')
-required = set(''.join(names) + copy)
+notes = {
+    'Carbon': '谁挤下头名，赏一筐好菜。你盯后门，我守筐。',
+    'Chalk': '翻三天的账，防着抄箱！',
+}
 punctuation = set("!?,.:-/+*#()'、…：；·「」“”《》（）—％～【】")
 
 
@@ -27,6 +30,7 @@ def build(src, upstream, face):
     source = src / (upstream + '-Regular.ttf')
     font = TTFont(source, recalcTimestamp=False)
     cmap = set(map(chr, font.getBestCmap()))
+    required = set(''.join(names) + copy + notes[face])
     if required - cmap:
         raise ValueError(f'{source.name} lacks {sorted(required - cmap)}')
     chars = required | (punctuation & cmap)

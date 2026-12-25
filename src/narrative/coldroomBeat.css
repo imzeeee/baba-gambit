@@ -1,0 +1,204 @@
+/* A market docket over the actual room. Leave the choices in the document flow
+   so extra lines on a narrow phone can never hide the final action. */
+.crate-beat[data-beat] {
+  --stock: #ebe0ca;
+  --black: #161210;
+  --wax: #c94a38;
+  --stamp: #962b1b;
+  --gold: #d99b38;
+  position: fixed;
+  inset: 0;
+  z-index: 2400;
+  isolation: isolate;
+  background: var(--black) center / cover no-repeat;
+  outline: none;
+  display: flex;
+  padding: clamp(12px, 4vw, 50px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold) var(--black);
+  font-family: var(--font-sans);
+  color: var(--black);
+}
+.crate-beat::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #16121091;
+  pointer-events: none;
+}
+.crate-beat[data-daybreak=false]::before { background: #161210aa }
+.crate-beat .beat-desk {
+  width: min(100%, 810px);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 212px minmax(0,1fr);
+  align-items: center;
+}
+.beat-desk > aside {
+  background-color: #211a15;
+  color: var(--stock);
+  font-family: var(--font-display);
+  border: 2px solid var(--black);
+  outline: 1px dashed #ebe0ca66;
+  outline-offset: -9px;
+  padding: 24px 26px 24px 21px;
+  margin-right: -8px;
+  box-shadow: 3px 6px var(--black);
+  transform: rotate(-1.8deg);
+}
+.beat-desk .beat-night {display: grid; justify-items:center; align-items:center; gap: 16px}
+.beat-night svg {width:100%; max-width:185px; image-rendering:pixelated}
+.beat-roll .beat-roll-head {
+  display:grid;
+  grid-template-columns: 58px 1fr;
+  align-items:center;
+  margin-bottom:18px;
+  column-gap:12px;
+}
+.beat-roll-head svg {grid-row:span 2; color:var(--gold); width:100%}
+.beat-roll-head span {font-size:14px; color:var(--gold)}
+.beat-roll-head b {font-size:16px;text-decoration:line-through 2px var(--wax);font-weight:400}
+.beat-roll .beat-list-cap {
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  display: flex;
+  justify-content:space-between;
+  color:var(--gold);
+  border-bottom:1px solid #ebe0ca8c;
+  font-size:14px;
+}
+.beat-roll ol {list-style:none; margin:0; padding:0; display:grid}
+.beat-roll li {
+  display:grid;
+  grid-template-columns:24px 1fr auto;
+  gap:3px;
+  padding:4px 0;
+  font-size:15px;
+  line-height:1.4;
+  white-space:nowrap;
+}
+.beat-roll li b {font-weight:400}
+.beat-roll li span:first-child {color:#ebe0caaa;font-size:13px;align-self:center}
+.beat-roll li[data-self=true],.beat-roll li[data-self=true] span:first-child {color:var(--gold)}
+
+.beat-desk > article {
+  position:relative;
+  min-width:0;
+  padding:clamp(22px,3vw,38px);
+  background-color:var(--stock);
+  background-image:repeating-linear-gradient(12deg,#98532309 0 1px,transparent 1px 4px);
+  border:2px solid var(--black);
+  box-shadow:4px 5px #161210,7px 9px #16121073;
+}
+.beat-desk > article::before {
+  content:"";
+  position:absolute;
+  top:-11px;
+  left:29%;
+  width:30%;
+  height:25px;
+  background:#d7b56cba;
+  border-top:1px solid #ebd3a2ad;
+  transform:rotate(-4deg);
+  clip-path:polygon(0 0,100% 0,98% 25%,100% 43%,98% 69%,100% 100%,0 100%,2% 75%,0 59%,2% 36%);
+}
+.beat-desk > article::after {
+  content:"";
+  position:absolute;
+  right:-2px;
+  bottom:-2px;
+  border-left:10px solid #ae895c;
+  border-top:10px solid #ae895c;
+  border-right:10px solid var(--black);
+  border-bottom:10px solid var(--black);
+}
+.beat-edition {
+  display:flex;
+  justify-content: space-between;
+  align-items:center;
+  color:var(--stamp);
+  border-bottom:3px double;
+  padding-bottom:8px;
+  font:15px/1.4 var(--font-display);
+}
+.beat-edition > span:last-child {color:var(--black)}
+.beat-desk > article h2 {
+  margin:18px 0 12px;
+  line-height:1.24;
+  font-size:clamp(22px,3.2vw,33px);
+  letter-spacing:.015em;
+  color:var(--black);
+  text-wrap:balance;
+}
+.beat-desk > article p {
+  color:var(--black);
+  margin:10px 0 16px;
+  font-size:17px;
+  line-height:1.7;
+  overflow-wrap:anywhere;
+  text-wrap:pretty;
+}
+.beat-desk .beat-scrap {
+  display:block;
+  width:min(100%,400px);
+  margin:2px auto 12px;
+  overflow:visible;
+}
+.beat-scrap text[data-hand] {font-family:'Coldroom Carbon', sans-serif; font-synthesis:none}
+.beat-scrap text[data-hand=chalk] {font-family:'Coldroom Chalk', sans-serif; color:#f6e6c0}
+.beat-desk .beat-choices {display:grid;gap:7px}
+.crate-beat .beat-desk button {
+  width:100%;
+  min-height:46px;
+  display:flex;
+  gap:8px;
+  justify-content:space-between;
+  align-items:center;
+  text-align:left;
+  font-size:16px;
+  line-height:1.35;
+  color:var(--black);
+  background:transparent;
+  border:2px solid var(--black);
+  padding:8px 12px;
+  box-shadow:2px 2px var(--black);
+  transform:none;
+}
+.crate-beat .beat-desk button[data-beat-close] {background:var(--gold);justify-content:center}
+.crate-beat .beat-desk button:not(:disabled):hover,
+.crate-beat .beat-desk button:not(:disabled):focus-visible {background:var(--black);color:var(--stock)}
+.crate-beat .beat-desk button:not(:disabled):active {box-shadow:none;transform:translate(1px,1px)}
+.crate-beat .beat-desk button:disabled {
+  opacity:1;
+  cursor:not-allowed;
+  color:#674c36;
+  border-style:dashed;
+  border-color:#674c36;
+  box-shadow:none;
+}
+.beat-desk button small {color:var(--stamp);font-size:13px}
+.beat-desk > article p[data-beat-reply] {padding-top:14px;color:var(--stamp);border-top:2px dashed}
+
+@media (max-width:700px) {
+  .crate-beat .beat-desk {grid-template-columns:minmax(0,1fr);width:min(100%,490px)}
+  .beat-desk > aside {padding:15px 16px 30px;margin:0 5px -12px;transform:none;outline-offset:-6px}
+  .beat-desk .beat-night {display:flex;justify-content:center}
+  .beat-night svg {width:94px}
+  .beat-roll .beat-roll-head {display:flex;gap:10px;margin-bottom:4px;font-size:14px}
+  .beat-roll-head svg {width:32px}
+  .beat-roll-head b {font-size:14px}
+  .beat-roll .beat-list-cap {font-size:13px;padding-bottom:2px;margin-bottom:4px}
+  .beat-roll ol {grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+  .beat-roll li {font-size:13px;grid-template-columns:14px 1fr auto;gap:2px;padding:1px 0}
+  .beat-roll li span:first-child {font-size:12px}
+  .beat-desk > article {padding:21px 15px 22px}
+  .beat-desk > article::before {height:19px;top:-9px}
+  .beat-desk > article h2 {margin:12px 0 8px;font-size:21px}
+  .beat-edition {font-size:13px;padding-bottom:5px}
+  .beat-desk > article p {font-size:15px;line-height:1.55;margin:8px 0 12px}
+  .crate-beat .beat-desk button {padding:7px 9px;font-size:15px}
+  .beat-desk .beat-scrap {margin-inline:-6px;width:calc(100% + 12px)}
+}

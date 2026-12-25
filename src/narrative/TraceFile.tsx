@@ -43,6 +43,8 @@ export function TraceFile({season,allFoods=false}:{season?:SeasonState;allFoods?
       {visible.map(food=>{
         const participant=season?.players.find(p=>p.id===food.id);
         const cleared=observed?.alibis.includes(food.id);
+        const witness=season?.beats?.history.find(r=>r.alibis.includes(food.id));
+        const wary=season?.beats?.flags.waryOf===food.id&&season.beats.history.find(r=>r.id==='N2-B');
         return <article key={food.id} className="trace-slip" data-journal-suspect={food.id}>
           <header>
             <PixelPortrait actorId={food.id} decorative/>
@@ -51,7 +53,9 @@ export function TraceFile({season,allFoods=false}:{season?:SeasonState;allFoods?
             <TraceBadge id={food.id}/>
           </header>
           {allFoods && <p>{food.description}</p>}
-          {cleared && <p className="trace-alibi">餐巾纸上有人作证，划去。</p>}
+          {cleared && <p className="trace-alibi">{witness?'第 '+witness.day+' 日 · '+witness.title+'，划去。':'餐巾纸上有人作证，划去。'}</p>}
+          {wary&&<blockquote className="witness-clip"><small>第 {wary.day} 天 · 箱门口</small>
+            <p>{wary.reply}</p><b aria-label="可疑神色">?</b></blockquote>}
           {observed?.suspects.includes(food.id) && !heard.has(food.id) && !cleared &&
             <p className="trace-blank">{participant?.isAlive?'还没记下口供。':'没来得及问。'}</p>}
           <WitnessClips id={food.id} statements={observed?.statements}/>

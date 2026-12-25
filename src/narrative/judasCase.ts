@@ -123,7 +123,10 @@ export function observedEvidence(s: SeasonState): CaseEvidence {
   return {
     suspects: s.players.filter(p => !p.isHuman).map(p => p.id),
     trace: file?.judasId && m?.revisited.includes('egg_box_mirror') ? traceFor(file.judasId) : undefined,
-    alibis: m?.keys.includes('KEY_OIL') ? [...new Set(file?.ledger.flatMap(p => p.alibis))] : [],
+    alibis: [...new Set([
+      ...(m?.keys.includes('KEY_OIL') ? file?.ledger.flatMap(p => p.alibis)??[] : []),
+      ...s.beats?.history.flatMap(r=>r.alibis)??[],
+    ])],
     statements: file?.statements.map(q => ({...q})) ?? [],
   };
 }

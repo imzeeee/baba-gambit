@@ -1,5 +1,6 @@
 import type {SeasonState} from '../types/season';
 import {syncJudasCase} from './judasCase';
+import {restoreBeats} from './coldroomBeats';
 import {TRACE_GROUPS,traceFor} from './judasRoster';
 export {generateJudasRoster,observedEvidence,deduceSuspects,hasTrapEvidence,questionSuspect,accuseSuspect} from './judasCase';
 import {resolveSeasonEnding} from '../story/seasonEndings';
@@ -13,7 +14,8 @@ const keyTerms={
   compact_3d:{priceThreshold:6,solThreshold:4,solCost:2},
 } as const;
 export function mysteryTerms(s:SeasonState){
-  return keyTerms[s.config?.mode??(s.players.length===6?'compact_3d':'grand_5d')];
+  const terms=keyTerms[s.config?.mode??(s.players.length===6?'compact_3d':'grand_5d')];
+  return s.beats?.flags.leakingPipe?{...terms,solCost:terms.solCost-1}:terms;
 }
 export type MysteryAction='confront'|'look'|'read'|'inspect'|'pry'|'photo'|'lift'|'sprout'|'wipe'|'receipt'|'report'|'buy'|'listen';
 export interface ColdroomMystery {
@@ -71,7 +73,7 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
   return {
     losses, collectedMenu:raw?.collectedMenu===true || (keys.includes('KEY_MENU')&&subset(raw?.revisited).includes('egg_torn_menu')),
     testimonyUnread:raw?.testimonyUnread===true,
-    elderPaid:keys.includes('KEY_SOL12') && (raw?.elderPaid===2||raw?.elderPaid===3)?raw.elderPaid:0,
+    elderPaid:keys.includes('KEY_SOL12') && (raw?.elderPaid===1||raw?.elderPaid===2||raw?.elderPaid===3)?raw.elderPaid:0,
     elderConfessed:keys.includes('KEY_SOL12') && raw?.elderConfessed===true,
     keys,seen,revisited:subset(raw?.revisited),unread:subset(raw?.unread),
     evidence:cleanIds(raw?.evidence).filter((v):v is 'scale'|'photo'=>v==='scale'||v==='photo'),
@@ -119,12 +121,17 @@ export function signatures(s:SeasonState){
   const names=s.players.filter(p=>!p.isHuman&&p.isAlive&&group?.members.includes(p.id)).map(p=>p.name);
   return names.length?'今日同签 · '+names.join('、')+'。只看得清落款。':'今天还没凑齐两枚签章。';
 }
+// The scrap pushed under the crate can wipe the poster. It has no signatures
+// on the back, so it cannot grant the shelf napkin's evidence or mirror clue.
+function canWipe(s:SeasonState,m:ColdroomMystery){
+  return m.keys.includes('KEY_OIL')||s.beats?.flags.posterGrease===true;
+}
 export function redNoteFor(s:SeasonState,id:SecretId){
   const m=s.mystery,c=clueFor(id);
   if(!m?.seen.includes(id))return '';
   if(id==='egg_box_mirror'&&!s.judas?.judasId)return '';
   const bits:string[]=[];
-  if(m.keys.includes(c.key)&&!(id==='egg_rule_poster'&&m.revisited.includes(id)))bits.push(c.redNote);
+  if(id==='egg_rule_poster'?canWipe(s,m)&&!m.revisited.includes(id):m.keys.includes(c.key))bits.push(c.redNote);
   if(id==='egg_torn_menu')bits.push(menuText(s));
   if(id==='egg_alliance_napkin'&&m.keys.includes('KEY_OIL')){
     bits.push(signatures(s));
@@ -132,6 +139,8 @@ export function redNoteFor(s:SeasonState,id:SecretId){
     const names=today?.alibis.map(actor=>s.players.find(p=>p.id===actor)?.name).filter(Boolean);
     if(names?.length===2)bits.push('背面两道指印。'+names.join('、')+'，事发时在一处，能互相作证。');
   }
+  if(s.beats?.flags.leakingPipe&&id==='egg_damp_soil')bits.push('管子漏了一夜，纸板翘起来了。');
+  if(s.beats?.flags.leakingPipe&&id==='egg_vent_draft'&&!m.elderPaid)bits.push('老芽薯说了，少收一枚。');
   if(id==='egg_vent_draft'&&m.elderConfessed)bits.push(elderConfession);
   if(id==='egg_wall_scratches'&&m.revisited.includes(id)&&m.firstLoss){
     const lost=s.players.find(p=>!p.isAlive&&p.id===m.firstLoss!.id);
@@ -155,7 +164,7 @@ function syncNotes(old:SeasonState,s:SeasonState,m:ColdroomMystery){
     const note=redNoteFor(next,id);
     if(note&&note!==redNoteFor(old,id)&&!m.unread.includes(id))m.unread.push(id);
   }
-  m.revised=m.revised||(m.keys.includes('KEY_PRICE')&&m.keys.includes('KEY_OIL')&&m.revisited.includes('egg_rule_poster'));
+  m.revised=m.revised||(m.keys.includes('KEY_PRICE')&&canWipe(s,m)&&m.revisited.includes('egg_rule_poster'));
   return next;
 }
 /** Delayed keys are earned from public receipts, never from a forecast or permanent collection. */
@@ -163,6 +172,7 @@ export function syncMystery(previous:SeasonState|undefined,s:SeasonState):Season
   if(!isMysteryRun(s))return s;
   s=syncJudasCase(previous,s);
   const m=readMystery(s.mystery),me=s.players.find(p=>p.isHuman);
+  if(!previous)s={...s,beats:restoreBeats({...s,mystery:m})};
   if(!me?.isAlive||s.phase==='SEASON_END'||s.phase==='OVERRIDE')return {...s,mystery:m};
   // Reconstruct pre-M2 receipts from the public farewell order. Preserve
   // firstLoss for old slots and never expose a slip on the night of a duel.
@@ -216,9 +226,11 @@ export function availableActions(s:SeasonState,id:SecretId):MysteryAction[]{
       if(free&&!m.keys.includes('KEY_SOL12')&&s.players.some(p=>p.isHuman&&p.pieces.length>=mysteryTerms(s).solThreshold))actions.push('buy');
     }else if(id==='egg_torn_menu'){
       if(m.keys.includes('KEY_PRICE')||dailyMenu(s))actions.push('receipt');
+    }else if(id==='egg_rule_poster'&&canWipe(s,m)){
+      actions.push('wipe');
     }else if(id==='egg_box_mirror'&&!s.judas?.judasId){
       return actions;
-    }else if(m.keys.includes(c.key)||((id==='egg_damp_soil'||id==='egg_box_mirror')&&m.keys.includes('KEY_SOL12')))actions.push(c.revisitAction);
+    }else if(m.keys.includes(c.key)||(id==='egg_damp_soil'&&s.beats?.flags.leakingPipe)||((id==='egg_damp_soil'||id==='egg_box_mirror')&&m.keys.includes('KEY_SOL12')))actions.push(c.revisitAction);
   }
   return actions;
 }

@@ -1,4 +1,5 @@
 import {investigate,syncMystery,type MysteryAction} from '../narrative/coldroomMystery';
+import {answerBeat,closeBeat,currentBeat,openBeat} from '../narrative/coldroomBeats';
 import {withJudasTactics} from '../narrative/judasAi';
 import {mysterySocial,type MysterySocialAction} from '../narrative/mysterySocial';
 import type {SecretId} from '../coldroom/coldroomSecrets';
@@ -142,6 +143,8 @@ interface SeasonStore {
   runtimeSnapshots: Record<string, PluginRuntimeSnapshot>;
   nightRuntimes: Record<string, unknown>;
   startSeason: (config: SeasonConfig,chooseBackground?:boolean) => void;
+  answerPaper:(id:string,index:number,epoch:number)=>void;
+  closePaper:(id:string,epoch:number)=>void;
   loadRun: (slot: SaveSlotId,modernize?:boolean) => boolean;
   saveRun: (slot?: SaveSlotId) => boolean;
   discardRun: () => void;
@@ -175,7 +178,12 @@ function prepareCampaign(season: SeasonState,isolated=false): SeasonState {
   if (!season.config) return season;
   const next = ensureM2(ensureCampaignPsychology(mountCampaignModifier(season)));
   if(!isolated)useDossierStore.getState().observe(null, next);
-  return syncMystery(undefined,syncColdroom(startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)))));
+  const ready=syncMystery(undefined,syncColdroom(startCampaignPresentation(appendStories(ensureCampaignIntrigue(next,knownWeaknessIds()), deriveStoryEvents(null, next)))));
+  // Freeze prior-run knowledge at entry. Learning something today must not
+  // change tomorrow's voice, or a pending choice when the slot is reloaded.
+  if(!isolated&&ready.beats&&useColdroomLibrary.getState().data.breaches?.length)
+    return {...ready,beats:{...ready.beats,returning:true}};
+  return ready;
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
   let debugBackup:{run:RunSnapshot;hasRun:boolean;error:string|null;meta:MetaState;metaName:string}|null=null;
@@ -217,6 +225,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     const delta = getProfileDelta(previous, next);
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
     next=syncColdroom(syncMystery(previous,coldroomFarewells(previous,next)));
+    if(!get().debugSession)next=openBeat(previous,next);
     if(!get().debugSession)useColdroomLibrary.getState().observe(next);
     set({ season: next, error: null });
     if(!get().debugSession)useProgressStore.getState().recordSeasonHonor(next);
@@ -241,6 +250,18 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    answerPaper:(id,index,epoch)=>{
+      const before=get();
+      if(before.debugSession||!before.hasRun||epoch!==before.loadEpoch)return;
+      const next=answerBeat(before.season,id,index);
+      if(next!==before.season)commit(before.season,next);
+    },
+    closePaper:(id,epoch)=>{
+      const before=get();
+      if(before.debugSession||!before.hasRun||epoch!==before.loadEpoch)return;
+      const next=closeBeat(before.season,id);
+      if(next!==before.season)set({season:next,error:null});
+    },
     investigate:(id,action,epoch)=>{
       const current=get();
       if(epoch!==current.loadEpoch||current.debugSession||!current.hasRun)return;
@@ -452,6 +473,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     },
     purchaseImmunity: () => transition((state) => buyImmunity(state)),
     enterMain: () => transition((state, rng) => {
+      if(currentBeat(state))return state;
       if (state.m2?.pendingNegotiationId) throw new Error('请先成交、还价或终止当前谈判。');
       return state.config?.modifierMode===undefined?mountM3Modifier(enterMainMatch(state, rng)):mountCampaignModifier(enterMainMatch(state,rng));
     }),
@@ -537,7 +559,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         return completeSeasonDuel(state, result, duelId);
       });
     },
-    advance: () => transition((state) => nextDay(state)),
+    advance: () => transition((state) => currentBeat(state)?state:nextDay(state)),
     beginTerminal: () => {
       const state = get().season;
       if (!canEnterNightTerminal(state)) { set({ error: '当前不是可进入暗线的夜晚。' }); return null; }

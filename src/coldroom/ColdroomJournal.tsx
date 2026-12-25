@@ -15,7 +15,7 @@ export default function ColdroomJournal({season,archive,context={stage:0},previe
 function LiveJournal({context,season,archive}:{archive?:boolean;season?:SeasonState;context:SecretContext}){const data=useSecretStore(s=>s.data),notice=useSecretStore(s=>s.notice);return <JournalView archive={archive} context={context} season={season} data={data} notice={notice}/>;}
 export function coldroomSecretDate(time:number|undefined):string {if(typeof time!=='number'||!Number.isFinite(time)||time<0)return '已留存';try{const date=new Date(time);return Number.isNaN(date.getTime())?'已留存':date.toLocaleDateString('zh-CN');}catch{return '已留存';}}
 function JournalView({season,archive,context,preview=false,data,notice}:{archive?:boolean;season?:SeasonState;context:SecretContext;preview?:boolean;data:ColdroomSecretData;notice?:string|null}) {
-  const [tab,setTab]=useState<'notes'|'pcs'|'suspects'>('notes');
+  const [tab,setTab]=useState<'notes'|'pcs'|'suspects'|'scraps'>('notes');
   const [annotated,setAnnotated]=useState(false);
   const activeCase=season?.judas?.judasId ? season : undefined;
   const [room,setRoom]=useState<SecretRoomId|'all'>('all'),[selected,setSelected]=useState<SecretId|null>(null),known=new Set(archive?[...data.discoveredColdroomSecrets,...season?.mystery?.seen??[]]:season?.mystery?.seen??data.discoveredColdroomSecrets);
@@ -28,7 +28,7 @@ function JournalView({season,archive,context,preview=false,data,notice}:{archive
   return <section className="coldroom-journal" data-coldroom-journal data-secret-preview={preview||undefined} aria-label="冷库见闻录">
     <header className="coldroom-journal-heading"><div><small>NO.09 / 捡来的纸页</small><h2>冷库见闻录</h2></div><b data-secret-count>{known.size} / 12</b></header>
     {activeCase&&<nav className="journal-chapters" aria-label="见闻录分页">
-      {([['notes','见闻朱批'],['pcs','PCS 账本'],['suspects','口供剪贴']] as const).map(([id,title])=>
+      {([['notes','见闻朱批'],['pcs','PCS 账本'],['suspects','口供剪贴'],['scraps','早晚手记']] as const).map(([id,title])=>
         <button key={id} type="button" data-journal-tab={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{title}</button>)}
     </nav>}
     {(!activeCase||tab==='notes')&&<>
@@ -43,6 +43,7 @@ function JournalView({season,archive,context,preview=false,data,notice}:{archive
     {notice&&<p role="status" className="coldroom-journal-notice">{notice}</p>}
     <div className="coldroom-journal-scroll" key={tab+room+annotated}>
     {activeCase&&tab==='pcs'?<PcsLedger season={activeCase}/>:
+    activeCase&&tab==='scraps'?<BeatJournal season={activeCase}/>:
     activeCase&&tab==='suspects'?<TraceFile season={activeCase}/>:
     !papers.length?<p className="trace-empty">还没填上第一笔。翻翻旧纸，找找漏掉的字。</p>:
     <div className="coldroom-journal-grid">{papers.map(({secret,discovered,note,number})=><button type="button" key={secret.id} className={`coldroom-journal-entry${discovered?' is-discovered':''}`} data-journal-secret={secret.id} data-discovered={discovered} disabled={!discovered} onClick={()=>setSelected(secret.id)}>
@@ -50,4 +51,22 @@ function JournalView({season,archive,context,preview=false,data,notice}:{archive
     </button>)}</div>}</div>
     {entry&&known.has(entry.id)&&<SecretCard annotation={season?redNoteFor(season,entry.id):undefined} secretId={entry.id} context={{...context,stage:replayStage}} preview={preview} recordDiscovery={false} onClose={()=>setSelected(null)}/>}
   </section>;
+}
+
+function BeatJournal({season}:{season:SeasonState}) {
+  const history=season.beats?.history;
+  if(!history?.length)return <p className="trace-empty">今晚回箱，留心听听门口的动静。</p>;
+  return <div className="journal-scraps">{[...history].reverse().map(entry=>
+    <article key={entry.id} data-journal-beat={entry.id}>
+      <small>第 {entry.day} 日 · {entry.id.startsWith('E')?'清晨':'深夜'}</small>
+      <h3>{entry.title}</h3>
+      <p>{entry.body}</p>
+      {entry.note&&<q>{entry.note}</q>}
+      <b>{entry.label}</b>
+      <p>{entry.reply}</p>
+      {!!entry.changes.length&&<p>{entry.changes.join(' · ')}</p>}
+      {!!entry.alibis.length&&<p>不在场 · {entry.alibis.map(id=>season.players.find(p=>p.id===id)?.name).join('、')}</p>}
+      {entry.hint&&<aside>{entry.hint}</aside>}
+    </article>
+  )}</div>;
 }
