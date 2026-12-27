@@ -127,6 +127,7 @@ function RuleDialog({close, hidden}: {close: () => void; hidden: boolean}) {
   </section></div>;
 }
 
+const FateTheatre=lazy(()=>import('./narrative/FateTheatre'));
 const ColdroomBeat=lazy(()=>import('./narrative/ColdroomBeat'));
 type Screen = 'dossier' | 'menu' | 'season' | 'practice' | 'collection' | 'endless' | 'custom';
 export default function App() {
@@ -265,12 +266,13 @@ export default function App() {
   };
   const activeMainline=screen==='season'&&!season.coldroom&&!season.config?.skipStory&&season.config?.playMode!=='pure'?season.mainline?.queue[0]:undefined;
   // Old-save story surfaces share the same reading-volume treatment as the coldroom book.
-  const storyDucked=Boolean(showPotato&&potatoScene&&!debugState.open
+  const fate=screen==='season'&&!debugSession&&season.phase==='SEASON_END'&&!season.fate?.seen?season.fate:undefined;
+  const storyDucked=Boolean(fate||showPotato&&potatoScene&&!debugState.open
     ||cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen
     ||(replay||activeMainline&&!archivesOpen&&!titleModal)&&!cinematic&&!season.backgroundPending&&!saveOpen&&!rulesOpen&&!piecesOpen&&!eraseOpen
     ||screen==='season'&&!season.coldroom&&!season.backgroundPending&&!cinematic&&!activeMainline&&!replay&&!season.config?.skipStory&&season.phase!=='OVERRIDE'&&season.m2?.storyQueue?.[0]&&!saveOpen&&!rulesOpen&&!archivesOpen&&!piecesOpen&&!eraseOpen);
   const beat=screen==='season'&&!debugSession?currentBeat(season):undefined;
-  const banterAllowed=!beat&&screen==='season'&&hasRun&&!debugSession&&!debugState.open&&!showPotato&&!cinematic&&!season.backgroundPending&&!season.config?.skipStory&&!titleModal&&!archivesOpen&&!piecesOpen&&!rulesOpen&&!saveOpen&&!eraseOpen&&!replay;
+  const banterAllowed=!fate&&!beat&&screen==='season'&&hasRun&&!debugSession&&!debugState.open&&!showPotato&&!cinematic&&!season.backgroundPending&&!season.config?.skipStory&&!titleModal&&!archivesOpen&&!piecesOpen&&!rulesOpen&&!saveOpen&&!eraseOpen&&!replay;
   useEffect(()=>{if(!banterAllowed)return;let frame=0;const attempt=()=>{frame=0;if(document.querySelector('[data-coldroom-explore]'))return;const slot=document.querySelector('[data-ingredient-banter-slot]');if(!slot?.getClientRects().length||document.querySelector('[role="dialog"][aria-modal="true"]'))return;const entry=useSeasonStore.getState().playIngredientBanter();if(entry)setLiveBanter({entry,sessionId:season.sessionId,day:season.day});};const schedule=()=>{if(!frame)frame=requestAnimationFrame(attempt);};schedule();const observer=new MutationObserver(schedule);observer.observe(document.body,{childList:true,subtree:true});return()=>{observer.disconnect();cancelAnimationFrame(frame);};},[banterAllowed,season.sessionId,season.day,season.phase,loadEpoch]);
   const visibleBanter=banterAllowed&&liveBanter?.sessionId===season.sessionId&&liveBanter.day===season.day?liveBanter.entry:null;
   return <ChallengeContext.Provider value={screen==='season'?season:null}><StickerSessionContext.Provider value={{scope:screen==='season'?'season':screen==='custom'?'arena':screen==='endless'?'endless':'practice',instanceId:screen==='season'?(season.runInstanceId??season.sessionId):undefined,leaderId:screen==='season'?[...season.players].filter(p=>p.isAlive&&p.pieces.length>human.pieces.length).sort((a,b)=>b.pieces.length-a.pieces.length)[0]?.id:undefined}}><DebugPreviewContext.Provider value={debugSession}><IngredientBanterContext.Provider value={visibleBanter?{banter:visibleBanter,players:season.players,nominatedIds:season.eliminationPair,aiSpeed:presentationSettings.aiSpeed,reducedMotion:presentationSettings.reducedMotion,onDismiss:()=>setLiveBanter(null),onShown:()=>useColdroomLibrary.getState().collectBanter(visibleBanter.id)}:null}><PotatoAppearanceContext.Provider value={{stage:potatoStage,qualityId:season?.background?.id}}><div className="app-shell coldroom-shell" style={{'--cold-light-level':lightLevel} as React.CSSProperties} data-reduced-motion={presentationSettings.reducedMotion} onPointerDown={() => {
@@ -285,6 +287,9 @@ export default function App() {
       {!activeBattle&&<AudioSettings/>}
     </nav></header>
     {screen==='season'&&!debugSession&&<MysteryReveal epoch={loadEpoch} revised={!!season.mystery?.revised} reduced={!!presentationSettings.reducedMotion}/>}
+    {fate&&!showPotato&&!cinematic&&!debugState.open&&<Suspense fallback={null}>
+      <FateTheatre key={loadEpoch+'-'+fate.ending} receipt={fate} onClose={()=>useSeasonStore.getState().closeFate(loadEpoch)}/>
+    </Suspense>}
     {beat&&!showPotato&&!cinematic&&!debugState.open&&<Suspense fallback={null}>
       <ColdroomBeat key={loadEpoch+'-'+beat.card.id} season={season} {...beat}
         choose={index=>useSeasonStore.getState().answerPaper(beat.card.id,index,loadEpoch)}

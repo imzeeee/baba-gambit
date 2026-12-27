@@ -24,13 +24,23 @@ export function coldroomNames(s:SeasonState):SeasonState {
 export function syncColdroom(s:SeasonState):SeasonState {
   if(!s.coldroom)return s;
   const next=coldroomNames(s);
+  if(next.fate&&next.phase==='SEASON_END'){
+    // New receipts have their own replay path. In particular, an escape
+    // without the culprit must never grant a legacy dock permit.
+    const story=readPotatoStory(s.storyState);
+    story.queue=[];
+    story.seenEnding=true;
+    if(next.fate.ending==='B'&&!story.unlockedStoryNodes.includes('mystery_inspector'))
+      story.unlockedStoryNodes.push('mystery_inspector');
+    return {...next,storyState:story};
+  }
   return {...next,storyState:syncPotatoStory(next.storyState,potatoContext(next)),
     prologue:{version:1,stage:'complete',panel:7},
     presentation:next.presentation?{...next.presentation,queue:next.presentation.queue.filter(e=>e.kind!=='INTRO')}:undefined};
 }
 export function coldroomFarewells(previous:SeasonState,next:SeasonState):SeasonState {
-  if(!next.coldroom)return next;
-  const lines=next.players.filter(p=>!p.isHuman&&!p.isAlive&&previous.players.some(old=>old.id===p.id&&old.isAlive)).map(p=>{
+  if(!next.coldroom||next.fate||next.lastNight?.afterOverride)return next;
+  const lines=next.players.filter(p=>!p.isHuman&&!p.isAlive&&!next.lastNight?.held?.includes(p.id)&&previous.players.some(old=>old.id===p.id&&old.isAlive)).map(p=>{
     const food=getFoodPreset(p.id),rng=createSeededRng(`${next.rngSeed}:${next.duelId}:${p.id}:lastword`);
     return `NO.${food?.number??p.codename} ${food?.name??p.name} · 正在送往风味处理。${food?.lastWords[Math.floor(rng()*2)]??''}`;
   });

@@ -85,6 +85,7 @@ export function mysterySocial(s: SeasonState, id: string, action: MysterySocialA
     }
     if (allied || offer) {
       mystery.sharedWith ??= id;
+      mystery.confidants = [...new Set([...(mystery.confidants??[]),id])];
       relationships = adjustRelationship(relationships, id, me.id, { trust: 16, grudge: -6 });
       line = (offer ? '签下今日情报同盟。' : '按约收下口信。') + '“后厨拿咱们当菜点。再有消息，彼此通个气。”';
     } else if (vengeance >= .75 || pacts.length) {

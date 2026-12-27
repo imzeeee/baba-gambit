@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 export default function LaunchModal({kind,title,onClose,children}:{kind:string;title:string;onClose:()=>void;children:ReactNode}){
   const dialog=useRef<HTMLElement>(null),close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,overflow=document.body.style.overflow;document.body.style.overflow='hidden';dialog.current?.focus();
-    const key=(event:KeyboardEvent)=>{if(event.target instanceof Element&&event.target.closest('.global-debug-layer,.potato-story-overlay'))return;
+    const key=(event:KeyboardEvent)=>{if(event.target instanceof Element&&event.target.closest('.global-debug-layer,.potato-story-overlay,[data-fate-theatre]'))return;
       if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();const back=dialog.current?.querySelector<HTMLButtonElement>('[data-b1-back]');if(back)back.click();else close.current();}
       if(event.key==='Tab'){const nodes=Array.from(dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href],[tabindex="0"]')??[]).filter(n=>n.getClientRects().length);if(!nodes.length)return;
         if(event.shiftKey&&(document.activeElement===nodes[0]||document.activeElement===dialog.current)){event.preventDefault();nodes.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0]?.focus();}}

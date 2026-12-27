@@ -9,7 +9,9 @@ export function nightKnock(id:string, c:BeatContext):BeatCard|undefined {
   const {s, me, innocents, npcs, top, returning} = c;
   const judas = s.judas?.judasEliminatedEarly ? undefined : c.judas;
   const fresh = innocents.filter(p => !c.alibis?.includes(p.id));
-  const recall = (aside:string) => returning ? aside : '';
+  const prior=s.lastNight?.known;
+  const topic=id==='N1-A'?'swap':id==='N1-B'?'coarse':id.startsWith('N3-')||id==='N4-A'?'price':'elder';
+  const recall = (aside:string) => returning&&(!prior||prior.includes(topic)) ? aside : '';
   switch (id) {
     case 'N1-A': {
       const guest = fresh.find(p => p.id === 'gu-an') ?? fresh[0];

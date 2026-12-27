@@ -15,7 +15,9 @@ const take = (label:string, reply:string, effect?:BeatEffect, disabled?:string):
 /** The supplied order is the seed's tie-break. A missing prop or visitor rejects
  * this draw before it can be shown or counted against the morning quota. */
 export function eventCard(id:string,c:BeatContext):BeatCard|undefined {
-  const {s,me,npcs,innocents,judas,top,returning}=c;
+  const {s,me,npcs,innocents,judas,top}=c;
+  const prior=s.lastNight?.known;
+  const returning=c.returning&&(!prior||prior.includes(id==='E16'?'coarse':id==='E17'||id==='E18'?'swap':'elder'));
   const card = (title:string,body:string,actors:Player[],choices:Choice[],note?:string):BeatCard =>
     ({id,title,body,actors:ids(actors),choices,...(note && {note})});
   const unknown = (p:Player) => !c.alibis?.includes(p.id);

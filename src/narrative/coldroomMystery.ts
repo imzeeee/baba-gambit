@@ -1,4 +1,5 @@
 import type {SeasonState} from '../types/season';
+import {eveWindow,eveOptions} from './finale';
 import {syncJudasCase} from './judasCase';
 import {restoreBeats} from './coldroomBeats';
 import {TRACE_GROUPS,traceFor} from './judasRoster';
@@ -27,6 +28,7 @@ export interface ColdroomMystery {
   shownTo:string[];
   giftedTo:string[];
   sharedWith?:string;
+  confidants?:string[];
   firstLoss?:{id:string;day:number};
   priceAt?:number;
   heard:number[];
@@ -47,7 +49,7 @@ const definitions={
  egg_photo_wall:['KEY_MENU','把领花和菜单右上角的小字对一对。','photo','揭下冠军照','第九届后面直接是十一届。第十届只剩四个胶印。相纸背面写着「六号桌，趁热」。'],
  egg_rule_poster:['KEY_OIL','油圈底下压着半个米字旁。餐巾纸还有一角是干净的。','wipe','擦去油渍','免粗烹登记。那块油抹得齐齐整整，刚够盖住一个「粗」。'],
  egg_sprout_memo:['KEY_PRICE','价签背面的数字，和桌底那排刻痕对得上。','inspect','拓下刻痕','小字藏在桌沿：「多出来的塞给隔壁，让他当头盘。」交涉时可以把匹斯送给别人。'],
- egg_vent_draft:['KEY_SOL12','老芽薯收了匹斯。「翻翻箱底纸板。最后两席再沾泥。见绿、发苦的，连筐往东边 D08 退。」','buy','听听开价',''],
+ egg_vent_draft:['KEY_SOL12','老芽薯收了匹斯。「翻翻箱底纸板。终局前夜再沾泥。见绿、发苦的，连筐往东边 D08 退。」','buy','听听开价',''],
  egg_alliance_napkin:['KEY_OIL','纸背还干着。拿去擦大厅的《入库须知》。','inspect','对照落款','把签名那角留着，明早再对笔迹。'],
  egg_lucky_toothpick:['KEY_MENU','尖头粘着半透明的白浆。','inspect','刮下白浆','熟淀粉。纸套里头另印着一行字：「一扎就透，捞起来。」'],
  egg_wall_scratches:['KEY_MENU','两截碎条码拼在一起，背面还有字。','inspect','拼合条码','「榜首、垫底，同走一扇门。」缝里掉下红锈，外头的铁插销压得死死的。'],
@@ -78,6 +80,7 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
     keys,seen,revisited:subset(raw?.revisited),unread:subset(raw?.unread),
     evidence:cleanIds(raw?.evidence).filter((v):v is 'scale'|'photo'=>v==='scale'||v==='photo'),
     sharedWith:typeof raw?.sharedWith==='string'?raw.sharedWith:undefined,
+    confidants:cleanIds(raw?.confidants),
     shownTo:cleanIds(raw?.shownTo),giftedTo:cleanIds(raw?.giftedTo),
     firstLoss:loss&&typeof loss.id==='string'&&Number.isInteger(loss.day)&&loss.day>0?{...loss}:undefined,
     priceAt:Number.isInteger(raw?.priceAt)?raw?.priceAt:undefined,
@@ -89,7 +92,7 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
 
 export const isMysteryRun=(s:SeasonState)=>!!s.coldroom&&s.config?.playMode!=='pure'&&!s.developerSkipMain&&!s.developerOverridePreview;
 export const isFinalEve=(s:SeasonState)=>s.phase==='NIGHT_SHIFT'&&s.finalStage==='SEMIFINAL'&&s.players.filter(p=>p.isAlive).length===2;
-export const listeningStage=(s:SeasonState)=>isFinalEve(s)||s.finalStage==='FINAL'?2:s.day>=2?1:0;
+export const listeningStage=(s:SeasonState)=>eveWindow(s)||isFinalEve(s)||s.finalStage==='FINAL'?2:s.day>=2?1:0;
 export const whispers=[
   '一片掌声。有人在喊：「九号，笑一笑，拍完好挂墙！」',
   '啪，啪，案板上拍蒜。热油滋啦一响。「小份送粗烹，大份留着！」',
@@ -103,7 +106,7 @@ export function dailyMenu(s:SeasonState){
   // receives the last regular order, never the losing semifinalist's name.
   const closed=isFinalEve(s)||s.finalStage==='FINAL';
   const orders=(m.losses?.length?m.losses:m.firstLoss?[m.firstLoss]:[])
-    .filter(row=>(row.day<s.day||(closed&&row.day===s.day))&&s.players.some(p=>p.id===row.id&&!p.isHuman&&!p.isAlive));
+    .filter(row=>!s.lastNight?.held?.includes(row.id)&&(row.day<s.day||(closed&&row.day===s.day))&&s.players.some(p=>p.id===row.id&&!p.isHuman&&!p.isAlive));
   const last=orders.at(-1);
   if(!last)return;
   const p=s.players.find(x=>x.id===last.id)!;
@@ -124,13 +127,15 @@ export function signatures(s:SeasonState){
 // The scrap pushed under the crate can wipe the poster. It has no signatures
 // on the back, so it cannot grant the shelf napkin's evidence or mirror clue.
 function canWipe(s:SeasonState,m:ColdroomMystery){
-  return m.keys.includes('KEY_OIL')||s.beats?.flags.posterGrease===true;
+  return m.keys.includes('KEY_OIL')||s.beats?.flags.posterGrease===true||s.lastNight?.known?.includes('coarse')===true;
 }
 export function redNoteFor(s:SeasonState,id:SecretId){
   const m=s.mystery,c=clueFor(id);
   if(!m?.seen.includes(id))return '';
   if(id==='egg_box_mirror'&&!s.judas?.judasId)return '';
   const bits:string[]=[];
+  if(id==='egg_market_scale'&&s.lastNight?.known?.includes('price')&&!m.revisited.includes(id))bits.push('一枚一份。我记得那块铁片焊在哪儿。');
+  if(id==='egg_box_mirror'&&s.lastNight?.known?.includes('swap')&&!m.revisited.includes(id))bits.push('先挑开裂缝。上一张签的胶还在。');
   if(id==='egg_rule_poster'?canWipe(s,m)&&!m.revisited.includes(id):m.keys.includes(c.key))bits.push(c.redNote);
   if(id==='egg_torn_menu')bits.push(menuText(s));
   if(id==='egg_alliance_napkin'&&m.keys.includes('KEY_OIL')){
@@ -148,7 +153,7 @@ export function redNoteFor(s:SeasonState,id:SecretId){
     const lastWords=prefix&&s.log.find(line=>line.startsWith(prefix))?.slice(prefix.length).trim();
     if(lost)bits.push(lost.name+'的编号。'+(lastWords?'那晚它说：「'+lastWords+'」':''));
   }
-  if(id==='egg_damp_soil'&&m.keys.includes('KEY_SOL12'))bits.push('只在半决赛后的终局前夜催芽。');
+  if(id==='egg_damp_soil'&&m.keys.includes('KEY_SOL12'))bits.push('等到最后一回敲门，回纸箱催芽。');
   if(id==='egg_claw_shadow')bits.push(...m.heard.map(i=>whispers[i]));
   if(id==='egg_box_mirror'&&s.judas?.judasId&&m.revisited.includes(id)){
     const group=traceFor(s.judas.judasId);
@@ -176,7 +181,7 @@ export function syncMystery(previous:SeasonState|undefined,s:SeasonState):Season
   if(!me?.isAlive||s.phase==='SEASON_END'||s.phase==='OVERRIDE')return {...s,mystery:m};
   // Reconstruct pre-M2 receipts from the public farewell order. Preserve
   // firstLoss for old slots and never expose a slip on the night of a duel.
-  const fallen=s.players.filter(p=>!p.isAlive&&!p.isHuman);
+  const fallen=s.players.filter(p=>!p.isAlive&&!p.isHuman&&!s.lastNight?.held?.includes(p.id));
   const orders=m.losses!;
   if(!orders.length&&m.firstLoss)orders.push(m.firstLoss);
   if(fallen.length>orders.length&&orders.length<(s.config?.days??5)){
@@ -208,7 +213,7 @@ export function syncMystery(previous:SeasonState|undefined,s:SeasonState):Season
 }
 export function canReport(s:SeasonState){
   const m=s.mystery;
-  return isFinalEve(s)&&!!m?.revised&&m.evidence.length>0&&m.seen.includes('egg_vent_draft')&&m.sprout!=='timely';
+  return !s.lastNight?.sealed&&isFinalEve(s)&&!!m?.revised&&m.evidence.length>0&&m.seen.includes('egg_vent_draft')&&m.sprout!=='timely';
 }
 export function availableActions(s:SeasonState,id:SecretId):MysteryAction[]{
   const m=s.mystery,c=clueFor(id),actions:MysteryAction[]=[];
@@ -219,8 +224,11 @@ export function availableActions(s:SeasonState,id:SecretId):MysteryAction[]{
     if(canReport(s))actions.push('report');
   }else if(id==='egg_vent_draft'&&m.keys.includes('KEY_SOL12')){
     if(free&&s.judas?.judasId&&!m.elderConfessed&&m.evidence.includes('photo')&&m.revisited.includes('egg_rule_poster'))actions.push('confront');
+  }else if(id==='egg_damp_soil'&&eveWindow(s)&&eveOptions(s).canSprout){
+    if(!m.revisited.includes(id))actions.push('lift');
+    actions.push('sprout');
   }else if(id==='egg_damp_soil'&&m.revisited.includes(id)){
-    if(free&&m.sprout==='none'&&m.keys.includes('KEY_SOL12'))actions.push('sprout');
+    if(free&&!s.lastNight?.sealed&&m.sprout==='none'&&m.keys.includes('KEY_SOL12'))actions.push('sprout');
   }else if(!m.revisited.includes(id)){
     if(id==='egg_vent_draft'){
       if(free&&!m.keys.includes('KEY_SOL12')&&s.players.some(p=>p.isHuman&&p.pieces.length>=mysteryTerms(s).solThreshold))actions.push('buy');
@@ -228,6 +236,10 @@ export function availableActions(s:SeasonState,id:SecretId):MysteryAction[]{
       if(m.keys.includes('KEY_PRICE')||dailyMenu(s))actions.push('receipt');
     }else if(id==='egg_rule_poster'&&canWipe(s,m)){
       actions.push('wipe');
+    }else if(id==='egg_market_scale'&&s.lastNight?.known?.includes('price')){
+      actions.push('pry');
+    }else if(id==='egg_box_mirror'&&s.judas?.judasId&&s.lastNight?.known?.includes('swap')){
+      actions.push('inspect');
     }else if(id==='egg_box_mirror'&&!s.judas?.judasId){
       return actions;
     }else if(m.keys.includes(c.key)||(id==='egg_damp_soil'&&s.beats?.flags.leakingPipe)||((id==='egg_damp_soil'||id==='egg_box_mirror')&&m.keys.includes('KEY_SOL12')))actions.push(c.revisitAction);
@@ -247,7 +259,7 @@ export function investigate(s:SeasonState,id:SecretId,action:MysteryAction):Seas
   if(!availableActions(s,id).includes(action))return s;
   let {players,relationships}=s;
   const me=players.find(p=>p.isHuman)!;
-  if(!m.revisited.includes(id))m.revisited.push(id);
+  if(action!=='sprout'&&!m.revisited.includes(id))m.revisited.push(id);
   if(action==='pry')m.evidence.push('scale');
   if(action==='photo')m.evidence.push('photo');
   if(action==='listen')m.heard.push(listeningStage(s));
@@ -259,7 +271,7 @@ export function investigate(s:SeasonState,id:SecretId,action:MysteryAction):Seas
     m.keys.push('KEY_SOL12');
   }
   if(action==='sprout'){
-    m.sprout=isFinalEve(s)?'timely':'early';
+    m.sprout=(isFinalEve(s)||eveWindow(s))?'timely':'early';
     if(m.sprout==='early'){
       for(const p of players)if(!p.isHuman&&p.isAlive&&Math.max(p.personality.loyalty,p.personality.logic)>=.6)
         relationships=adjustRelationship(relationships,p.id,me.id,{trust:-35});

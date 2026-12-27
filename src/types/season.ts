@@ -21,6 +21,8 @@ export interface DebugMainResult {
 }
 
 export interface SeasonState {
+  lastNight?: import('../narrative/finale').LastNight;
+  fate?: import('../narrative/finale').FateReceipt;
   /** Private campaign evidence. Never spread into a match actor or AI observation. */
   judas?: import('../narrative/judasCase').JudasCase;
   beats?: import('../narrative/coldroomBeats').BeatBook;

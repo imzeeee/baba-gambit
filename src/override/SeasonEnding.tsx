@@ -1,3 +1,4 @@
+import {fateNames} from '../narrative/finale';
 import {ChefBadges,SeasonSeedShare} from '../season/ChallengeHud';
 import QualityIdentity from '../story/QualityIdentity';
 import { archivedMystery } from '../story/mysteryEndings';
@@ -49,7 +50,13 @@ export default function SeasonEnding() {
   const isTrue = season.ending === 'TRUE';
   const mirrorDefeat = season.ending === 'MIRROR_DEFEAT';
   const victory = human.isAlive && season.championId === human.id;
-  const receipt = season.coldroom ? archivedMystery(season.storyState?.unlockedStoryNodes) : undefined;
+  const fate=season.fate;
+  const receipt = fate ? {
+    nodeId:'fate-'+fate.ending,id:fate.ending==='B'?'mystery_inspector':'fate-'+fate.ending,
+    title:'暗局 '+fate.ending+' · '+fateNames[fate.ending],
+    notice:fate.zone+' · '+(fate.ending==='B'?'风口收条已签。九号留任贴签。':('封秤首位 '+season.players.find(p=>p.id===fate.topId)?.name+' · '+fate.topPcs+' PCS。'+
+      (fate.ending==='A'?'九号送往六号桌。':'东门退筐单 · 九号'+(fate.allies.length?'及'+fate.allies.length+' 位同伴':'')+'。')))
+  } : season.coldroom ? archivedMystery(season.storyState?.unlockedStoryNodes) : undefined;
   const content=<section className={`season-ending-screen ${isTrue ? 'true-ending' : ''}`} data-mystery-ending={receipt?.nodeId}>
     <span className="section-label">{receipt ? 'B1 / 冷库暗局回执' : isTrue ? 'UNBOUND / 观测终止' : mirrorDefeat ? 'OVERRIDE REJECTED / 循环仍在' : 'SEASON CLOSED / 观测完成'}</span>
     {isTrue && <div className="true-ending-seal" aria-label="永久徽章：打破黑箱">◇<span>FREE VARIABLE</span></div>}
@@ -61,7 +68,7 @@ export default function SeasonEnding() {
     <ChefBadges/><SeasonSeedShare/><div className="ending-summary"><QualityIdentity value={season.background??human.background}/>{receipt?.id==='mystery_inspector'?<span>终局登记 <b>已转岗</b></span>:<span>赛季冠军 <b>{champion?.name ?? '尚未决出'}</b></span>}<span>本局匹斯 <b>◇ {human.pieces.length}</b></span>
       {season.mirrorScores && <span>覆写战比分 <b>{season.mirrorScores.human} : {season.mirrorScores.ai}</b></span>}</div>
     <div className="ending-progress"><span>黑箱档案 <b>{meta.unlockedArchives.length} / 4</b></span><span>暗纹拓印 <b>{meta.imprints.length} / 4</b></span><span>覆写密钥 <b>{isCircuitClosed(meta.puzzleSlots) ? '电路闭合' : '等待拼合'}</b></span><span>永久徽章 <b>{meta.trueEndingUnlocked ? '打破黑箱 · 已获得' : '尚未获得'}</b></span></div>
-    {receipt ? <p className="ending-hint">冷库档案 · 筛选回执 · 冷库暗局可回放本幕。</p> : !isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}
+    {receipt ? <p className="ending-hint">{fate?'冷库档案 · 总平面蓝图 · 按下结局章回看。':'冷库档案 · 筛选回执 · 冷库暗局可回放本幕。'}</p> : !isTrue && <p className="ending-hint">第 {season.config?.days ?? 3} 天决赛前，核对四份黑箱档案并闭合四残片电路；取得冠军后，继续追查清算所底账。</p>}
     <div className="ending-stats-grid"><StatsCard title="本局战报" profile={season.runProfile ?? {}} /><StatsCard title="跨周目生涯" profile={meta.playerProfile} /></div>
     <details className="ending-event-log"><summary>查看完整本局记录（{season.log.length} 条）</summary><ol>{season.log.map((line, index) => <li key={index}>{line}</li>)}</ol></details>
     {season.developerOverridePreview && <p className="ending-hint">开发者测试赛季：测试资源不代表正常开局，实际出牌与覆写结果已按规则结算。</p>}

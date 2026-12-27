@@ -1,5 +1,6 @@
 import {investigate,syncMystery,type MysteryAction} from '../narrative/coldroomMystery';
 import {answerBeat,closeBeat,currentBeat,openBeat} from '../narrative/coldroomBeats';
+import {carryFate,chooseEve,eveWindow,restoreFinale,settleFate,type EveAction} from '../narrative/finale';
 import {withJudasTactics} from '../narrative/judasAi';
 import {mysterySocial,type MysterySocialAction} from '../narrative/mysterySocial';
 import type {SecretId} from '../coldroom/coldroomSecrets';
@@ -84,6 +85,8 @@ import {
 
 interface SeasonStore {
   investigate:(id:SecretId,action:MysteryAction,epoch:number)=>void;
+  decideEve:(action:EveAction,epoch:number)=>void;
+  closeFate:(epoch:number)=>void;
   mysterySocial:(id:string,action:MysterySocialAction,roam?:boolean)=>void;
   checkpointExplore:(value:ColdroomExploreState,epoch:number)=>void;
   playNearbyBanter:(id:string,round?:number)=>IngredientBanterEntry|null;
@@ -182,7 +185,7 @@ function prepareCampaign(season: SeasonState,isolated=false): SeasonState {
   // Freeze prior-run knowledge at entry. Learning something today must not
   // change tomorrow's voice, or a pending choice when the slot is reloaded.
   if(!isolated&&ready.beats&&useColdroomLibrary.getState().data.breaches?.length)
-    return {...ready,beats:{...ready.beats,returning:true}};
+    return {...ready,beats:{...ready.beats,returning:true},lastNight:{known:[...useColdroomLibrary.getState().data.breaches!]}};
   return ready;
 }
 export const useSeasonStore = create<SeasonStore>((set, get) => {
@@ -209,7 +212,8 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
     let next = applySeasonMeta(previous, mountCampaignModifier(syncSeasonTelemetry(previous,raw,get().debugSession,action)), meta.imprints.map((piece) => piece.glyphId));
-    next = applyEndingProgression(previous, next, meta);
+    if(!get().debugSession)next=settleFate(previous,next);
+    next = carryFate(applyEndingProgression(previous, next, meta));
     if (next.config) {
       next = syncCampaignPsychology(previous,next,action);
       next = refreshM2(previous, next);
@@ -226,7 +230,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     next = { ...next, runProfile: addProfile(next.runProfile, delta) };
     next=syncColdroom(syncMystery(previous,coldroomFarewells(previous,next)));
     if(!get().debugSession)next=openBeat(previous,next);
-    if(!get().debugSession)useColdroomLibrary.getState().observe(next);
+    if(!get().debugSession)useColdroomLibrary.getState().observe(next,useMetaStore.getState().trueEndingUnlocked||!!useProgressStore.getState().honors.true_clear);
     set({ season: next, error: null });
     if(!get().debugSession)useProgressStore.getState().recordSeasonHonor(next);
     if (Object.values(delta).some((value) => value > 0)) {
@@ -250,6 +254,18 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       mirrorLog: state.mirrorLog, saveRevision: state.saveRevision};
   };
   return {
+    decideEve:(action,epoch)=>{
+      const {season,hasRun,debugSession,loadEpoch}=get();
+      if(epoch!==loadEpoch||!hasRun||debugSession)return;
+      const chosen=chooseEve(season,action);
+      if(chosen===season)return;
+      commit(season,action.type==='seal'&&chosen.phase==='NIGHT_SHIFT'?nextDay(chosen):chosen);
+    },
+    closeFate:epoch=>{
+      const {season,loadEpoch,debugSession}=get();
+      if(debugSession||epoch!==loadEpoch||!season.fate||season.fate.seen)return;
+      set({season:{...season,fate:{...season.fate,seen:true}}});
+    },
     answerPaper:(id,index,epoch)=>{
       const before=get();
       if(before.debugSession||!before.hasRun||epoch!==before.loadEpoch)return;
@@ -391,8 +407,9 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       if(season.presentation)season={...season,presentation:readCampaignPresentation(season.presentation)};
       if(modernize)season=revealAuditorClue(modernProtagonist(migrateBackground(season)));
       season=syncMainline(null,season,loaded.runtimeSnapshots[season.mainMatchId]);
+      if(modernize)season={...season,coldroom:true};
+      season=restoreFinale(syncMystery(undefined,season));
       if(modernize)season=migrateColdroom(season);
-      season=syncMystery(undefined,season);
       if(season.coldroom)useColdroomLibrary.getState().observe(season);
       useCaseLibrary.getState().observe(season.mainline?.records??[]);
       const restoredRuntimes=modernize?Object.fromEntries(Object.entries(loaded.runtimeSnapshots).map(([id,runtime])=>{const value=runtime.state as {players?:import('../types/game').Player[]};return [id,Array.isArray(value?.players)?{...runtime,state:{...value,players:value.players.map(p=>p.isHuman?{...p,name:season.coldroom?'黄皮土豆':'陈砚',codename:p.codename,roleTitle:season.players.find(a=>a.isHuman)!.roleTitle,background:season.background}:p)}}:runtime];})):loaded.runtimeSnapshots;
@@ -426,7 +443,7 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     useIntel: action=>transition(state=>applyCampaignIntel(state,action)),
     finishPresentation: (id,epoch)=>{if(epoch!==get().loadEpoch)return;const before=get().season,next=finishCampaignPresentation(before,id);if(next!==before)set({season:next});},
     checkpointComic: (story,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const before=get().season,next=checkpointCampaignComic(before,story);if(next!==before)set({season:next});},
-    beginBackground:(id,epoch)=>{const season=get().season;if(epoch!==get().loadEpoch||!season.backgroundPending||!isBackgroundId(id))return;let next=activateBackground(season,id);if(next.config?.skipStory||next.config?.playMode==='pure')next={...next,prologue:{version:1,stage:'complete',panel:7}};next=syncColdroom(next);if(!get().debugSession)useColdroomLibrary.getState().observe(next);set({season:next});},
+    beginBackground:(id,epoch)=>{const season=get().season;if(epoch!==get().loadEpoch||!season.backgroundPending||!isBackgroundId(id))return;let next=activateBackground(season,id);if(next.config?.skipStory||next.config?.playMode==='pure')next={...next,prologue:{version:1,stage:'complete',panel:7}};next=syncColdroom(next);if(!get().debugSession)useColdroomLibrary.getState().observe(next,useMetaStore.getState().trueEndingUnlocked||!!useProgressStore.getState().honors.true_clear);set({season:next});},
     checkpointPrologue:(progress,epoch)=>{if(epoch!==get().loadEpoch||!get().hasRun)return;const season=get().season,next=mergePrologueProgress(readPrologueProgress(season.prologue,season.presentation?.comic),progress);if(JSON.stringify(season.prologue)!==JSON.stringify(next))set({season:{...season,prologue:next}});},
     markRulebook: (book,epoch)=>{
       if(epoch!==get().loadEpoch||!get().hasRun)return;
@@ -559,7 +576,11 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
         return completeSeasonDuel(state, result, duelId);
       });
     },
-    advance: () => transition((state) => currentBeat(state)?state:nextDay(state)),
+    advance: () => transition((state) => {
+      if(currentBeat(state))return state;
+      const ready=eveWindow(state)?chooseEve(state,{type:'seal'}):state;
+      return ready.phase==='SEASON_END'?ready:nextDay(ready);
+    }),
     beginTerminal: () => {
       const state = get().season;
       if (!canEnterNightTerminal(state)) { set({ error: '当前不是可进入暗线的夜晚。' }); return null; }

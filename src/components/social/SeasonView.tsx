@@ -1,3 +1,5 @@
+import {eveWindow,eveOptions,finalGiftWindow} from '../../narrative/finale';
+const LastEve=lazy(()=>import('../../narrative/LastEve'));
 import {isFinalEve,isMysteryRun} from '../../narrative/coldroomMystery';
 import {withJudasTactics} from '../../narrative/judasAi';
 import {lazy,Suspense} from 'react';
@@ -84,8 +86,11 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const exploreView=useExplorePreferences(state=>state.view);
   const overrideCode = useMetaStore((state) => state.overrideCode);
   const [nightWalk,setNightWalk]=useState(false);
+  const [eveOpen,setEveOpen]=useState(false);
+  const council=!debugSession&&eveWindow(season);
+  const lastScale=!debugSession&&finalGiftWindow(season);
   const [terminalOpen, setTerminalOpen] = useState(false);
-  useEffect(() => { setTerminalOpen(false);setNightWalk(false); }, [season.sessionId, season.day, season.phase]);
+  useEffect(() => { setTerminalOpen(false);setNightWalk(false);setEveOpen(false); }, [season.sessionId, season.day, season.phase]);
   const [selectedId, setSelectedId] = useState('lin-mo');
   const [scope, setScope] = useState<AllianceContract['scope']>('NO_ATTACK');
   const [rumorId, setRumorId] = useState('su-wan');
@@ -111,6 +116,12 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
   const cards = season.blackBoxCards ?? [];
   const canRedeem = ['PRE_MATCH_SOCIAL', 'ELIMINATION_PICK', 'NIGHT_SHIFT'].includes(season.phase) && human.isAlive;
 
+  if(lastScale&&eveOpen&&!terminalOpen)return <Suspense fallback={<p>秤盘归零…</p>}>
+    <LastEve season={season} onAction={action=>action.type==='seal'?advance():useSeasonStore.getState().decideEve(action,loadEpoch)} onBack={()=>setEveOpen(false)}/>
+  </Suspense>;
+  if(council&&(eveOpen||eveOptions(season).deal)&&!terminalOpen)return <Suspense fallback={<p>把箱盖掀开一点…</p>}>
+    <LastEve season={season} onAction={action=>useSeasonStore.getState().decideEve(action,loadEpoch)} onBack={()=>setEveOpen(false)}/>
+  </Suspense>;
   if(isNight&&nightWalk&&isMysteryRun(season))return <Suspense fallback={<p>正在推开冷库门…</p>}><ColdroomExploreView key={loadEpoch} onClose={()=>setNightWalk(false)}/></Suspense>;
   if (season.phase === 'OVERRIDE') return <OverrideFlow />;
   if (season.phase === 'SEASON_END') return <section className="release-ending-frame"><SeasonLocation season={season}/><SeasonEnding /><details className="release-ending-records"><summary>公开履历与战场回看</summary><div><BehaviorLedger /><SeasonReview season={season} runtimes={runtimeSnapshots}/></div></details></section>;
@@ -187,7 +198,7 @@ export default function SeasonView({ debugUnlocked = false }: { onRestart?: () =
       {season.phase === 'DEATH_MATCH' && <NpcDuel key={`${season.sessionId}-${season.duelId}`} />}
       {season.phase === 'DEATH_MATCH_SELECT' && <DeathGameSelection key={`${season.sessionId}:${season.duelId}:${loadEpoch}`} season={season} onChoose={chooseDeath}/>}
 
-      {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.slice(-1).map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><div className="mystery-night-actions">{isMysteryRun(season)&&<button type="button" className="button" data-night-roam onClick={()=>setNightWalk(true)}>{isFinalEve(season)?"终局前夜 · 回冷库复查":"夜巡冷库"}</button>}<button className="button primary stage-button" onClick={advance}>{season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></div></section>}
+      {season.phase === 'NIGHT_SHIFT' && <section className="season-section night-report"><span className="section-label">NIGHT SHIFT / 今日结算</span><h2>{human.isDetained ? '夜间隔离室' : '灯灭以后。'}</h2><p className="season-copy">淘汰结果已确认，败者全部未烧匹斯已转给胜者。{human.isDetained ? '隔离的代价是明天少一个行动点。这里的监控线路，却有些不同。' : '你可以检查手中的匹斯，也可以留意监控窗角落的异常。'}</p>{season.lastDuelResult?.summaryLog.slice(-1).map((line, index) => <p className="report-line" key={index}>{line}</p>)}<div className="survivor-summary"><b>{alive.length}</b><span>人存活</span><b>{alive.reduce((sum, player) => sum + player.pieces.length, 0)}</b><span>枚匹斯留在场上</span></div><p className="season-note">{season.day === finalDay ? season.finalStage === 'SEMIFINAL' ? '半决赛已结束，下一场决定最终冠军。' : `${finalDay} 天常规赛结束，剩余三人。匹斯最多者轮空，其余两人打半决赛；同分按参赛编号确定轮空者。` : human.isDetained ? `次日行动点减为 ${getSeasonActionPoints(season) - 1}。` : `下一密谋期恢复 ${getSeasonActionPoints(season)} AP。`}</p><div className="mystery-night-actions">{isMysteryRun(season)&&<button type="button" className="button" data-night-roam onClick={()=>setNightWalk(true)}>{(council||isFinalEve(season))?"回冷库复查":"夜巡冷库"}</button>}<button className="button primary stage-button" data-open-eve={council||lastScale?'true':undefined} onClick={council||lastScale?()=>setEveOpen(true):advance}>{lastScale?'封秤 · 进入决赛':council?'终局前夜 · 回纸箱':season.finalStage === 'SEMIFINAL' ? '进入最终决赛' : season.day === finalDay ? '进入三人决赛签' : `休整完毕，进入第 ${season.day + 1} 天`}</button></div></section>}
 
     </PhaseFrame>;
   }

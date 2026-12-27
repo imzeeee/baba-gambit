@@ -1,3 +1,4 @@
+import {eveWindow} from '../narrative/finale';
 import {useState} from 'react';
 import type {SeasonState} from '../types/season';
 import type {SecretId} from './coldroomSecrets';
@@ -13,7 +14,7 @@ export function inspectionText(s:SeasonState,id:SecretId,body:string){
     case 'egg_vent_draft':{
       const {solThreshold,solCost}=mysteryTerms(s);
       if(m.elderConfessed)return '老芽薯把照片推回来，闭上眼。「别把我也夹进你那本子里。」';
-      if(m.keys.includes('KEY_SOL12'))return '“提前冒芽，旁边的好货可不肯挨着你。最后两席，再沾泥。”';
+      if(m.keys.includes('KEY_SOL12'))return '“提前冒芽，旁边的好货可不肯挨着你。等最后一回敲门，再沾泥。”';
       const awake=s.players.some(p=>p.isHuman&&p.pieces.length>=solThreshold);
       return (awake?'匹斯一响，老芽薯两只眼睛都睁开了。':'老芽薯闭眼装死。隔了半晌，铁网里打了个嗝。')+
         '“先亮 '+solThreshold+' 枚，再留下 '+solCost+' 枚。别拿纽扣糊弄我。”';
@@ -39,11 +40,11 @@ export function InspectionActions({inspection,id,unfold}:{inspection:Inspection;
   }
   const warning=pending==='report'?'上交证物和老芽薯的位置，永久留任质检。本届立即结束，不能撤回。':
     pending==='buy'?'已验 '+count+' 枚。交出 '+solCost+' 匹斯，听他讲东边的门路。还剩 '+(count-solCost)+' 枚。':
-    isFinalEve(s)?'只剩两席。现在催芽，夺冠后接受退仓质检，不能再上交证物。':
+    (isFinalEve(s)||eveWindow(s))?'现在催芽，收牌后送去退仓质检，不能再上交证物。':
     '尚未到终局前夜！现在催芽，重体面的食材信任 −35，本季无法再次催芽，也无法按时退仓。';
   if(pending)return <div className="mystery-paper" role="alert"><strong>复核 / {c.number}</strong>
     <p>{warning}</p><button type="button" onClick={()=>setPending(undefined)}>先等等</button>
-    <button type="button" data-mystery-action="confirm" onClick={()=>perform(pending)}>{pending==='buy'?'交付 '+solCost+' 匹斯':pending==='report'?'签字留任':isFinalEve(s)?'确认催芽':'仍要提前催芽'}</button></div>;
+    <button type="button" data-mystery-action="confirm" onClick={()=>perform(pending)}>{pending==='buy'?'交付 '+solCost+' 匹斯':pending==='report'?'签字留任':(isFinalEve(s)||eveWindow(s))?'确认催芽':'仍要提前催芽'}</button></div>;
   const paperRead=m.revisited.includes(id)&&(id==='egg_damp_soil'||(id==='egg_torn_menu'&&(isPrice||!!menuText(s))));
   const note=redNoteFor(s,id);
   const hint=id==='egg_vent_draft'&&!m.keys.includes('KEY_SOL12')?(count<solThreshold?'持有 '+count+' / '+solThreshold+' 匹斯 · 凑齐再来':'请在赛前或夜巡时交易'):

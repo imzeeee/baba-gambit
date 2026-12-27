@@ -15,7 +15,8 @@ export function archiveProgress({library,autoDay,chefUnlocked,trueEnding}:Archiv
   const victory=library.nodes.includes('victory')||library.unlockedEndingIds.includes('ending_solanine');
   const exit=dockReplay(library.nodes);
   // Old signed permits remain valid. A new D08 receipt opens its own replay.
-  const cleared=Boolean(exit)||victory||trueEnding;
+  const stamped=!!library.fates?.D;
+  const cleared=stamped||Boolean(exit)||victory||!!library.legacyDock||(!library.fates&&trueEnding);
   const scenes=POTATO_STORY_SCENES.filter(s=>library.nodes.includes(s.nodeId)||
       (s.nodeId==='victory'&&victory)||(s.nodeId==='eliminated'&&library.unlockedEndingIds.includes('ending_eliminated'))).length;
   const foods=INGREDIENTS.filter(f=>library.roster[f.id]?.appearances>0).length;
@@ -38,9 +39,9 @@ export function archiveProgress({library,autoDay,chefUnlocked,trueEnding}:Archiv
       info:'核对 NO.09 的历次筛选结果。胜率只统计留有完整胜负回执的赛季。'},
     Z06_tasting:{action:'stickers',button:'翻开食材贴纸簿',status:cleared?'真结局已盖印':'可收集',stat:`食材收集　${foods} / 17 位`,
       info:'翻看曾经同桌的食材贴纸，核对编号、出场次数与风味处理记录。'},
-    Z07_dock:{action:cleared?(exit||victory?'finale':'receipts'):'sealed',button:cleared?(exit?'回放 D08 退仓':victory?'回放终局':'查看通关回执'):'查看解封条件',
+    Z07_dock:{action:cleared?(stamped||exit||victory?'finale':'receipts'):'sealed',button:cleared?(stamped?'回看借厨杀鬼':exit?'回放 D08 退仓':victory?'回放终局':'查看通关回执'):'查看解封条件',
       status:cleared?'已解封':'封存待检',stat:cleared?'出库许可　已签发':'出库许可　待签发',
-      info:exit?'SOL-12 阳性强制退仓。D08 卷帘门已开启，真结局回执永久留档。':cleared?'真结局印记已核准，东侧装卸卷帘门开启。':'达成主线真结局后，冷链卸货区将自动解封。'},
+      info:stamped?'卷帘门脚沾着一小撮泥。门外，水泥缝里那朵花还开着。':exit?'D08 卷帘门已开启，旧季退仓单永久留档。':cleared?'真结局印记已核准，东侧装卸卷帘门开启。':'达成主线真结局后，冷链卸货区将自动解封。'},
   };
   return {cards,cleared,dockNode:exit??'victory',scenes,foods,results,wins,losses,rate,eliminated} as const;
 }

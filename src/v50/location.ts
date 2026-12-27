@@ -26,7 +26,7 @@ export const SCENE_ZONE: Record<PotatoFrameId, ZoneId> = {
   mystery_exit_ally: 'Z07_dock',
 };
 
-type Progress = Pick<SeasonState, 'phase' | 'finalStage' | 'endReason' | 'ending' | 'storyState'>;
+type Progress = Pick<SeasonState, 'phase' | 'finalStage' | 'endReason' | 'ending' | 'storyState' | 'fate'>;
 
 /** The story marks one building zone. Roaming positions live in the five pixel rooms. */
 export function storyZone(season: Progress):ZoneId {
@@ -34,6 +34,7 @@ export function storyZone(season: Progress):ZoneId {
   const current = story?.queue[0]?.sceneId;
   if (current) return SCENE_ZONE[current];
   if (season.phase === 'SEASON_END') {
+    if(season.fate)return season.fate.zone==='Z-02'?'Z02_screening':season.fate.zone==='Z-06'?'Z06_tasting':'Z07_dock';
     const receipt = story?.unlockedStoryNodes.find(isMysteryNode);
     if (receipt) return SCENE_ZONE[receipt];
     if (season.endReason === 'HUMAN_ELIMINATED' || season.ending === 'MIRROR_DEFEAT') return 'Z05_fryer';
