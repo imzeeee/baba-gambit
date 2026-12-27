@@ -1,9 +1,11 @@
 import {useEffect, useId, useRef, useState} from 'react';
 import ColdroomJournal from '../coldroom/ColdroomJournal';
+import {PencilMark} from '../coldroom/PencilMark';
 import {coldroomSecretContext} from '../coldroom/coldroomSecrets';
 import {assetUrl, ROOM_ASSETS, SPRITE_ASSETS} from '../coldroom/pixelAssets';
 import type {SeasonState} from '../types/season';
 import {eveOptions,finalGiftWindow, type EveAction} from './finale';
+import {mudLine} from './mudLines';
 
 if (typeof document !== 'undefined') void import('./lastEve.css');
 
@@ -46,6 +48,7 @@ function BoxCut({sprouted,deal}:{sprouted:boolean;deal:boolean}) {
 export default function LastEve({season,onAction,onBack}: LastEveProps) {
   const options=eveOptions(season);
   const {actors,allies,canSprout,canGift,canTrade,deal,sprouted,accusedId,selected}=options;
+  const reply=selected.length?mudLine(selected[selected.length-1],'share'):undefined;
   const self=season.players.find(p=>p.isHuman)!;
   const balance=self.pieces.length;
   const marked=actors.find(p=>p.id===accusedId);
@@ -125,7 +128,7 @@ export default function LastEve({season,onAction,onBack}: LastEveProps) {
             const number=actor.foodNumber as keyof typeof SPRITE_ASSETS|undefined;
             const sprite=number&&SPRITE_ASSETS[number];
             return <li key={actor.id} data-marked={marked===actor}>
-              <span className="eve-name">{sprite&&<img src={assetUrl(sprite.path)} alt=""/>}{actor.name}</span>
+              <span className="eve-name">{sprite&&<img src={assetUrl(sprite.path)} alt=""/>}{actor.name}<PencilMark season={season} id={actor.id}/></span>
               <b>{actor.pieces.length}</b>
               {!marked?<button type="button" data-eve-action="accuse" data-id={actor.id} aria-label={'指认'+actor.name}
                 onClick={()=>ask({action:{type:'accuse',id:actor.id},title:'指认'+actor.name+'？',line:'铅笔头滚进了风口。条子递进去，就没法改口了。',yes:'递给老芽薯'})}>指认</button>:
@@ -153,7 +156,10 @@ export default function LastEve({season,onAction,onBack}: LastEveProps) {
                 aria-pressed={selected.includes(ally.id)} disabled={!selected.includes(ally.id)&&selected.length>=2}
                 onClick={()=>commit({type:'ally',id:ally.id})}>
                 {selected.includes(ally.id)?'已分':'分给'} {ally.name}
-              </button>)}</div></>:
+              </button>)}</div>
+              {reply&&<p className="eve-mud-line" data-mud-line={reply.id} role="status">
+                <strong>{reply.name}</strong>「{reply.text}」
+              </p>}</>:
             <p>湿泥糊住了芽眼。今夜没等到约好沾泥的同伴。</p>}
           </div>:<>
             <button className="eve-option" type="button" data-eve-action="sprout" disabled={!canSprout}

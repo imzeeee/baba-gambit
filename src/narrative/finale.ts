@@ -2,6 +2,7 @@ import type {SeasonState} from '../types/season';
 import {adjustRelationship,syncPlayerMemories} from '../ai/relationships';
 import {accuseSuspect} from './judasCase';
 import {traceFor} from './judasRoster';
+import {provenBreaches} from './breaches';
 
 /** Match eligibility and the destination of a rejected crate are independent.
  * A mud recipient leaving a match goes to the loading bay, not the fryer. */
@@ -23,6 +24,7 @@ export interface FateReceipt {
   topPcs:number;
   emptySeat:boolean;
   seen:boolean;
+  blindSlip?:boolean;
 }
 export type EveAction={type:'accuse'|'gift'|'ally';id:string}|{type:'sprout'|'trade'|'seal'};
 const zone={A:'Z-06',B:'Z-02',C:'Z-07',D:'Z-07'} as const;
@@ -39,6 +41,7 @@ export function readFateReceipt(raw:unknown):FateReceipt|undefined {
   if(ending==='D'&&(!judasId||judasId!==topId))return;
   const wrongedId=ending==='C'&&food(v.wrongedId)&&v.wrongedId===topId&&topId!==judasId?topId:undefined;
   return {ending,topId,topPcs,zone:zone[ending],judasId,wrongedId,emptySeat:!judasId,seen:v.seen===true,
+    ...(ending==='A'&&v.blindSlip===true?{blindSlip:true}:{}),
     allies:ending==='C'||ending==='D'?ids(v.allies).filter(id=>id!==judasId&&id!==wrongedId).slice(0,2):[]};
 }
 
@@ -133,7 +136,7 @@ export function chooseEve(s:SeasonState,action:EveAction):SeasonState {
 
 /** Price slips are printed AFTER actual table costs and refunds but BEFORE
  * compulsory transfer of the loser's wallet. Ties go to the table winner. */
-export function settleFate(before:SeasonState,after:SeasonState):SeasonState {
+export function settleFate(before:SeasonState,after:SeasonState,allowBlindSlip=true):SeasonState {
   if(before.sessionId!==after.sessionId||!story(after)||before.fate||after.fate||before.phase==='SEASON_END')return after;
   const n=after.lastNight??{},m=after.mystery!,file=after.judas!;
   const rejected=m.sprout==='timely';
@@ -168,6 +171,8 @@ export function settleFate(before:SeasonState,after:SeasonState):SeasonState {
   const allies=rejected&&!deal?ids(n.selected).filter(id=>id!==wrongedId&&id!==leader&&(alive(id)||held.has(id))).slice(0,2):[];
   const fate:FateReceipt={ending,zone:zone[ending],allies,wrongedId,judasId:leader,topId,topPcs,
     emptySeat:!leader,seen:!!after.config?.skipStory};
+  // Freeze the first-run clue on the receipt so later discoveries don't alter a replay.
+  if(ending==='A'&&allowBlindSlip&&!n.known?.length&&!provenBreaches(after).length)fate.blindSlip=true;
   return {...after,fate,log:[...after.log,deal?'九号留在贴签台。':
     '封秤 · '+seated.find(p=>p.id===topId)!.name+' '+topPcs+' PCS。'+(rejected?'九号装进退筐。':'') ]};
 }

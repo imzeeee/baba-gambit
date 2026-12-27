@@ -3,7 +3,7 @@ import {readFileSync,readdirSync,writeFileSync} from 'node:fs';
 import {resolve,relative,sep} from 'node:path';
 import type {Plugin} from 'vite';
 
-export const PWA_VERSION='5.1.0';
+export const PWA_VERSION='5.1.1';
 
 // An incomplete map would otherwise look like a successful, offline-ready release.
 export function assertOfflineEntries(entries: readonly { file: string; bytes: Uint8Array }[]) {

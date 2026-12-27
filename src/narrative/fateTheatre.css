@@ -88,6 +88,63 @@ html:has(.fate-theatre),body:has(.fate-theatre) {overflow:hidden}
   font: 500 clamp(16px,1.35vw,20px)/1.65 var(--font-sans);
   text-wrap: pretty;
 }
+.fate-replies {
+  font:500 clamp(15px,1.15vw,18px)/1.6 var(--font-sans);
+  border-bottom:1px dashed #16121080;
+  padding-bottom:8px;
+  margin-bottom:8px;
+  text-wrap:pretty;
+}
+.fate-replies [data-ditch-line]+[data-ditch-line] {margin-top:5px}
+.fate-replies b {
+  display:inline-block;
+  padding:2px 5px;
+  background:var(--ink);
+  color:var(--sheet);
+  font:1em/1.3 var(--font-display);
+}
+.fate-copy [data-blind-slip] {
+  display:flex;
+  gap:5px 9px;
+  align-items:center;
+  flex-wrap:wrap;
+  margin-top:10px;
+  color:var(--ink);
+  font:500 clamp(15px,1.14vw,18px)/1.55 var(--font-sans);
+}
+.fate-copy [data-blind-slip] strong {
+  position:relative;
+  padding:6px 22px 6px 15px;
+  background:repeating-linear-gradient(80deg,#16121009 0 1px,transparent 1px 4px),#d99b3859;
+  border:1px solid;
+  border-left:2px dashed;
+  box-shadow:2px 2px #16121066;
+  font:1.02em/1.5 var(--font-display);
+  white-space:nowrap;
+  transform:rotate(-1.6deg);
+}
+.fate-copy [data-blind-slip] strong::after {
+  content:"";
+  position:absolute;
+  bottom:-1px;
+  right:-1px;
+  width:14px;
+  height:15px;
+  background:linear-gradient(133deg,var(--brass) 43%,var(--ink) 46% 53%,var(--sheet) 55%);
+  border-top-left-radius:2px;
+  box-shadow:-2px -2px #16121045;
+}
+.fate-copy [data-blind-slip] em {
+  font-style:normal;
+  padding:1px 3px;
+  outline:2px solid var(--seal);
+}
+.fate-copy [data-blind-slip] > span:last-child span {display:inline-block}
+@media(min-width:671px){
+  .fate-theatre article:has([data-blind-slip],.fate-replies) {
+    width:min(1060px,94vw,max(570px,calc((100dvh - 356px) * 2.25)));
+  }
+}
 .fate-theatre footer {margin-top: 24px; justify-content: space-between}
 .fate-theatre .fate-place {color: var(--brass); letter-spacing: .05em; font-size: 16px}
 .fate-theatre footer div > span {font: 16px var(--font-mono)}
@@ -112,6 +169,8 @@ html:has(.fate-theatre),body:has(.fate-theatre) {overflow:hidden}
 }
 .fate-theatre[data-fate] button:not(:disabled):hover {border-color: var(--seal)}
 @media(max-width:670px) {
+  .fate-copy [data-blind-slip] {border-top:1px dashed #16121080;padding-top:9px;gap:9px}
+  .fate-copy [data-blind-slip] strong {margin-left:5px}
   .fate-theatre header {gap: 10px}
   .fate-theatre header h1 {letter-spacing: 0; font-size: clamp(18px,5.1vw,24px)}
   .fate-theatre header span {padding: 6px; font-size: 14px}

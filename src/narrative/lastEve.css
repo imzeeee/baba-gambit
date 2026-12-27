@@ -187,6 +187,8 @@
 .eve-box .eve-option::after {content:"›";font-family:serif;font-size:23px;line-height:1}
 .eve-box .eve-option:disabled::after {content:"—";font-size:15px}
 .eve-share p b {float:right;color:var(--gold)}
+.eve-share .eve-mud-line {padding:3px 0 3px 9px;border-left:3px solid var(--wax)}
+.eve-mud-line strong {font:1em var(--font-display);color:var(--gold)}
 .eve-share>div {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;margin-bottom:15px}
 .last-eve .eve-box button[aria-pressed=true] {background:var(--gold);color:var(--ink);border-color:var(--gold)}
 .eve-bottom {display:flex;gap:8px;padding-top:16px;border-top:1px dashed #EBE0CA80}
@@ -243,4 +245,9 @@
   .eve-confirm h2 {font-size:21px}
   .eve-share>div {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:10px}
   .last-eve .eve-share button {font-size:14px;padding-inline:2px}
+}
+@media(max-width:359px) {
+  .eve-name:has([data-pencil-mark]) {gap:2px}
+  .eve-name:has([data-pencil-mark]) img {width:21px}
+  .eve-name [data-pencil-mark] {flex:none}
 }

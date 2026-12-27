@@ -44,10 +44,10 @@
 .journal-scraps b,.journal-scraps aside{display:block;margin-top:7px;padding-left:7px;border-left:3px solid #C94A38}
 .journal-scraps p{margin:4px 0}
 .pcs-ledger{min-width:0;max-width:100%}
-.pcs-rail{container-type:inline-size;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#161210 #D99B38}
-.pcs-ledger table{border:2px solid #161210;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center;color:#161210;width:100%}
+.pcs-rail{border-inline:2px solid #161210;container-type:inline-size;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#161210 #D99B38}
+.pcs-ledger table{border-block:2px solid #161210;table-layout:fixed;border-collapse:separate;border-spacing:0;text-align:center;color:#161210;width:100%}
 .pcs-ledger :is(th,td){padding:3px 4px;border:1px solid #16121055;text-align:center}
-.pcs-ledger th:first-child{width:23%;text-align:left;padding-left:8px;position:sticky;left:0;background:#EBE0CA;border-right:2px solid #161210}
+.pcs-ledger th:first-child{width:max(126px,23%);text-align:left;padding-left:8px;position:sticky;left:0;background:#EBE0CA;border-right:2px solid #161210;z-index:1}
 .pcs-ledger thead th:first-child{background:#161210}
 .pcs-ledger thead{font-family:var(--font-display);background:#161210;color:#EBE0CA}
 .pcs-ledger tbody tr:nth-child(odd){background:#D99B3816}
@@ -60,6 +60,38 @@
 .pcs-ledger aside{margin:12px 0 0;border-left:3px solid #C94A38;padding:4px 10px}
 .pcs-ledger aside>b{font-family:var(--font-display);margin-right:8px}
 .pcs-ledger ul{padding:0;margin:1px 0;display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none}
+.pcs-label{display:flex;justify-content:space-between;align-items:center;gap:2px}
+.pcs-ledger tbody th:first-child{padding:2px 2px 2px 6px}
+.pcs-label>span{min-height:44px;display:grid;align-content:center;padding-left:3px}
+.pcs-label small{display:block;line-height:1.3}
+[data-coldroom-journal] .pcs-label button[data-ledger-witness]{
+  padding:0;min-height:44px;white-space:nowrap;text-align:left;border:none;box-shadow:none;
+  font:600 13px/1.4 var(--font-sans);background:transparent;color:#161210;text-decoration:underline dashed #16121078;text-underline-offset:3px
+}
+.pcs-ledger tr[data-highlight=true] th{box-shadow:inset 5px 0 #D99B38}
+.pcs-ledger tbody tr[data-highlight=true],.pcs-ledger tr[data-highlight=true] .pcs-label{background:#D99B3838}
+[data-coldroom-journal] .pencil-button{
+  flex:none;display:grid;justify-items:center;align-content:center;gap:1px;
+  width:44px;height:44px;min-width:44px;min-height:44px;padding:0;
+  font:12px/1.2 var(--font-display);border:1px dashed #16121080;border-radius:1px;
+  color:#161210;background:#EBE0CA;box-shadow:none
+}
+[data-coldroom-journal] .pencil-button svg{display:block;flex:none}
+[data-coldroom-journal] .pencil-button:is([data-mark=suspect],[data-mark=lock]){border:1px solid #C94A38}
+.pcs-filters{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:6px 0 10px}
+[data-coldroom-journal] .pcs-filters button{
+  padding:3px 1px;border:1px solid #161210;border-radius:1px;min-height:44px;color:#161210;
+  font:14px/1.35 var(--font-display);white-space:nowrap;background:#EBE0CA;box-shadow:none
+}
+[data-coldroom-journal] .pcs-filters button:disabled{border-style:dashed;opacity:.65}
+[data-coldroom-journal] .pcs-filters button[aria-pressed=true]{background:#D99B38;box-shadow:1px 1px #161210}
+[data-coldroom-journal] :is(.pcs-label,.pcs-filters,.trace-slip) button:enabled:is(:focus-visible,:hover){outline:2px solid #C94A38;outline-offset:-2px}
+[data-coldroom-journal] .trace-tabs button{min-height:44px}
+.trace-slip[data-focused=true]{border-color:#C94A38;outline:none;box-shadow:2px 2px #161210,inset 4px 0 #D99B38}
+[data-coldroom-journal] .trace-slip>header{gap:6px;flex-wrap:wrap}
+[data-coldroom-journal] .trace-slip>header .pixel-portrait{display:block}
+[data-coldroom-journal] .trace-slip>header strong{white-space:nowrap}
+[data-coldroom-journal] .trace-slip>header small{font-size:11px}
 @media(max-width:680px){
   [data-coldroom-journal] .coldroom-journal-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
   [data-coldroom-journal] .coldroom-journal-grid .coldroom-journal-entry:has(.mystery-note){grid-column:1/-1}
@@ -72,16 +104,29 @@
   [data-coldroom-journal] .coldroom-journal-heading>b{white-space:nowrap;font-size:14px}
   [data-coldroom-journal] .journal-chapters button{padding:5px 1px;font-size:12px;min-height:44px;white-space:nowrap}
   [data-coldroom-journal] .coldroom-journal-filters button{padding:4px 6px;min-height:34px;font-size:12px}
+  [data-coldroom-journal] .trace-slip>header{display:grid;grid-template-columns:34px minmax(0,1fr) 44px;gap:3px 6px}
+  [data-coldroom-journal] .trace-slip>header .pixel-portrait{grid-row:1/3;width:34px}
+  [data-coldroom-journal] .trace-slip>header .intake-trace{justify-self:start;margin:0;grid-column:2}
+  [data-coldroom-journal] .trace-slip>header .pencil-button{grid-row:1/3;grid-column:3}
   .pcs-ledger :is(th,td){padding:4px 0;font-size:12px}
-  .pcs-ledger th:first-child{width:92px;text-align:center;padding:2px;white-space:nowrap}
-  /* Two 2px rules + the 92px name column stay in view. Place the next day
-     just beyond the edge instead of cutting its number in half. */
-  @container (width < 366px){
-    .pcs-ledger table:has(thead th:nth-child(6)){width:calc(96px + (100% - 96px) * 5 / 4)}
+  .pcs-ledger th:first-child{width:126px;text-align:center;white-space:nowrap}
+  .pcs-label>span{padding-left:0}
+  [data-coldroom-journal] .pcs-label button[data-ledger-witness]{font-size:12px}
+  .pcs-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
+  [data-coldroom-journal] .pcs-filters button{font-size:13px}
+  /* The pinned column occupies 126 px inside the rail borders. Show whole
+     days while the latest columns remain reachable by horizontal swipe. */
+  @container (width < 400px){
+    .pcs-ledger table:has(thead th:nth-child(6)){width:calc(126px + (100% - 126px) * 5 / 4)}
   }
-  @container (width < 312px){
-    .pcs-ledger table:has(thead th:nth-child(6)){width:calc(96px + (100% - 96px) * 5 / 3)}
-    .pcs-ledger table:has(thead th:nth-child(5)):not(:has(thead th:nth-child(6))){width:calc(96px + (100% - 96px) * 4 / 3)}
+  @container (width < 346px){
+    .pcs-ledger table:has(thead th:nth-child(6)){width:calc(126px + (100% - 126px) * 5 / 3)}
+    .pcs-ledger table:has(thead th:nth-child(5)):not(:has(thead th:nth-child(6))){width:calc(126px + (100% - 126px) * 4 / 3)}
+  }
+  @container (width < 292px){
+    .pcs-ledger table:has(thead th:nth-child(6)){width:calc(126px + (100% - 126px) * 5 / 2)}
+    .pcs-ledger table:has(thead th:nth-child(5)):not(:has(thead th:nth-child(6))){width:calc(126px + (100% - 126px) * 4 / 2)}
+    .pcs-ledger table:has(thead th:nth-child(4)):not(:has(thead th:nth-child(5))){width:calc(126px + (100% - 126px) * 3 / 2)}
   }
   .pcs-ledger :is(td,th) small,.pcs-ledger td b{display:block;font-size:11px;line-height:1.25;margin:0}
   .pcs-ledger td strong{margin-right:0;font-size:14px}

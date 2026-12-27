@@ -1,5 +1,6 @@
 import {investigate,syncMystery,type MysteryAction} from '../narrative/coldroomMystery';
 import {answerBeat,closeBeat,currentBeat,openBeat} from '../narrative/coldroomBeats';
+import {cyclePencil} from '../narrative/judasCase';
 import {carryFate,chooseEve,eveWindow,restoreFinale,settleFate,type EveAction} from '../narrative/finale';
 import {withJudasTactics} from '../narrative/judasAi';
 import {mysterySocial,type MysterySocialAction} from '../narrative/mysterySocial';
@@ -85,6 +86,7 @@ import {
 
 interface SeasonStore {
   investigate:(id:SecretId,action:MysteryAction,epoch:number)=>void;
+  markOpponent:(id:string,epoch:number,sessionId:string)=>void;
   decideEve:(action:EveAction,epoch:number)=>void;
   closeFate:(epoch:number)=>void;
   mysterySocial:(id:string,action:MysterySocialAction,roam?:boolean)=>void;
@@ -212,7 +214,10 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
     if (raw === previous) { set({ error: null }); return; }
     const meta = useMetaStore.getState();
     let next = applySeasonMeta(previous, mountCampaignModifier(syncSeasonTelemetry(previous,raw,get().debugSession,action)), meta.imprints.map((piece) => piece.glyphId));
-    if(!get().debugSession)next=settleFate(previous,next);
+    if(!get().debugSession){
+      const library=useColdroomLibrary.getState().data;
+      next=settleFate(previous,next,!library.breaches?.length&&!library.fates);
+    }
     next = carryFate(applyEndingProgression(previous, next, meta));
     if (next.config) {
       next = syncCampaignPsychology(previous,next,action);
@@ -277,6 +282,13 @@ export const useSeasonStore = create<SeasonStore>((set, get) => {
       if(before.debugSession||!before.hasRun||epoch!==before.loadEpoch)return;
       const next=closeBeat(before.season,id);
       if(next!==before.season)set({season:next,error:null});
+    },
+    markOpponent:(id,epoch,sessionId)=>{
+      const current=get();
+      if(current.loadEpoch!==epoch||current.season.sessionId!==sessionId||!current.hasRun||current.debugSession)return;
+      // Autosave the pencil stroke without running the season transition machinery.
+      const season=cyclePencil(current.season,id);
+      if(season!==current.season)set({season});
     },
     investigate:(id,action,epoch)=>{
       const current=get();

@@ -37,6 +37,8 @@ export default defineConfig({
         if(/\/src\/coldroom\/(coldroomSecrets|secretStore)\.ts$/.test(path))return 'explore-secret-data';
         if(/\/src\/coldroom\/(pixelAssets|pixelRendering)\.ts$/.test(path))return 'explore-pixel-assets';
         if(path.endsWith('/src/coldroom/MysteryPapers.tsx'))return 'case-papers';
+        // The ledger, witness cards and final ballot share the same strokes.
+        if(path.endsWith('/src/coldroom/PencilMark.tsx'))return 'case-pencil';
         if(path.endsWith('/src/coldroom/pixelRooms.ts'))return 'explore-navigation';
         if(path.endsWith('/src/coldroom/rpgDialogueState.ts'))return 'explore-dialogue-contracts';
         if(/\/src\/coldroom\/(PixelCanvasRoom|PixelPortrait|PixelMiniMap)\.tsx$/.test(path))return 'explore-pixel-stage';

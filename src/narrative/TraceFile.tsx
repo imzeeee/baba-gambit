@@ -1,4 +1,5 @@
-import {useState} from 'react';
+import {useState,useEffect,useRef} from 'react';
+import {PencilButton} from '../coldroom/PencilMark';
 import PixelPortrait from '../coldroom/PixelPortrait';
 import {FOOD_NPC_PRESETS} from '../story/foodRoster';
 import type {SeasonState} from '../types/season';
@@ -24,14 +25,20 @@ export function WitnessClips({id,statements}:{id:string;statements?:readonly Tes
 
 const groups = Object.keys(TRACE_GROUPS) as TraceId[];
 
-export function TraceFile({season,allFoods=false}:{season?:SeasonState;allFoods?:boolean}) {
+export function TraceFile({season,allFoods=false,focusId,onMark}:{
+  season?:SeasonState;allFoods?:boolean;focusId?:string;onMark?:(id:string)=>void;
+}) {
   const [filter,setFilter] = useState<TraceId|'all'>('all');
+  const focusRef=useRef<HTMLElement>(null);
+  useEffect(()=>{focusRef.current?.focus({preventScroll:true});},[focusId]);
   const observed = season?.judas?.judasId ? observedEvidence(season) : undefined;
   const heard = new Set(observed?.statements.map(s=>s.actorId));
   const entries = FOOD_NPC_PRESETS.filter(food => allFoods || observed?.suspects.includes(food.id));
   // File new clippings on top. Never sort by private identity or a hidden AI trait.
   if (!allFoods) entries.sort((a,b)=>Number(heard.has(b.id))-Number(heard.has(a.id)));
   const visible = entries.filter(food=>filter==='all' || traceFor(food.id)===filter);
+  // Put the requested slip on top, so the jump also works without motion.
+  if(focusId)visible.sort((a,b)=>Number(b.id===focusId)-Number(a.id===focusId));
   return <section className="trace-file" aria-label="入库分类册">
     <nav className="trace-tabs" aria-label="按物证分类">
       <button type="button" data-trace-filter="all" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>全部</button>
@@ -45,12 +52,15 @@ export function TraceFile({season,allFoods=false}:{season?:SeasonState;allFoods?
         const cleared=observed?.alibis.includes(food.id);
         const witness=season?.beats?.history.find(r=>r.alibis.includes(food.id));
         const wary=season?.beats?.flags.waryOf===food.id&&season.beats.history.find(r=>r.id==='N2-B');
-        return <article key={food.id} className="trace-slip" data-journal-suspect={food.id}>
+        const focused=food.id===focusId;
+        return <article key={food.id} className="trace-slip" data-journal-suspect={food.id} data-focused={focused}
+          ref={focused?focusRef:undefined} tabIndex={focused?-1:undefined}>
           <header>
             <PixelPortrait actorId={food.id} decorative/>
             <div><small>NO.{food.number}{participant&&!participant.isAlive?' · 已出局':''}</small>
               <strong>{cleared?<s>{food.name}</s>:food.name}</strong></div>
             <TraceBadge id={food.id}/>
+            {onMark&&participant&&season&&<PencilButton season={season} id={food.id} name={food.name} onMark={onMark}/>}
           </header>
           {allFoods && <p>{food.description}</p>}
           {cleared && <p className="trace-alibi">{witness?'第 '+witness.day+' 日 · '+witness.title+'，划去。':'餐巾纸上有人作证，划去。'}</p>}

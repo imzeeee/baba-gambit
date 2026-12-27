@@ -10,3 +10,39 @@
 /* v4.3-M1 · warm paper binding, public presentation only. */
 .table-speech-bubble{border-color:var(--ink);border-radius:7px;background:var(--paper-card);color:var(--ink);box-shadow:var(--press-shadow);font-family:var(--font-sans)}
 .table-speech-bubble:before{border-right-color:var(--paper-card)}
+
+.battle-identity [data-pcs-gap]{
+  display:inline-block;vertical-align:baseline;margin-left:5px;padding:1px 4px;
+  background:#161210;color:#D99B38;border-left:3px solid #C94A38;
+  font:12px/1.35 var(--font-display);white-space:nowrap
+}
+.battle-seat .table-speech-bubble{
+  color:#161210;background:#EBE0CA;border:2px solid #161210;border-radius:1px;
+  box-shadow:2px 2px #161210;font-size:12px;line-height:1.4;transform:none
+}
+.battle-seat .table-speech-bubble:before{border-right-color:#EBE0CA}
+/* A duel has room to set the speech below the seat without masking the score. */
+@media(min-width:1000px){
+  .battle-seat:only-child .table-speech-bubble{
+    position:relative;inset:auto;grid-row:2;grid-column:1/-1;margin-top:4px
+  }
+  .battle-seat:only-child .table-speech-bubble:before{
+    top:-10px;left:16px;border:0;border-inline:7px solid transparent;border-bottom:10px solid #161210
+  }
+}
+/* On narrow screens the seats sit below the playable area. Keep the same
+   speech and reading time in view without changing the height of the table. */
+@media(max-width:999px){
+  .battle-identity:has([data-pcs-gap]){max-width:100%;box-sizing:border-box}
+  .battle-identity [data-pcs-gap]{display:block;width:fit-content;margin:4px 0 0}
+  .battle-seat .table-speech-bubble{
+    position:fixed;top:auto;left:auto;right:9px;z-index:45;
+    bottom:calc(10px + env(safe-area-inset-bottom));width:min(290px,calc(100vw - 18px));
+    box-sizing:border-box;padding:7px 9px
+  }
+  .battle-seat .table-speech-bubble[data-order="1"]{bottom:calc(88px + env(safe-area-inset-bottom))}
+  .battle-seat .table-speech-bubble:before{
+    content:attr(data-voice) "　";position:static;border:0;color:#161210;
+    font:14px/1.4 var(--font-display);text-decoration:underline #C94A38 2px
+  }
+}

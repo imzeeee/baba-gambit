@@ -9,7 +9,7 @@ const branches=process.argv.includes('--branches');
 const root=new URL(smoke?'../../artifacts/v5.1-dev-smoke/':'../../artifacts/v5.1-qa/',import.meta.url);
 mkdirSync(root,{recursive:true});
 const sizes=[[320,844],[390,844],[1280,720],[1280,800],[1440,900]];
-const report={version:'5.1.0',production:!smoke,checks:[],screenshots:[],consoleErrors:[]};
+const report={version:'5.1.1',production:!smoke,checks:[],screenshots:[],consoleErrors:[]};
 const j=JSON.stringify;
 let server,browser,context='准备';
 function check(name,ok,details){
@@ -304,7 +304,7 @@ const rows=sizes.map(([w,h])=>{
   return '| '+[label,checks.length,issues.length,report.screenshots.filter(n=>n.endsWith(w+'x'+h+'.png')).length].join(' | ')+' |';
 });
 const summary=[
-  '# v5.1.0 · 冷库暗局实机验收','',
+  '# v5.1.1 · 冷库暗局实机验收','',
   '隔离 Chrome 无头浏览器，使用本地 dist 生产构建与 /baba-gambit/ 子路径。通过 '+report.checks.length+' 项检查，控制台错误 '+report.consoleErrors.length+' 条。最大 JS 分包 '+(report.largest.bytes/1000).toFixed(2)+' kB。','',
   '| 视口 | 断言 | 布局异常 | 截图 |','|---|---:|---:|---:|',...rows,'',
   '- 从无暗局字段、持有十匹斯的第 1 日存档开始。1440×900 逐一实查 12 个点，其余视口复查主线相关点。检查操作前后 AP、溢价回执、餐巾纸补批、擦油勘误、交易前复核及扣款、防早熟提示。',

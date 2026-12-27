@@ -8,6 +8,7 @@ import {resolveSeasonEnding} from './seasonEndings';
 import {dockReplay} from './mysteryEndings';
 import {isFoodNpcId} from './foodRoster';
 import {readFateReceipt,type FateReceipt} from '../narrative/finale';
+import {provenBreaches} from '../narrative/breaches';
 
 export const COLDROOM_LIBRARY_KEY='black-box-coldroom-library-v1';
 export interface FoodStatistic {appearances:number;eliminations:number}
@@ -47,13 +48,9 @@ export function observeColdroom(library:ColdroomLibrary,season:SeasonState):Cold
   if(season.config?.playMode!=='pure'&&!season.developerSkipMain&&!season.developerOverridePreview){
     const m=season.mystery,known=new Set(next.breaches),backs=new Set(next.secretBacks);
     if(m){
-      if(m.revisited.includes('egg_rule_poster'))known.add('coarse');
-      if(m.keys.includes('KEY_PRICE')&&m.revisited.includes('egg_torn_menu'))known.add('price');
-      if(m.elderConfessed)known.add('elder');
-      if(season.beats?.history.some(h=>h.id==='E18')||
-          m.revisited.includes('egg_damp_soil')&&(m.revisited.includes('egg_box_mirror')||m.evidence.includes('scale'))){
-        known.add('swap');
-        backs.add('human');
+      for(const proof of provenBreaches(season)){
+        known.add(proof);
+        if(proof==='swap')backs.add('human');
       }
       for(const id of m.shownTo)if(isFoodNpcId(id))backs.add(id);
       for(const line of season.judas?.statements??[])if(line.mark==='?'&&isFoodNpcId(line.actorId))backs.add(line.actorId);

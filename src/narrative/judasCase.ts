@@ -16,9 +16,26 @@ export interface JudasCase {
   judasId: string | null;
   ledger: PcsDay[];
   statements: Testimony[];
+  /** Private annotations by the player, never proof or input to the AI. */
+  marks?: Partial<Record<string,PencilState>>;
   accusedId?: string;
   judasEliminatedEarly?: boolean;
   eliminatedDay?: number;
+}
+
+export type PencilState = 'exclude' | 'suspect' | 'lock';
+const validPencil=(v:unknown):v is PencilState=>v==='exclude'||v==='suspect'||v==='lock';
+
+export function cyclePencil(s:SeasonState,id:string):SeasonState {
+  const file=s.judas;
+  if(!s.coldroom||!file?.judasId||s.config?.playMode==='pure'||s.developerSkipMain||s.developerOverridePreview||
+      !s.players.some(p=>!p.isHuman&&p.id===id))return s;
+  const marks={...file.marks};
+  if(marks[id]==='lock')delete marks[id];
+  else marks[id]=marks[id]==='exclude'?'suspect':marks[id]==='suspect'?'lock':'exclude';
+  const judas:JudasCase={...file,marks};
+  if(!Object.keys(marks).length)delete judas.marks;
+  return {...s,judas};
 }
 
 const stableSeats = ['xia-zhi', 'solo-garlic', 'zhou-mingyuan'];
@@ -94,7 +111,13 @@ function readCase(s: SeasonState): JudasCase {
   }
   const day = raw?.eliminatedDay;
   const lost = judasId && s.players.some(p => p.id === judasId && !p.isAlive);
+  const marks:JudasCase['marks']={};
+  if(judasId)for(const id of ids){
+    const mark=raw?.marks?.[id];
+    if(validPencil(mark))marks[id]=mark;
+  }
   return {judasId, ledger, statements,
+    ...(Object.keys(marks).length?{marks}:{}),
     ...(lost && day && validDay(day) && day <= 3 ? {judasEliminatedEarly:true, eliminatedDay:day} : {}),
     ...(raw?.accusedId && ids.includes(raw.accusedId) ? {accusedId:raw.accusedId} : {})};
 }

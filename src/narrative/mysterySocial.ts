@@ -63,6 +63,8 @@ export function mysterySocial(s: SeasonState, id: string, action: MysterySocialA
     relationships = adjustRelationship(relationships, id, me.id,
       wary ? { trust: -3, grudge: 8 } : { trust: 10, grudge: -3 });
     mystery.giftedTo = [...m.giftedTo, id];
+    const today=m.giftedToday?.day===s.day?m.giftedToday.ids:[];
+    mystery.giftedToday={day:s.day,ids:[...today,id]};
     const value = target.pieces.length + amount;
     const first = players.every(p => p.id===id || !p.isAlive || p.pieces.length < value);
     line = '收下 '+amount+' 匹斯，身价升至 ' + value + '。' + (first ? '后厨在价目表头圈了号。' : '后厨添了一笔。')

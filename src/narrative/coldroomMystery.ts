@@ -27,6 +27,8 @@ export interface ColdroomMystery {
   unread:SecretId[];
   shownTo:string[];
   giftedTo:string[];
+  /** Daytime gifts only. Historical giftedTo entries do not establish a date. */
+  giftedToday?:{day:number;ids:string[]};
   sharedWith?:string;
   confidants?:string[];
   firstLoss?:{id:string;day:number};
@@ -69,6 +71,8 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
   const subset=(ids:unknown)=>cleanIds(ids).filter((id):id is SecretId=>isSecretId(id)&&seen.includes(id));
   const keys=cleanIds(raw?.keys).filter((x):x is MysteryKey=>keyIds.some(k=>k===x));
   const loss=raw?.firstLoss;
+  const gifts=raw?.giftedToday;
+  const giftedTo=cleanIds(raw?.giftedTo);
   const losses=Array.isArray(raw?.losses)?raw.losses.filter((v,i,all)=>
     v&&typeof v.id==='string'&&Number.isInteger(v.day)&&v.day>0&&v.day<=5&&all.findIndex(x=>x?.id===v.id)===i
   ).map(({day,id})=>({day,id})).slice(0,7):[];
@@ -81,7 +85,9 @@ export function readMystery(raw?:Partial<ColdroomMystery>):ColdroomMystery {
     evidence:cleanIds(raw?.evidence).filter((v):v is 'scale'|'photo'=>v==='scale'||v==='photo'),
     sharedWith:typeof raw?.sharedWith==='string'?raw.sharedWith:undefined,
     confidants:cleanIds(raw?.confidants),
-    shownTo:cleanIds(raw?.shownTo),giftedTo:cleanIds(raw?.giftedTo),
+    shownTo:cleanIds(raw?.shownTo),giftedTo,
+    giftedToday:gifts&&Number.isInteger(gifts.day)&&gifts.day>=1&&gifts.day<=5?
+      {day:gifts.day,ids:cleanIds(gifts.ids).filter(id=>giftedTo.includes(id))}:undefined,
     firstLoss:loss&&typeof loss.id==='string'&&Number.isInteger(loss.day)&&loss.day>0?{...loss}:undefined,
     priceAt:Number.isInteger(raw?.priceAt)?raw?.priceAt:undefined,
     heard:[0,1,2].filter(v=>Array.isArray(raw?.heard)&&raw.heard.includes(v)),
@@ -177,6 +183,7 @@ export function syncMystery(previous:SeasonState|undefined,s:SeasonState):Season
   if(!isMysteryRun(s))return s;
   s=syncJudasCase(previous,s);
   const m=readMystery(s.mystery),me=s.players.find(p=>p.isHuman);
+  if(m.giftedToday?.day!==s.day)m.giftedToday=undefined;
   if(!previous)s={...s,beats:restoreBeats({...s,mystery:m})};
   if(!me?.isAlive||s.phase==='SEASON_END'||s.phase==='OVERRIDE')return {...s,mystery:m};
   // Reconstruct pre-M2 receipts from the public farewell order. Preserve
